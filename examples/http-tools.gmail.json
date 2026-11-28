@@ -10,7 +10,7 @@
       "headers": {"X-MS-KEY": "${GMAIL_MS_AGENT_KEY}"}
     },
     "agent": {
-      "base_url": "http://127.0.0.1:8091/emailagent/v1"
+      "base_url": "http://127.0.0.1:8087/emailagent/v1"
     }
   },
   "tools": [
