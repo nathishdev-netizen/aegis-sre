@@ -10,7 +10,6 @@ working copy may not be what is running. Your only tool is `./bin/code`:
 
 ```
 ./bin/code deployed agent|ms              # deployed commit (+ any uncommitted edits on the server)
-./bin/code fetch agent|ms                 # get commits the local clone lacks
 ./bin/code ls    agent|ms <sha> [dir]     # files at that commit
 ./bin/code grep  agent|ms <sha> <regex> [dir]
 ./bin/code show  agent|ms <sha> <path>    # one file at that commit
