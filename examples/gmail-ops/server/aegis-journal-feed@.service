@@ -1,0 +1,21 @@
+# Install:
+#   sudo install -m 644 aegis-journal-feed@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now aegis-journal-feed@cbt-gmail aegis-journal-feed@cbt-gmail-agent
+[Unit]
+Description=Copy the %i journal into /var/log/aegis-feeds for Aegis
+
+[Service]
+ExecStart=/usr/local/bin/aegis-journal-feed %i
+Restart=always
+RestartSec=5
+Nice=10
+StateDirectory=aegis-feeds
+LogsDirectory=aegis-feeds
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

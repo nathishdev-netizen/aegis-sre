@@ -1,0 +1,12 @@
+# Install:  sudo install -m 644 logrotate-aegis-feeds /etc/logrotate.d/aegis-feeds
+# copytruncate keeps the feed's open file handle valid across rotation.
+/var/log/aegis-feeds/*.log {
+    daily
+    rotate 7
+    maxsize 200M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
