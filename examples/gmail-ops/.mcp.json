@@ -2,6 +2,9 @@
   "mcpServers": {
     "aegis": {
       "command": "/usr/local/bin/aegis-gmail-mcp"
+    },
+    "playwright": {
+      "command": "/usr/local/bin/aegis-ui-browser"
     }
   }
 }

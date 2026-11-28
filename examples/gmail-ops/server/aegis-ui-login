@@ -1,0 +1,19 @@
+#!/bin/bash
+# Signs in to the Destiin UI app and saves the session for the browser tool.
+# Run once after install, and again whenever the agents report the sign-in
+# page (the session expired). Safe to run from cron, e.g. daily:
+#   0 5 * * * /usr/local/bin/aegis-ui-login >/dev/null 2>&1
+#
+# /etc/aegis/ui.env (mode 600, owned by this user):
+#   UI_URL=https://cbt-destiin-new-fe.vercel.app/
+#   UI_EMAIL=...
+#   UI_PASSWORD=...
+set -euo pipefail
+
+[ -r /etc/aegis/ui.env ] || { echo "aegis-ui-login: /etc/aegis/ui.env missing or unreadable" >&2; exit 2; }
+set -a; . /etc/aegis/ui.env; set +a
+export UI_STATE="$HOME/.aegis-browser/ui-state.json"
+
+[ -x "$HOME/.aegis-browser/node/bin/node" ] && export PATH="$HOME/.aegis-browser/node/bin:$PATH"
+cd "$HOME/.aegis-browser"
+exec node ui-login.mjs

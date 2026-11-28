@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Keep the browser on the Destiin UI app.
+
+Claude Code runs this before every browser tool call (PreToolUse). Any call
+that carries a URL must point at the UI app's origin (UI_URL in
+/etc/aegis/ui.env), or be a data:text/html page (how a reply email is
+rendered) or about:blank. Anything else is refused with exit code 2, which
+Claude Code reports back to the agent as the reason.
+
+Only the UI_URL line is read from ui.env; the credentials are never loaded.
+"""
+import json
+import sys
+from urllib.parse import urlsplit
+
+ENV_FILE = "/etc/aegis/ui.env"
+
+
+def allowed_origin() -> str:
+    try:
+        with open(ENV_FILE) as handle:
+            for line in handle:
+                if line.startswith("UI_URL="):
+                    parts = urlsplit(line.split("=", 1)[1].strip().strip("'\""))
+                    return f"{parts.scheme}://{parts.netloc}".lower()
+    except OSError:
+        pass
+    return ""
+
+
+def is_allowed(url: str, origin: str) -> bool:
+    url = url.strip()
+    if url in ("", "about:blank") or url.lower().startswith("data:text/html"):
+        return True
+    parts = urlsplit(url)
+    return bool(origin) and f"{parts.scheme}://{parts.netloc}".lower() == origin
+
+
+def main() -> int:
+    call = json.load(sys.stdin)
+    url = (call.get("tool_input") or {}).get("url")
+    if url is None:
+        return 0
+    origin = allowed_origin()
+    if is_allowed(str(url), origin):
+        return 0
+    print(f"Blocked: the browser may only open the Destiin UI app ({origin or 'UI_URL not set'})"
+          " or a data:text/html page.", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+#!/bin/bash
+# The browser tool (Playwright MCP) for the gmail-ops team: headless Chromium,
+# signed in to the Destiin UI app from the session aegis-ui-login saved.
+#
+# Install:  sudo install -m 755 aegis-ui-browser /usr/local/bin/aegis-ui-browser
+#
+# --isolated keeps the profile in memory: each Claude session starts from the
+# saved session and nothing the agent does is written back to disk.
+set -euo pipefail
+
+dir="$HOME/.aegis-browser"
+[ -x "$dir/node/bin/node" ] && export PATH="$dir/node/bin:$PATH"
+
+state=()
+[ -f "$dir/ui-state.json" ] && state=(--storage-state "$dir/ui-state.json")
+
+exec "$dir/node_modules/.bin/playwright-mcp" \
+  --headless --browser chromium --isolated \
+  --output-dir "$dir/out" \
+  --viewport-size 1440x900 \
+  "${state[@]}"

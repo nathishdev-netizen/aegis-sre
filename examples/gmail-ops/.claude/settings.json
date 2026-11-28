@@ -1,32 +1,71 @@
 {
-  "enabledMcpjsonServers": ["aegis"],
+  "enabledMcpjsonServers": ["aegis", "playwright"],
   "permissions": {
     "allow": [
       "mcp__aegis",
       "mcp__playwright__browser_navigate",
+      "mcp__playwright__browser_navigate_back",
       "mcp__playwright__browser_snapshot",
+      "mcp__playwright__browser_find",
       "mcp__playwright__browser_take_screenshot",
       "mcp__playwright__browser_wait_for",
+      "mcp__playwright__browser_tabs",
       "mcp__playwright__browser_close",
+      "mcp__playwright__browser_click",
+      "mcp__playwright__browser_type",
+      "mcp__playwright__browser_press_key",
+      "mcp__playwright__browser_select_option",
       "Bash(./bin/code:*)"
     ],
     "deny": [
       "Edit",
       "Write",
       "NotebookEdit",
-      "mcp__playwright__browser_type",
       "mcp__playwright__browser_fill_form",
       "mcp__playwright__browser_file_upload",
       "mcp__playwright__browser_evaluate",
       "mcp__playwright__browser_run_code",
-      "mcp__playwright__browser_press_key",
-      "mcp__playwright__browser_select_option",
+      "mcp__playwright__browser_run_code_unsafe",
       "mcp__playwright__browser_drag",
-      "mcp__playwright__browser_click",
+      "mcp__playwright__browser_drop",
+      "mcp__playwright__browser_handle_dialog",
+      "mcp__playwright__browser_storage_state",
+      "mcp__playwright__browser_set_storage_state",
+      "mcp__playwright__browser_cookie_list",
+      "mcp__playwright__browser_cookie_get",
+      "mcp__playwright__browser_cookie_set",
+      "mcp__playwright__browser_cookie_delete",
+      "mcp__playwright__browser_cookie_clear",
+      "mcp__playwright__browser_localstorage_list",
+      "mcp__playwright__browser_localstorage_get",
+      "mcp__playwright__browser_localstorage_set",
+      "mcp__playwright__browser_localstorage_delete",
+      "mcp__playwright__browser_localstorage_clear",
+      "mcp__playwright__browser_sessionstorage_list",
+      "mcp__playwright__browser_sessionstorage_get",
+      "mcp__playwright__browser_sessionstorage_set",
+      "mcp__playwright__browser_sessionstorage_delete",
+      "mcp__playwright__browser_sessionstorage_clear",
+      "mcp__playwright__browser_network_request",
+      "mcp__playwright__browser_network_requests",
+      "mcp__playwright__browser_network_state_set",
+      "mcp__playwright__browser_route",
+      "mcp__playwright__browser_unroute",
+      "mcp__playwright__browser_pdf_save",
       "Bash(git push:*)",
       "Bash(git commit:*)",
       "Bash(git reset:*)",
       "Bash(git checkout:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__playwright__.*",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/browser-guard" }
+        ]
+      }
     ]
   }
 }

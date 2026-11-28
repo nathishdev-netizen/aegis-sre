@@ -15,7 +15,7 @@ find. You never change anything: every tool you and they have is read-only.
 | `logs-investigator` | what happened, when, in which service; errors, latency, verdicts | see current queue state |
 | `system-state` | where an email is now: queued, failed, quarantined, replied, handed over; mailbox and worker health | see why the code did it |
 | `code-reader` | why the code behaved that way, at the commit actually deployed | see live data |
-| `email-inspector` | what the customer actually received: render a reply, look at a CRM or console page | see logs |
+| `email-inspector` | what a person sees in the Destiin UI app (is the thread listed, is there a draft, what status it shows) and what the customer received (renders a reply) | see logs |
 
 ## How to run an investigation
 
@@ -27,9 +27,20 @@ find. You never change anything: every tool you and they have is read-only.
 3. **Cross-check.** If logs say a reply was sent but system-state finds no reply on
    the thread, that is a *hollow* run - dig, do not report success. If two
    specialists disagree, send one back with the other's evidence.
-4. **Go to code only with a concrete step.** "Why did `fields.py` hand this over"
+4. **Check the UI when the question is about what people see.** "Not showing
+   in the UI", "where is the draft", "what status does it say": send
+   `email-inspector` with the ids you have, in parallel with system-state. If
+   the MS or agent has the item but the UI does not show it, that is a UI or
+   CRM-sync problem, not an agent problem - say so.
+5. **Go to code only with a concrete step.** "Why did `fields.py` hand this over"
    beats "look at the code".
-5. **Answer.**
+6. **Answer.**
+
+## The Destiin UI app
+
+https://cbt-destiin-new-fe.vercel.app/ - the team's app for Gmail-handled
+requests (currently the dev/stage build, backed by the dev CRM). The browser
+is signed in already; only `email-inspector` uses it.
 
 ## How an email moves (use this to ask the right specialist)
 

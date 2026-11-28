@@ -76,8 +76,36 @@ claude -p "Why didn't thread 1a1eab0503cb817b get a reply?" --output-format json
 Code is read straight from the deployed checkouts with `git show <sha>:<path>`.
 Nothing is cloned or fetched.
 
-## Browser (optional, later)
+## Browser: the Destiin UI app
 
-Screenshots of replies and CRM pages need a headless browser on the server.
-Add the `playwright` entry back to `.mcp.json` and `enabledMcpjsonServers`
-when you choose to install it.
+`email-inspector` opens the Destiin UI app in a headless Chromium, already
+signed in, to check what people see: is the thread listed, is there a draft,
+what status it shows. It may search, filter and open items; it is told never
+to send, approve, save or delete, and the session should belong to a
+view-only user where the app has one.
+
+How the password stays out of the model: `aegis-ui-login` reads it from
+`/etc/aegis/ui.env`, signs in with a script (no AI involved) and saves only the
+session to `~/.aegis-browser/ui-state.json` (mode 600). The browser tool loads
+that session; it never sees the password. Cookie, storage and network tools
+are denied, so the session token cannot be read out either.
+
+`.claude/hooks/browser-guard` refuses any URL outside the UI app's origin
+(plus `data:text/html` for rendering reply emails).
+
+```bash
+# 1. Browser, private to this user (Node too, if the server has none)
+bash /opt/aegis/examples/gmail-ops/server/install-ui-browser
+sudo install -m 755 /opt/aegis/examples/gmail-ops/server/aegis-ui-browser /usr/local/bin/
+sudo install -m 755 /opt/aegis/examples/gmail-ops/server/aegis-ui-login   /usr/local/bin/
+
+# 2. The login, readable only by this user - type it on the server, never in a chat
+sudo install -m 600 -o "$USER" /dev/null /etc/aegis/ui.env
+nano /etc/aegis/ui.env     # UI_URL=..., UI_EMAIL=..., UI_PASSWORD=...
+
+# 3. Sign in once (again whenever the agents report "session expired"; or daily from cron)
+aegis-ui-login
+```
+
+If Chromium reports missing libraries:
+`sudo ~/.aegis-browser/node_modules/.bin/playwright install-deps chromium`.
