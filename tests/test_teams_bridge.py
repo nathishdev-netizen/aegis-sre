@@ -46,6 +46,12 @@ def test_question_strips_mention_and_html():
     assert tb.question_from("<at>Aegis</at> why did X&nbsp;fail?<br>today") == "why did X fail?\ntoday"
 
 
+def test_question_keeps_text_wrapped_in_a_mention_and_arrows():
+    wrapped = "<p><at>Aegis what's in Automation Query → Manual Handover?</at></p>"
+    assert tb.question_from(wrapped) == "Aegis what's in Automation Query → Manual Handover?"
+    assert tb.question_from("<p><at>Aegis</at>&nbsp;what&#39;s in A &rarr; B?</p>") == "what's in A → B?"
+
+
 def test_allowed_users_is_case_insensitive():
     assert tb.allowed_users(" AbC-1 , def-2,") == {"abc-1", "def-2"}
 

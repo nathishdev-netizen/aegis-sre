@@ -106,9 +106,16 @@ _AT = re.compile(r"<at>.*?</at>", re.IGNORECASE | re.DOTALL)
 _MESSAGE_ID = re.compile(r";messageid=(\d+)")
 
 
+def _drop_mention(match: re.Match) -> str:
+    """Remove a mention such as <at>Aegis</at>, but keep the text when Teams
+    has wrapped more than a name in the tag (seen with rich-text messages)."""
+    inner = html.unescape(_TAG.sub("", match.group(0)[4:-5])).strip()
+    return " " if len(inner) <= 40 else " " + inner + " "
+
+
 def question_from(text: str) -> str:
     """'<at>Aegis</at> why did X&nbsp;fail?' -> 'why did X fail?'"""
-    text = _AT.sub(" ", text or "")
+    text = _AT.sub(_drop_mention, text or "")
     text = re.sub(r"<br\s*/?>|</p>|</div>", "\n", text, flags=re.IGNORECASE)
     text = html.unescape(_TAG.sub("", text)).replace("\xa0", " ")
     return re.sub(r"[ \t]+", " ", text).strip()
@@ -473,6 +480,17 @@ class Handler(BaseHTTPRequestHandler):
 
         question = question_from(activity.get("text", ""))
         if not question:
+            # Some clients put the message only in an HTML attachment.
+            for att in activity.get("attachments") or []:
+                if isinstance(att, dict) and "html" in str(att.get("contentType", "")):
+                    question = question_from(str(att.get("content") or ""))
+                    if question:
+                        break
+        if not question:
+            log.warning("empty question; raw text=%r attachments=%r",
+                        str(activity.get("text", ""))[:500],
+                        [a.get("contentType") for a in activity.get("attachments") or []
+                         if isinstance(a, dict)])
             return self._send(200, reply("Ask me something after @Aegis, e.g. "
                                          "\"@Aegis is the system healthy right now?\""))
         thread = thread_root(activity)
