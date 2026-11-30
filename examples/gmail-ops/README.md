@@ -436,7 +436,7 @@ Tips:
 | Look at it live | `tmux attach -t gmail-ops`. To leave: press **Ctrl+b**, release, then press **d** |
 | Update to new code | `cd /opt/aegis && sudo git pull --ff-only && sudo cp examples/http-tools.gmail.json /etc/aegis/http-tools.json && rsync -a --delete examples/gmail-ops/ ~/gmail-ops/`, then restart. If a launcher in `server/` changed, also re-run its `sudo install` line |
 | Renew the UI sign-in (inspector says "session expired") | `aegis-ui-login` |
-| Renew it automatically, daily | `crontab -e`, then add `0 5 * * * /usr/local/bin/aegis-ui-login >/dev/null 2>&1` |
+| Renew it automatically (every 6 h; the UI session lasts about a day) | `(crontab -l 2>/dev/null; echo "0 */6 * * * /usr/local/bin/aegis-ui-login >/dev/null 2>&1") | crontab -` |
 | Change the UI password | `nano /etc/aegis/ui.env`, then `aegis-ui-login` |
 | Rotate the MS keys | re-run the `mcp.env` block from 4.1 |
 | Feed health | `systemctl is-active aegis-journal-feed@cbt-gmail aegis-journal-feed@cbt-gmail-agent` and `wc -l /var/log/aegis-feeds/*.log` |

@@ -110,6 +110,7 @@ def test_answer_card_has_summary_agents_and_details_button():
     assert texts[0] == "✅ Fine."
     assert "counter" in texts[1] and "greeter" in texts[1] and "42s" in texts[1]
     assert "follow-up" in texts[1]
+    assert card["fallbackText"] == "✅ Fine."
     assert card["actions"][0]["type"] == "Action.ShowCard"
     assert card["actions"][0]["card"]["body"][0]["text"] == "Timeline..."
 

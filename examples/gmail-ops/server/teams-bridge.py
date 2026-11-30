@@ -281,9 +281,19 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "\n\n…(cut to fit Teams)"
 
 
+def _plain(text: str, limit: int = 300) -> str:
+    text = re.sub(r"[*_`#>|]", "", text).replace("\n", " ").strip()
+    return text[:limit]
+
+
 def _card(body: list, actions: list | None = None) -> dict:
+    # fallbackText is what notifications, the activity feed and clients that
+    # cannot draw the card show instead of "Card - access it on go.skype.com".
+    first = next((b.get("text", "") for b in body if b.get("type") == "TextBlock"), "")
     card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
             "type": "AdaptiveCard", "version": "1.4", "msteams": {"width": "Full"},
+            "fallbackText": _plain(first) or "Aegis update",
+            "speak": _plain(first) or "Aegis update",
             "body": body}
     if actions:
         card["actions"] = actions

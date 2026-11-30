@@ -68,7 +68,7 @@
       "name": "agent_action_queue",
       "service": "agent",
       "path": "/action-queue",
-      "query": {"status": "PENDING (default), DONE, or empty for all"},
+      "query": {"status": "PENDING (default) or RESOLVED. Other values (DONE, OPEN, ALL) are rejected by the CRM; leaving it empty returns PENDING only."},
       "fixed_query": {"page_size": "20"},
       "description": "Items the agent handed to a human: manual takeover, ambiguous field, employee identity, per-diem, work address. Each listing costs the CRM a call - do not repeat it in a loop."
     },
