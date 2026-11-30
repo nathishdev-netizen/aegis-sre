@@ -304,36 +304,76 @@ separately leaves Claude running **outside** tmux (see
 
 ### 4.7 Microsoft Teams (optional)
 
-In the **Aegis** team, typing `@Aegis <question>` runs the same agent team and
-posts the answer into the channel.
+In the **Aegis** team, `@Aegis <question>` runs the same agent team. You see
+which agents work, live, in the question's thread. The answer lands in the
+same thread, and an `@Aegis` reply in that thread continues the conversation.
 
 ```
-@Aegis <question> ─► Teams outgoing webhook ─► https://olahive.com/aegis-teams/ ─► nginx
-   ─► teams-bridge.py (127.0.0.1:3030): checks Teams' HMAC signature + your Teams user id
-   ─► replies at once "Looking into it…" (Teams allows 5 s)
-   ─► claude -p "<question>" in ~/gmail-ops (one at a time, 15 min max)
-   ─► posts an Adaptive Card to the channel through the Workflow "Send webhook alerts to Aegis"
+You:  @Aegis why didn't TBR-2026-00523 get a reply?
+  └ 🔎 Looking into it - I'll post what each agent is doing here.     (bridge, < 5 s)
+  └ ▶ 📜 logs-investigator: tracing the email   ▶ 📊 system-state: thread + queues
+  └ ✅ 📊 system-state completed in 12s · used ms_thread_conversation, agent_action_queue
+  └ ✅ 📜 logs-investigator completed in 15s · used get_run
+  └ ⚠️ Handed to a human: the CRM returned 500.  **Next step:** …     (answer card)
+     Agents: 📜 logs-investigator · 📊 system-state · 💻 code-reader · 52s   [Show details]
+You:  @Aegis what does the code do after a 500?           (reply in the same thread)
+  └ 🔁 Continuing this conversation …   → answers with the earlier context
 ```
 
-1. **Teams side, one time:**
-   - Create a team that only you are in, named **Aegis**.
-   - In the General channel, open **⋯ → Workflows**, choose **Send webhook
-     alerts to a channel**, and copy its link.
-   - Then open **⋯ → Manage team → Apps → Create an outgoing webhook**, with
-     name **Aegis** and callback URL `https://olahive.com/aegis-teams/`.
-     Copy the **security token** it shows. It is shown only once.
-2. **Secrets, on the server only:**
+How it works:
+
+```
+@Aegis ─► outgoing webhook ─► https://olahive.com/aegis-teams/ ─► nginx ─► teams-bridge.py (127.0.0.1:3030)
+  1. checks Teams' HMAC signature + TEAMS_ALLOWED_USERS, replies within 5 s
+  2. claude -p "<question>" --output-format stream-json --append-system-prompt <Teams style>
+     (--resume <session> when the thread already has one: ~/.aegis-teams/sessions.json, 7 days)
+  3. reads the stream: task_started / task_notification = an agent started / finished,
+     tool calls inside an agent = what it used; posts them every 8 s
+  4. the last result event = the answer → card: summary + next step, agents used, [Show details]
+  posting: Workflow webhook, body {thread_id, card, …} → "Reply with an adaptive card in a channel"
+```
+
+**Teams side, one time:**
+1. Create a team with only you in it, named **Aegis**.
+2. **Outgoing webhook:** open **⋯ → Manage team → Apps → Create an outgoing
+   webhook**.
+   - Name: **Aegis**
+   - Callback URL: `https://olahive.com/aegis-teams/`
+   - Copy the **security token**. It is shown once.
+3. **Workflow:** in the channel, open **⋯ → Workflows**, choose **Send webhook
+   alerts to a channel**, and copy its link.
+4. **Make the workflow reply in threads** (needed for the live progress):
+   1. Open **⋯ → Workflows → Send webhook alerts to Aegis → Edit**.
+   2. Under the trigger, add **Microsoft Teams → Reply with an adaptive card
+      in a channel**, and fill it in:
+
+      | Field | Value |
+      |---|---|
+      | Post as | Flow bot |
+      | Post in | Channel |
+      | Team / Channel | Aegis / Aegis |
+      | Message ID | expression `triggerBody()?['thread_id']` |
+      | Adaptive Card | expression `triggerBody()?['card']` |
+
+      If the card field refuses an object, use `triggerBody()?['card_json']`.
+   3. **Delete** the old "Send each adaptive card" / "Post card in a chat or
+      channel" step, so answers aren't posted twice.
+   4. **Save.** The webhook link stays the same.
+
+**Server side:**
+1. **Secrets:**
    ```bash
    sudo install -m 600 -o ubuntu /dev/null /etc/aegis/teams.env
    nano /etc/aegis/teams.env
    #   TEAMS_HMAC_SECRET=<security token>
    #   TEAMS_POST_URL=<workflow link>
-   #   TEAMS_ALLOWED_USERS=            (filled in at step 5)
+   #   TEAMS_ALLOWED_USERS=<your Teams id: send "@Aegis hi" and it tells you>
+   #   TEAMS_THREAD_REPLIES=1            (only after step 4 above)
    ```
-3. **The bridge:**
+2. **The bridge:**
    `sudo install -m 644 /opt/aegis/examples/gmail-ops/server/aegis-teams-bridge.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now aegis-teams-bridge`
-4. **nginx:** add this to the olahive.com `server { }` block, next to `/aegis/`,
-   then run `sudo nginx -t && sudo systemctl reload nginx`:
+3. **nginx:** add this to the olahive.com `server { }` block, then run
+   `sudo nginx -t && sudo systemctl reload nginx`:
    ```nginx
    location /aegis-teams/ {
        proxy_pass http://127.0.0.1:3030/;
@@ -341,16 +381,21 @@ posts the answer into the channel.
        proxy_read_timeout 10s;
    }
    ```
-5. **Allow yourself:**
-   - Send `@Aegis hi`. It replies with your Teams id.
-   - Put that id in `TEAMS_ALLOWED_USERS`, then run
-     `sudo systemctl restart aegis-teams-bridge`.
+4. **After any change to `teams.env`:** `sudo systemctl restart aegis-teams-bridge`.
+   The bridge reads the file only at start.
 
-Logs: `journalctl -u aegis-teams-bridge -f`.
+Watch it: `journalctl -u aegis-teams-bridge -f`. You'll see
+`running (new|follow-up)` → `posted` (progress) → `finished in Ns (agents=…)`.
 
-Senders who aren't on the list get a refusal, and their question is never run.
-This keeps the Max subscription single-user. Answers are visible to everyone
-in the Aegis team, so keep the team to yourself.
+Notes:
+- **Who can ask:** senders who aren't allowed are refused and their question
+  never runs, which keeps the Max subscription single-user.
+- **Who can read:** answers are visible to everyone in the Aegis team.
+- **Follow-ups** must start with `@Aegis` (the grey-icon one). Teams only
+  forwards mentions.
+- **Queue:** one question runs at a time, and up to 5 wait.
+- **Style:** the Teams answer style is in `TEAMS_STYLE` in `teams-bridge.py`.
+  The browser keeps the full format from `CLAUDE.md`.
 
 ---
 

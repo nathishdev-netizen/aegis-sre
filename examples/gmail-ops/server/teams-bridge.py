@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
-"""Microsoft Teams -> gmail-ops team -> Teams.
+"""Microsoft Teams <-> the gmail-ops agent team, live.
 
 A Teams *outgoing webhook* sends every "@Aegis <question>" in the team to
 this bridge. The bridge:
 
-  1. checks the HMAC signature Teams puts on the request (so only Teams, for
-     this webhook, can call it) and that the sender is an allowed user;
-  2. answers within Teams' 5-second limit with "Looking into it...";
-  3. runs the same agent team as Remote Control, headless:
-     `claude -p "<question>"` in the gmail-ops workspace;
-  4. posts the answer back into the channel through a Teams *Workflow*
-     ("Send webhook alerts to a channel") as an Adaptive Card.
+  1. checks Teams' HMAC signature and that the sender is an allowed user;
+  2. answers within Teams' 5-second limit ("Looking into it...");
+  3. runs the agent team headless - `claude -p` in the gmail-ops workspace,
+     streaming its events - and, while it works, posts what each agent is
+     doing ("logs-investigator started...", "system-state done in 12s")
+     as replies in the question's thread;
+  4. posts the answer in the thread as a card: verdict and next step on
+     top, full details behind "Show details", and which agents were used.
 
-One question runs at a time; others wait in a queue. Standard library only.
+Each Teams thread is one conversation: an @Aegis reply inside a thread
+resumes that thread's Claude session, so follow-ups keep their context.
+One question runs at a time; others wait in a short queue.
 
-Config, from the environment (systemd loads /etc/aegis/teams.env, mode 600):
-  TEAMS_HMAC_SECRET    the security token Teams shows once when the outgoing
-                       webhook is created (base64)
-  TEAMS_POST_URL       the Workflow's webhook link
-  TEAMS_ALLOWED_USERS  comma-separated Teams user ids (aadObjectId) allowed
-                       to ask; empty = nobody (the bridge replies with the
-                       sender's id so it can be added)
-  TEAMS_BIND           default 127.0.0.1:3030
-  GMAIL_OPS_DIR        default ~/gmail-ops
-  CLAUDE_BIN           default ~/.local/bin/claude
-  CLAUDE_TIMEOUT       seconds per question, default 900
+Posting goes through a Teams *Workflow* webhook. Every payload carries
+`thread_id` + `card` for a workflow that replies in a thread, and also the
+standard `attachments` form, so an unmodified "Send webhook alerts to a
+channel" workflow still posts (as new channel messages, without progress).
+
+Config (systemd loads /etc/aegis/teams.env, mode 600):
+  TEAMS_HMAC_SECRET     security token shown when the outgoing webhook was made
+  TEAMS_POST_URL        the Workflow's webhook link
+  TEAMS_ALLOWED_USERS   comma-separated Teams user ids (aadObjectId)
+  TEAMS_THREAD_REPLIES  1 once the workflow replies in threads: enables the
+                        live progress posts (default 0)
+  TEAMS_BIND            default 127.0.0.1:3030
+  GMAIL_OPS_DIR         default ~/gmail-ops
+  CLAUDE_BIN            default ~/.local/bin/claude
+  CLAUDE_TIMEOUT        seconds per question, default 900
+  PROGRESS_EVERY        seconds between progress posts, default 8
+  SESSIONS_FILE         default ~/.aegis-teams/sessions.json
 """
 from __future__ import annotations
 
@@ -41,17 +50,44 @@ import subprocess
 import threading
 import time
 import urllib.request
+from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable, Iterable
 
 log = logging.getLogger("teams-bridge")
 
 MAX_BODY = 256 * 1024
-MAX_CARD_TEXT = 20_000          # Teams rejects cards much past ~28 KB
+MAX_CARD_TEXT = 18_000          # Teams rejects cards much past ~28 KB
 MAX_QUEUE = 5
+SESSION_TTL = 7 * 24 * 3600
+DETAILS_MARKER = "---DETAILS---"
+
+AGENT_ICONS = {
+    "logs-investigator": "📜",
+    "system-state": "📊",
+    "code-reader": "💻",
+    "email-inspector": "🌐",
+}
+
+# Appended to the lead's instructions for Teams only; the browser (Remote
+# Control) keeps the full format from CLAUDE.md.
+TEAMS_STYLE = f"""You are answering in Microsoft Teams, where the first lines are all most
+readers see. Format your FINAL answer exactly like this:
+
+Line 1: one status emoji, then the verdict in at most two sentences.
+  ✅ healthy / working as designed   ⚠️ a problem that needs action
+  ❌ broken / failed                  ❔ unknown - say what would settle it
+Line 2: "**Next step:** " + the one action, and who owns it. Leave it out if there is nothing to do.
+Then a line containing only {DETAILS_MARKER}
+Then the full answer as usual (timeline, why, evidence). Keep any table to 8 rows.
+
+Mask personal data. Do not mention this format. If this message continues an
+earlier question in the same thread, answer the follow-up; do not repeat the
+earlier answer."""
 
 
-# ---------------------------------------------------------------- pure parts
+# ======================================================== request parsing
 
 def verify_hmac(body: bytes, auth_header: str, secret_b64: str) -> bool:
     """Teams signs the raw body: 'HMAC ' + base64(HMAC-SHA256(b64decode(secret), body))."""
@@ -67,6 +103,7 @@ def verify_hmac(body: bytes, auth_header: str, secret_b64: str) -> bool:
 
 _TAG = re.compile(r"<[^>]+>")
 _AT = re.compile(r"<at>.*?</at>", re.IGNORECASE | re.DOTALL)
+_MESSAGE_ID = re.compile(r";messageid=(\d+)")
 
 
 def question_from(text: str) -> str:
@@ -86,95 +123,321 @@ def sender_of(activity: dict) -> tuple[str, str]:
     return (str(sender.get("aadObjectId") or "").lower(), str(sender.get("name") or ""))
 
 
-def answer_card(question: str, answer: str, asker: str, seconds: float, failed: bool = False) -> dict:
-    """Workflow payload: one Adaptive Card with the question and the answer."""
-    if len(answer) > MAX_CARD_TEXT:
-        answer = answer[:MAX_CARD_TEXT] + "\n\n…(answer cut to fit Teams)"
-    header = "Aegis could not answer" if failed else "Aegis"
+def thread_root(activity: dict) -> str:
+    """The id of the thread's first message: the conversation id carries it
+    (';messageid=...') for a reply; for a new post it is the post itself."""
+    conversation = str((activity.get("conversation") or {}).get("id") or "")
+    match = _MESSAGE_ID.search(conversation)
+    return match.group(1) if match else str(activity.get("id") or "")
+
+
+# ======================================================== sessions per thread
+
+class Sessions:
+    """Teams thread id -> Claude session id, so follow-ups resume."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def get(self, thread: str) -> str | None:
+        with self.lock:
+            entry = self._load().get(thread)
+        if entry and time.time() - entry.get("at", 0) < SESSION_TTL:
+            return entry.get("session")
+        return None
+
+    def put(self, thread: str, session: str) -> None:
+        if not thread or not session:
+            return
+        with self.lock:
+            data = {k: v for k, v in self._load().items()
+                    if time.time() - v.get("at", 0) < SESSION_TTL}
+            data[thread] = {"session": session, "at": time.time()}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            os.chmod(tmp, 0o600)
+            tmp.replace(self.path)
+
+
+# ======================================================== following the team
+
+def short_tool(name: str, tool_input: dict | None = None) -> str:
+    """mcp__aegis__ms_workers -> ms_workers; Bash ./bin/code grep ... -> code grep."""
+    if name.startswith("mcp__aegis__"):
+        return name[len("mcp__aegis__"):]
+    if name.startswith("mcp__playwright__browser_"):
+        return "browser " + name[len("mcp__playwright__browser_"):]
+    if name == "Bash" and tool_input:
+        words = str(tool_input.get("command", "")).replace("./bin/", "").split()
+        return " ".join(words[:2]) or "Bash"
+    return name
+
+
+@dataclass
+class AgentRun:
+    name: str
+    task: str
+    started: float
+    finished: float | None = None
+    tools: list[str] = field(default_factory=list)
+    status: str = "running"
+
+
+@dataclass
+class Tracker:
+    """Turns Claude Code's stream-json events into what the team is doing."""
+
+    clock: Callable[[], float] = time.monotonic
+    agents: dict[str, AgentRun] = field(default_factory=dict)   # by Agent tool_use id
+    lead_tools: list[str] = field(default_factory=list)
+    session_id: str = ""
+    result: str = ""
+    is_error: bool = False
+    got_result: bool = False
+    _pending: list[str] = field(default_factory=list)
+
+    def feed(self, event: dict) -> None:
+        kind, sub = event.get("type"), event.get("subtype")
+        if event.get("session_id"):
+            self.session_id = event["session_id"]
+
+        if kind == "system" and sub == "task_started":
+            name = str(event.get("subagent_type") or "agent")
+            run = AgentRun(name, str(event.get("description") or ""), self.clock())
+            self.agents[str(event.get("tool_use_id"))] = run
+            self._pending.append(f"▶ {self.label(name)}: {run.task}")
+        elif kind == "system" and sub == "task_notification":
+            run = self.agents.get(str(event.get("tool_use_id")))
+            if run and run.finished is None:
+                run.finished = self.clock()
+                run.status = str(event.get("status") or "completed")
+                took = run.finished - run.started
+                used = f" · used {', '.join(dict.fromkeys(run.tools))}" if run.tools else ""
+                mark = "✅" if run.status == "completed" else "⚠️"
+                self._pending.append(f"{mark} {self.label(run.name)} {run.status} in {took:.0f}s{used}")
+        elif kind == "assistant":
+            parent = event.get("parent_tool_use_id")
+            for block in (event.get("message") or {}).get("content") or []:
+                if not isinstance(block, dict) or block.get("type") != "tool_use":
+                    continue
+                if block.get("name") in ("Agent", "Task"):
+                    continue
+                tool = short_tool(str(block.get("name")), block.get("input"))
+                if parent and parent in self.agents:
+                    self.agents[parent].tools.append(tool)
+                elif not parent:
+                    self.lead_tools.append(tool)
+                    self._pending.append(f"🧭 **lead** checking {tool}")
+        elif kind == "result":
+            # Background agents make Claude Code emit a result per turn;
+            # the last one is the final answer.
+            self.got_result = True
+            self.result = str(event.get("result") or "")
+            self.is_error = bool(event.get("is_error"))
+
+    @staticmethod
+    def label(name: str) -> str:
+        return f"{AGENT_ICONS.get(name, '🤖')} **{name}**"
+
+    def take_progress(self) -> list[str]:
+        lines, self._pending = self._pending, []
+        return lines
+
+    def used_summary(self) -> str:
+        names = list(dict.fromkeys(run.name for run in self.agents.values()))
+        parts = [f"{AGENT_ICONS.get(n, '🤖')} {n}" for n in names]
+        if self.lead_tools and not names:
+            parts.append("lead only")
+        return " · ".join(parts) if parts else "lead only"
+
+
+# ======================================================== cards
+
+def split_answer(answer: str) -> tuple[str, str]:
+    """(summary, details). Without the marker: first paragraph vs the rest."""
+    if DETAILS_MARKER in answer:
+        head, _, tail = answer.partition(DETAILS_MARKER)
+        return head.strip(), tail.strip()
+    paragraphs = answer.strip().split("\n\n", 1)
+    return paragraphs[0].strip(), (paragraphs[1].strip() if len(paragraphs) > 1 else "")
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit] + "\n\n…(cut to fit Teams)"
+
+
+def _card(body: list, actions: list | None = None) -> dict:
+    card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "type": "AdaptiveCard", "version": "1.4", "msteams": {"width": "Full"},
+            "body": body}
+    if actions:
+        card["actions"] = actions
+    return card
+
+
+def progress_card(lines: Iterable[str]) -> dict:
+    return _card([{"type": "TextBlock", "text": "\n\n".join(lines), "wrap": True, "size": "Small"}])
+
+
+def answer_card(question: str, answer: str, tracker: Tracker, seconds: float,
+                followup: bool, failed: bool = False) -> dict:
+    summary, details = split_answer(answer)
     body = [
-        {"type": "TextBlock", "text": header, "weight": "Bolder", "size": "Medium",
-         "color": "Attention" if failed else "Default"},
-        {"type": "TextBlock", "text": f"**Q ({asker}):** {question}", "wrap": True,
-         "isSubtle": True, "spacing": "Small"},
-        {"type": "TextBlock", "text": answer, "wrap": True, "spacing": "Medium"},
-        {"type": "TextBlock", "text": f"{seconds:.0f}s · gmail-ops team", "isSubtle": True,
-         "size": "Small", "spacing": "Medium"},
+        {"type": "TextBlock", "text": _clip(summary, 4000), "wrap": True,
+         "size": "Medium", "color": "Attention" if failed else "Default"},
+        {"type": "TextBlock", "wrap": True, "isSubtle": True, "size": "Small", "spacing": "Medium",
+         "text": f"Agents: {tracker.used_summary()} · {seconds:.0f}s"
+                 + (" · follow-up" if followup else "")},
     ]
+    actions = None
+    if details:
+        actions = [{"type": "Action.ShowCard", "title": "Show details",
+                    "card": _card([{"type": "TextBlock", "text": _clip(details, MAX_CARD_TEXT),
+                                    "wrap": True}])}]
+    return _card(body, actions)
+
+
+def payload(card: dict, thread_id: str) -> dict:
+    """For a thread-reply workflow (thread_id + card) and, as a fallback, for
+    the stock 'post to channel' workflow (attachments)."""
     return {
+        "thread_id": thread_id,
+        "card": card,
+        "card_json": json.dumps(card),
         "type": "message",
-        "attachments": [{
-            "contentType": "application/vnd.microsoft.card.adaptive",
-            "content": {
-                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-                "type": "AdaptiveCard", "version": "1.4", "msteams": {"width": "Full"},
-                "body": body,
-            },
-        }],
+        "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive",
+                         "content": card}],
     }
 
 
 def reply(text: str) -> bytes:
-    """The synchronous answer to the outgoing webhook (shown as a thread reply)."""
+    """The synchronous answer to the outgoing webhook (shown in the thread)."""
     return json.dumps({"type": "message", "text": text}).encode()
 
 
-# ---------------------------------------------------------------- side effects
+# ======================================================== running the team
 
-def run_team(question: str) -> tuple[str, bool]:
-    workdir = os.environ.get("GMAIL_OPS_DIR", str(Path.home() / "gmail-ops"))
+def claude_command(question: str, resume: str | None) -> list[str]:
     claude = os.environ.get("CLAUDE_BIN", str(Path.home() / ".local/bin/claude"))
+    cmd = [claude, "-p", question, "--output-format", "stream-json", "--verbose",
+           "--append-system-prompt", TEAMS_STYLE]
+    if resume:
+        cmd += ["--resume", resume]
+    return cmd
+
+
+def run_team(question: str, resume: str | None, tracker: Tracker,
+             on_progress: Callable[[], None]) -> str:
+    """Runs the team, feeding the tracker; returns stderr's tail for errors."""
+    workdir = os.environ.get("GMAIL_OPS_DIR", str(Path.home() / "gmail-ops"))
     timeout = int(os.environ.get("CLAUDE_TIMEOUT", "900"))
     env = {k: v for k, v in os.environ.items()
            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
                         "TEAMS_HMAC_SECRET", "TEAMS_POST_URL")}
+    proc = subprocess.Popen(claude_command(question, resume), cwd=workdir, env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, bufsize=1)
+    killer = threading.Timer(timeout, proc.kill)
+    killer.start()
+    stderr_tail: list[str] = []
+    drain = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr), daemon=True)
+    drain.start()
     try:
-        done = subprocess.run(
-            [claude, "-p", question, "--output-format", "json"],
-            cwd=workdir, env=env, capture_output=True, text=True, timeout=timeout,
-            stdin=subprocess.DEVNULL,
-        )
-    except subprocess.TimeoutExpired:
-        return f"Stopped after {timeout}s without an answer. Try a narrower question.", True
-    except OSError as exc:
-        return f"Could not start Claude Code: {exc}", True
-    try:
-        out = json.loads(done.stdout)
-        return str(out.get("result") or "(empty answer)"), bool(out.get("is_error"))
-    except ValueError:
-        detail = (done.stderr or done.stdout or "").strip()[-1500:]
-        return f"Claude Code exited with {done.returncode}.\n\n{detail}", True
+        for line in proc.stdout:
+            try:
+                tracker.feed(json.loads(line))
+            except ValueError:
+                continue
+            on_progress()
+        proc.wait()
+    finally:
+        killer.cancel()
+        drain.join(timeout=2)
+    if proc.returncode and not tracker.got_result:
+        return f"Claude Code exited with {proc.returncode} (timeout {timeout}s?).\n\n" \
+               + "".join(stderr_tail)[-1500:]
+    return ""
 
 
-def post_to_teams(payload: dict) -> None:
-    url = os.environ["TEAMS_POST_URL"]
-    request = urllib.request.Request(url, data=json.dumps(payload).encode(),
+def post_to_teams(body: dict) -> None:
+    request = urllib.request.Request(os.environ["TEAMS_POST_URL"], data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=30) as response:
-        log.info("posted answer: HTTP %s", response.status)
+        log.info("posted: HTTP %s", response.status)
 
 
-JOBS: "queue.Queue[tuple[str, str]]" = queue.Queue(maxsize=MAX_QUEUE)
+@dataclass
+class Job:
+    question: str
+    asker: str
+    thread: str
 
 
-def worker() -> None:
+JOBS: "queue.Queue[Job]" = queue.Queue(maxsize=MAX_QUEUE)
+
+
+def handle(job: Job, sessions: Sessions, post: Callable[[dict], None] = post_to_teams) -> None:
+    live = os.environ.get("TEAMS_THREAD_REPLIES", "0") == "1"
+    every = float(os.environ.get("PROGRESS_EVERY", "8"))
+    resume = sessions.get(job.thread)
+    tracker = Tracker()
+    started = time.monotonic()
+    last_post = [started]
+
+    def flush(force: bool = False) -> None:
+        if not live or (not force and time.monotonic() - last_post[0] < every):
+            return
+        lines = tracker.take_progress()
+        if lines:
+            try:
+                post(payload(progress_card(lines), job.thread))
+            except Exception:  # noqa: BLE001 - progress is best effort
+                log.exception("progress post failed")
+            last_post[0] = time.monotonic()
+
+    log.info("running (%s): %s", "follow-up" if resume else "new", job.question[:200])
+    error = run_team(job.question, resume, tracker, flush)
+    flush(force=True)
+    took = time.monotonic() - started
+    sessions.put(job.thread, tracker.session_id)
+
+    failed = bool(error) or tracker.is_error or not tracker.result
+    answer = error or tracker.result or "(no answer came back)"
+    if failed and not error:
+        answer = "❌ The team could not finish this one.\n" + DETAILS_MARKER + "\n" + answer
+    log.info("finished in %.0fs (error=%s, agents=%s)", took, failed, tracker.used_summary())
+    try:
+        post(payload(answer_card(job.question, answer, tracker, took, bool(resume), failed),
+                     job.thread))
+    except Exception:  # noqa: BLE001
+        log.exception("could not post the answer to Teams")
+
+
+def worker(sessions: Sessions) -> None:
     while True:
-        question, asker = JOBS.get()
-        started = time.monotonic()
-        log.info("running: %s", question[:200])
-        answer, failed = run_team(question)
-        took = time.monotonic() - started
-        log.info("finished in %.0fs (error=%s)", took, failed)
+        job = JOBS.get()
         try:
-            post_to_teams(answer_card(question, answer, asker, took, failed))
+            handle(job, sessions)
         except Exception:  # noqa: BLE001 - keep the worker alive
-            log.exception("could not post the answer to Teams")
+            log.exception("job failed")
         JOBS.task_done()
 
 
+# ======================================================== HTTP
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "aegis-teams-bridge"
+    sessions: Sessions
 
-    def log_message(self, fmt, *args):  # route http.server's access log to logging
+    def log_message(self, fmt, *args):
         log.debug(fmt, *args)
 
     def _send(self, status: int, body: bytes = b"") -> None:
@@ -212,15 +475,21 @@ class Handler(BaseHTTPRequestHandler):
         if not question:
             return self._send(200, reply("Ask me something after @Aegis, e.g. "
                                          "\"@Aegis is the system healthy right now?\""))
+        thread = thread_root(activity)
         try:
-            JOBS.put_nowait((question, name or "you"))
+            JOBS.put_nowait(Job(question, name or "you", thread))
         except queue.Full:
             return self._send(200, reply("I'm busy with several questions already - "
                                          "please ask again in a few minutes."))
         ahead = JOBS.qsize() - 1
-        note = f" ({ahead} question(s) ahead of yours)" if ahead > 0 else ""
-        self._send(200, reply(f"Looking into it{note} - the answer will be posted here "
-                              "in a minute or two."))
+        followup = self.sessions.get(thread) is not None
+        text = ("🔁 Continuing this conversation" if followup else "🔎 Looking into it")
+        if ahead > 0:
+            text += f" ({ahead} question(s) ahead of yours)"
+        live = os.environ.get("TEAMS_THREAD_REPLIES", "0") == "1"
+        text += (" - I'll post what each agent is doing here." if live
+                 else " - the answer will be posted in a minute or two.")
+        self._send(200, reply(text))
 
 
 def main() -> None:
@@ -230,9 +499,13 @@ def main() -> None:
             raise SystemExit(f"teams-bridge: {name} is not set (see /etc/aegis/teams.env)")
     if not allowed_users(os.environ.get("TEAMS_ALLOWED_USERS", "")):
         log.warning("TEAMS_ALLOWED_USERS is empty: every sender is refused and told their id")
+    sessions = Sessions(Path(os.environ.get("SESSIONS_FILE",
+                                            str(Path.home() / ".aegis-teams/sessions.json"))))
+    Handler.sessions = sessions
     host, _, port = os.environ.get("TEAMS_BIND", "127.0.0.1:3030").rpartition(":")
-    threading.Thread(target=worker, daemon=True).start()
-    log.info("listening on %s:%s", host, port)
+    threading.Thread(target=worker, args=(sessions,), daemon=True).start()
+    log.info("listening on %s:%s (thread replies %s)", host, port,
+             "on" if os.environ.get("TEAMS_THREAD_REPLIES") == "1" else "off")
     ThreadingHTTPServer((host, int(port)), Handler).serve_forever()
 
 
