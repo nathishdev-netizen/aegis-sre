@@ -302,6 +302,56 @@ Use this one-line form. Typing `tmux new -s …` and then the commands
 separately leaves Claude running **outside** tmux (see
 [Troubleshooting](#7-troubleshooting)).
 
+### 4.7 Microsoft Teams (optional)
+
+In the **Aegis** team, typing `@Aegis <question>` runs the same agent team and
+posts the answer into the channel.
+
+```
+@Aegis <question> ─► Teams outgoing webhook ─► https://olahive.com/aegis-teams/ ─► nginx
+   ─► teams-bridge.py (127.0.0.1:3030): checks Teams' HMAC signature + your Teams user id
+   ─► replies at once "Looking into it…" (Teams allows 5 s)
+   ─► claude -p "<question>" in ~/gmail-ops (one at a time, 15 min max)
+   ─► posts an Adaptive Card to the channel through the Workflow "Send webhook alerts to Aegis"
+```
+
+1. **Teams side, one time:**
+   - Create a team that only you are in, named **Aegis**.
+   - In the General channel, open **⋯ → Workflows**, choose **Send webhook
+     alerts to a channel**, and copy its link.
+   - Then open **⋯ → Manage team → Apps → Create an outgoing webhook**, with
+     name **Aegis** and callback URL `https://olahive.com/aegis-teams/`.
+     Copy the **security token** it shows. It is shown only once.
+2. **Secrets, on the server only:**
+   ```bash
+   sudo install -m 600 -o ubuntu /dev/null /etc/aegis/teams.env
+   nano /etc/aegis/teams.env
+   #   TEAMS_HMAC_SECRET=<security token>
+   #   TEAMS_POST_URL=<workflow link>
+   #   TEAMS_ALLOWED_USERS=            (filled in at step 5)
+   ```
+3. **The bridge:**
+   `sudo install -m 644 /opt/aegis/examples/gmail-ops/server/aegis-teams-bridge.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now aegis-teams-bridge`
+4. **nginx:** add this to the olahive.com `server { }` block, next to `/aegis/`,
+   then run `sudo nginx -t && sudo systemctl reload nginx`:
+   ```nginx
+   location /aegis-teams/ {
+       proxy_pass http://127.0.0.1:3030/;
+       client_max_body_size 256k;
+       proxy_read_timeout 10s;
+   }
+   ```
+5. **Allow yourself:**
+   - Send `@Aegis hi`. It replies with your Teams id.
+   - Put that id in `TEAMS_ALLOWED_USERS`, then run
+     `sudo systemctl restart aegis-teams-bridge`.
+
+Logs: `journalctl -u aegis-teams-bridge -f`.
+
+Senders who aren't on the list get a refusal, and their question is never run.
+This keeps the Max subscription single-user. Answers are visible to everyone
+in the Aegis team, so keep the team to yourself.
+
 ---
 
 ## 5. Daily use
@@ -347,6 +397,7 @@ Tips:
 | Feed health | `systemctl is-active aegis-journal-feed@cbt-gmail aegis-journal-feed@cbt-gmail-agent` and `wc -l /var/log/aegis-feeds/*.log` |
 | Check the tools directly | `echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \| aegis-gmail-mcp \| head -c 300` |
 | Disk used | `du -sh ~/.local/share/claude ~/.claude ~/.aegis-browser ~/.cache/ms-playwright` |
+| Teams bridge | `systemctl status aegis-teams-bridge`, `journalctl -u aegis-teams-bridge -n 50` |
 | Re-login to Claude | `cd ~/gmail-ops && claude`, then `/login` |
 
 Remote Control stops by itself after about 10 minutes without a network
@@ -387,6 +438,6 @@ These are the problems hit during setup, and their fixes.
 | 3 | The flow spec has no **critical steps** marked | Every run's verdict is "unknown", so hollow runs aren't detected | Mark `inbound_processed`, `ignored_*`, `manual_handover` as critical in the Aegis UI |
 | 4 | Mailbox A (company `314d0bd0…`) on stage: watch **FAILED**, 2 auth failures, history stuck at 5616 | Mail to it is not picked up | MS owner: reconnect its OAuth and start the watch again, then backfill from history 5616 |
 | 5 | The MS `watch_renewal` worker here is a *follower*; another MS instance holds the leader lock | Renewal may be done elsewhere | Find which instance is the leader (probably item 1) |
-| 6 | Microsoft Teams | n/a | Last: a small bridge that runs `claude -p "…"` in `~/gmail-ops` for one Teams user id and posts the answer back |
+| 6 | Teams answers are a single card with limited markdown (no tables) | Tables from the lead show as plain text | Adjust the answer format for Teams, or build richer cards |
 | 7 | The UI's first load logs a console error, and `/help` redirects to `/help?__recovered=1` | Possibly a UI bug | Ask the inspector to read the console error and report it to the UI owner |
 | 8 | UI account is a full user | A wrong click could act | Switch `/etc/aegis/ui.env` to a view-only account if the app supports one. **Change the current password**: it was shared in a chat during setup |
