@@ -72,19 +72,33 @@ AGENT_ICONS = {
 
 # Appended to the lead's instructions for Teams only; the browser (Remote
 # Control) keeps the full format from CLAUDE.md.
-TEAMS_STYLE = f"""You are answering in Microsoft Teams, where the first lines are all most
-readers see. Format your FINAL answer exactly like this:
+TEAMS_STYLE = f"""You are answering in Microsoft Teams. Readers scan, they do not read.
+Format your FINAL answer exactly like this and nothing else:
 
-Line 1: one status emoji, then the verdict in at most two sentences.
+Line 1: a status emoji and a headline of at most 12 words.
   ✅ healthy / working as designed   ⚠️ a problem that needs action
-  ❌ broken / failed                  ❔ unknown - say what would settle it
-Line 2: "**Next step:** " + the one action, and who owns it. Leave it out if there is nothing to do.
+  ❌ broken / failed                  ❔ unknown
+Then 2 to 6 bullet lines, each "- Label: value", value at most 20 words.
+  For a problem use these labels, in this order:
+    - What: the fact, with ids and times
+    - Impact: who or what is affected
+    - Cause: the reason, or "unknown - <what would settle it>"
+    - Fix: the one action, and who owns it ("none needed" if nothing to do)
+  For a lookup ("what is open", "list", "status of") use one bullet per item,
+  label = the id (e.g. TBR-2026-00524), value = the short state.
 Then a line containing only {DETAILS_MARKER}
-Then the full answer as usual (timeline, why, evidence). Keep any table to 8 rows.
+Then the details, also as short bullets under these bold headings, skipping
+empty ones: **Timeline** (time · service · what), **Evidence** (log lines,
+tool results, file:line), **Code** (file:line and what it does).
 
-Mask personal data. Do not mention this format. If this message continues an
-earlier question in the same thread, answer the follow-up; do not repeat the
-earlier answer."""
+Style rules:
+- Facts only, no filler. Never write "It appears", "Great question", "Let me",
+  "In summary", "Overall", "I hope", or restate the question.
+- Use real ids (TBR-…, AAQ-…, gmail_message_id) and times. Never guess: write "unknown".
+- No paragraphs, no tables in the first part.
+- Mask personal data. Do not mention this format.
+- If this message continues an earlier question in the same thread, answer
+  the follow-up only."""
 
 
 # ======================================================== request parsing
@@ -304,12 +318,40 @@ def progress_card(lines: Iterable[str]) -> dict:
     return _card([{"type": "TextBlock", "text": "\n\n".join(lines), "wrap": True, "size": "Small"}])
 
 
+_BULLET = re.compile(r"^\s*(?:[-•*]|\d+[.)])\s+(?:\*\*)?([^:*]{1,40}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.+)$")
+_HEADLINE_COLOR = {"✅": "Good", "⚠️": "Warning", "⚠": "Warning", "❌": "Attention", "❔": "Default"}
+
+
+def summary_blocks(summary: str, failed: bool = False) -> list:
+    """Headline, then 'Label: value' bullets as a two-column FactSet; any other
+    line stays a plain bullet. Falls back to the text as it came."""
+    lines = [line for line in summary.splitlines() if line.strip()]
+    if not lines:
+        return []
+    headline = lines[0].strip().lstrip("#").strip()
+    color = "Attention" if failed else next(
+        (c for emoji, c in _HEADLINE_COLOR.items() if headline.startswith(emoji)), "Default")
+    blocks = [{"type": "TextBlock", "text": _clip(headline, 400), "wrap": True,
+               "size": "Large", "weight": "Bolder", "color": color}]
+    facts, loose = [], []
+    for line in lines[1:]:
+        match = _BULLET.match(line)
+        if match:
+            facts.append({"title": match.group(1).strip(), "value": match.group(2).strip()})
+        else:
+            loose.append("- " + line.strip().lstrip("-•* ").strip())
+    if facts:
+        blocks.append({"type": "FactSet", "facts": facts[:12], "spacing": "Medium"})
+    if loose:
+        blocks.append({"type": "TextBlock", "text": _clip("\n".join(loose), 3000),
+                       "wrap": True, "spacing": "Small"})
+    return blocks
+
+
 def answer_card(question: str, answer: str, tracker: Tracker, seconds: float,
                 followup: bool, failed: bool = False) -> dict:
     summary, details = split_answer(answer)
-    body = [
-        {"type": "TextBlock", "text": _clip(summary, 4000), "wrap": True,
-         "size": "Medium", "color": "Attention" if failed else "Default"},
+    body = summary_blocks(summary, failed) + [
         {"type": "TextBlock", "wrap": True, "isSubtle": True, "size": "Small", "spacing": "Medium",
          "text": f"Agents: {tracker.used_summary()} · {seconds:.0f}s"
                  + (" · follow-up" if followup else "")},

@@ -108,11 +108,33 @@ def test_answer_card_has_summary_agents_and_details_button():
     card = tb.answer_card("q", "✅ Fine.\n---DETAILS---\nTimeline...", tracker, 42, followup=True)
     texts = [block["text"] for block in card["body"]]
     assert texts[0] == "✅ Fine."
+    assert card["body"][0]["color"] == "Good"
     assert "counter" in texts[1] and "greeter" in texts[1] and "42s" in texts[1]
     assert "follow-up" in texts[1]
     assert card["fallbackText"] == "✅ Fine."
     assert card["actions"][0]["type"] == "Action.ShowCard"
     assert card["actions"][0]["card"]["body"][0]["text"] == "Timeline..."
+
+
+def test_summary_bullets_become_facts():
+    summary = ("❌ Mail watch failed for destiin.testing@…\n"
+               "- What: watch stopped 09:14, 2 auth failures\n"
+               "- **Impact:** new mail not picked up\n"
+               "* Cause: unknown - need MS log\n"
+               "- plain point without a label")
+    blocks = tb.summary_blocks(summary)
+    assert blocks[0]["color"] == "Attention" and blocks[0]["weight"] == "Bolder"
+    facts = blocks[1]["facts"]
+    assert [f["title"] for f in facts] == ["What", "Impact", "Cause"]
+    assert facts[1]["value"] == "new mail not picked up"
+    assert facts[2]["value"] == "unknown - need MS log"
+    assert blocks[2]["text"] == "- plain point without a label"
+
+
+def test_lookup_bullets_keep_ids_as_labels():
+    blocks = tb.summary_blocks("⚠️ 2 open hotel requests\n- TBR-2026-00524: Dubai · draft pending")
+    assert blocks[0]["color"] == "Warning"
+    assert blocks[1]["facts"][0] == {"title": "TBR-2026-00524", "value": "Dubai · draft pending"}
 
 
 def test_payload_serves_thread_workflow_and_stock_workflow():
