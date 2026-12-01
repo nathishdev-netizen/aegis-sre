@@ -34,6 +34,8 @@ Config (systemd loads /etc/aegis/teams.env, mode 600):
   CLAUDE_TIMEOUT        seconds per question, default 900
   PROGRESS_EVERY        seconds between progress posts, default 8
   SESSIONS_FILE         default ~/.aegis-teams/sessions.json
+  Code-fix approvals (optional; see fixes.py): TEAMS_APPROVAL_URL,
+  APPROVAL_SECRET, PUBLIC_BASE_URL, GITHUB_TOKEN
 """
 from __future__ import annotations
 
@@ -47,13 +49,18 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Iterable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixes  # noqa: E402  - senior-approved code fixes (fixes.py, same folder)
 
 log = logging.getLogger("teams-bridge")
 
@@ -98,7 +105,17 @@ Style rules:
 - No paragraphs, no tables in the first part.
 - Mask personal data. Do not mention this format.
 - If this message continues an earlier question in the same thread, answer
-  the follow-up only."""
+  the follow-up only.
+
+Code fixes: only when the evidence shows a code bug AND you know the exact
+change (file, function, what to change), end the whole message with:
+{fixes.FIX_MARKER}
+repo: agent or ms
+title: at most 8 words
+why: one line - the bug and its effect
+change: the exact change - file path, function, old behaviour -> new behaviour
+Do not add this block for config, data, CRM or UI problems, or when unsure.
+You never make the change yourself; a senior engineer approves it first."""
 
 
 # ======================================================== request parsing
@@ -399,8 +416,8 @@ def run_team(question: str, resume: str | None, tracker: Tracker,
     workdir = os.environ.get("GMAIL_OPS_DIR", str(Path.home() / "gmail-ops"))
     timeout = int(os.environ.get("CLAUDE_TIMEOUT", "900"))
     env = {k: v for k, v in os.environ.items()
-           if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                        "TEAMS_HMAC_SECRET", "TEAMS_POST_URL")}
+           if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "TEAMS_HMAC_SECRET",
+                        "TEAMS_POST_URL", "TEAMS_APPROVAL_URL", "APPROVAL_SECRET", "GITHUB_TOKEN")}
     proc = subprocess.Popen(claude_command(question, resume), cwd=workdir, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, bufsize=1)
@@ -426,11 +443,78 @@ def run_team(question: str, resume: str | None, tracker: Tracker,
     return ""
 
 
-def post_to_teams(body: dict) -> None:
-    request = urllib.request.Request(os.environ["TEAMS_POST_URL"], data=json.dumps(body).encode(),
+def post_to_teams(body: dict, url: str | None = None) -> None:
+    request = urllib.request.Request(url or os.environ["TEAMS_POST_URL"], data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=30) as response:
         log.info("posted: HTTP %s", response.status)
+
+
+def post_to_senior(body: dict) -> None:
+    post_to_teams(body, os.environ["TEAMS_APPROVAL_URL"])
+
+
+_STORE: list = []
+
+
+def fix_store() -> "fixes.Store":
+    if not _STORE:
+        _STORE.append(fixes.Store(Path(os.environ.get(
+            "PROPOSALS_DIR", str(Path.home() / ".aegis-teams/proposals")))))
+    return _STORE[0]
+
+
+def propose_fix(fields: dict, job: "Job", post: Callable[[dict], None],
+                senior: Callable[[dict], None] = post_to_senior, drafter=fixes.draft) -> None:
+    """Drafts the exact change and sends it to the senior for approval."""
+    missing = fixes.configured()
+    if missing:
+        post(payload(fixes.notice_card(
+            f"💡 Code fix suggested ({fields['title']}), but approvals are not set up.",
+            [{"title": "Missing", "value": ", ".join(missing)}]), job.thread))
+        return
+    store = fix_store()
+    proposal = store.new(fields, job.thread, job.asker)
+    post(payload(fixes.notice_card(f"✍️ Writing the exact change: {proposal.title}",
+                                   [{"title": "Repo", "value": proposal.repo_name}]), job.thread))
+    proposal = drafter(proposal, store)
+    if proposal.status != "pending":
+        post(payload(fixes.notice_card("⚠️ Could not draft the fix - nothing was sent for approval.",
+                                       [{"title": "Reason", "value": proposal.error}], "Warning"),
+                     job.thread))
+        return
+    senior(payload(fixes.approval_card(proposal, os.environ["PUBLIC_BASE_URL"],
+                                       os.environ["APPROVAL_SECRET"]), ""))
+    post(payload(fixes.notice_card(
+        "📨 Sent to your senior for approval. Nothing changes until they approve.",
+        [{"title": "Change", "value": proposal.title},
+         {"title": "Files", "value": ", ".join(proposal.files)},
+         {"title": "Proposal", "value": proposal.id}]), job.thread))
+
+
+def finish_decision(proposal: "fixes.Proposal", post: Callable[[dict], None] = post_to_teams,
+                    senior: Callable[[dict], None] = post_to_senior, pusher=fixes.push_approved) -> None:
+    """Runs after the senior confirms: push on approve, then tell both sides."""
+    store = fix_store()
+    if proposal.status == "rejected":
+        card = fixes.notice_card(f"🚫 Rejected: {proposal.title}",
+                                 [{"title": "Note", "value": proposal.decided_note or "-"},
+                                  {"title": "Result", "value": "nothing was pushed"}])
+    else:
+        proposal = pusher(proposal, store)
+        if proposal.status == "pushed":
+            card = fixes.notice_card(f"✅ Approved and pushed: {proposal.title}", [
+                {"title": "Branch", "value": f"[{proposal.branch}]({fixes.branch_url(proposal)})"},
+                {"title": "Commit", "value": proposal.commit[:10]},
+                {"title": "Merged", "value": "no - a person reviews and merges"}], "Good")
+        else:
+            card = fixes.notice_card(f"❌ Approved, but the push failed: {proposal.title}",
+                                     [{"title": "Reason", "value": proposal.error}], "Attention")
+    for send, thread in ((post, proposal.thread), (senior, "")):
+        try:
+            send(payload(card, thread))
+        except Exception:  # noqa: BLE001
+            log.exception("could not post the decision result")
 
 
 @dataclass
@@ -469,7 +553,7 @@ def handle(job: Job, sessions: Sessions, post: Callable[[dict], None] = post_to_
     sessions.put(job.thread, tracker.session_id)
 
     failed = bool(error) or tracker.is_error or not tracker.result
-    answer = error or tracker.result or "(no answer came back)"
+    answer, fix = fixes.parse_fix(error or tracker.result or "(no answer came back)")
     if failed and not error:
         answer = "❌ The team could not finish this one.\n" + DETAILS_MARKER + "\n" + answer
     log.info("finished in %.0fs (error=%s, agents=%s)", took, failed, tracker.used_summary())
@@ -478,6 +562,11 @@ def handle(job: Job, sessions: Sessions, post: Callable[[dict], None] = post_to_
                      job.thread))
     except Exception:  # noqa: BLE001
         log.exception("could not post the answer to Teams")
+    if fix and not failed:
+        try:
+            propose_fix(fix, job, post)
+        except Exception:  # noqa: BLE001
+            log.exception("fix proposal failed")
 
 
 def worker(sessions: Sessions) -> None:
@@ -506,14 +595,54 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _html(self, status: int, page: str) -> None:
+        body = page.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Robots-Tag", "noindex")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _is_approval(self) -> bool:
+        return urllib.parse.urlsplit(self.path).path.rstrip("/").endswith("/approval")
+
     def do_GET(self):
-        self._send(200, b'{"ok": true}')
+        if not self._is_approval():
+            return self._send(200, b'{"ok": true}')
+        # GET only shows the confirm page: link scanners and previews must
+        # never be able to approve anything.
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+        pid, decision, token = query.get("id", ""), query.get("d", ""), query.get("t", "")
+        ok = fixes.check_token(os.environ.get("APPROVAL_SECRET", ""), pid, decision, token)
+        proposal = fix_store().get(pid) if ok else None
+        self._html(200 if ok else 403, fixes.confirm_page(proposal, decision, token, ok))
+
+    def _approval_post(self, body: bytes):
+        form = dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace")))
+        pid, decision, token = form.get("id", ""), form.get("d", ""), form.get("t", "")
+        if not fixes.check_token(os.environ.get("APPROVAL_SECRET", ""), pid, decision, token):
+            log.warning("approval: bad token for %r", pid)
+            return self._html(403, fixes.confirm_page(None, decision, token, False))
+        proposal = fix_store().claim(pid, decision)
+        if proposal is None:
+            return self._html(200, fixes.confirm_page(fix_store().get(pid), decision, token, True))
+        proposal.decided_note = form.get("note", "")[:300]
+        fix_store().save(proposal)
+        log.info("approval: %s %s (%s)", pid, decision, proposal.title)
+        threading.Thread(target=finish_decision, args=(proposal,), daemon=True).start()
+        done = ("Approved. Aegis is pushing the branch now; the result is posted in Teams."
+                if decision == "approve" else "Rejected. Nothing will be pushed.")
+        self._html(200, fixes._page("Thanks", f"<p>{fixes._esc(done)}</p>"))
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > MAX_BODY:
             return self._send(413)
         body = self.rfile.read(length)
+        if self._is_approval():
+            return self._approval_post(body)
         if not verify_hmac(body, self.headers.get("Authorization", ""),
                            os.environ.get("TEAMS_HMAC_SECRET", "")):
             log.warning("rejected: bad or missing HMAC signature")

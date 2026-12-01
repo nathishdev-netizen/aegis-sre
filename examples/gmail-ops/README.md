@@ -190,6 +190,7 @@ served at https://olahive.com/aegis/. The team doesn't need it.
 | UI password | Only `aegis-ui-login` reads it. The model gets a saved session, never the password, and can't read the session token back out. |
 | Network | No inbound port. Claude Code connects out to Anthropic, and the tools call only `127.0.0.1` and the UI app. |
 | Gmail services | Not modified, restarted or reconfigured. The journal feeds only read. |
+| Code fixes (4.8) | The only write. It needs the senior's Approve click and pushes one new `aegis/fix-*` branch. It never merges, never touches `main` and never touches the deployed checkout. A clone-side hook refuses any other ref. |
 
 Note that conversation transcripts are stored by Anthropic, as for any
 claude.ai chat.
@@ -396,6 +397,63 @@ Notes:
 - **Queue:** one question runs at a time, and up to 5 wait.
 - **Style:** the Teams answer style is in `TEAMS_STYLE` in `teams-bridge.py`.
   The browser keeps the full format from `CLAUDE.md`.
+
+### 4.8 Code fixes approved by your senior (optional)
+
+When an answer finds a code bug and knows the exact fix, it ends with a
+`---FIX---` block. The bridge then:
+
+1. **Drafts the change.** It makes a throwaway copy of the repo at the
+   deployed commit. A separate Claude run that may only Read/Edit/Grep/Glob
+   (no shell, no MCP, no web, no project settings) edits it. The result is
+   a diff. Nothing is committed.
+2. **Asks the senior.** A card goes to their **1:1 Teams chat**. It shows why,
+   the files, the diff, and **Approve / Reject** links. Your thread shows
+   "📨 Sent to your senior".
+3. **Waits for a decision.** A link opens a confirm page with the full diff.
+   Only the button on that page acts. Each link works once and only for its
+   own decision.
+4. **On approve only:** it pushes the exact approved diff as a new branch
+   `aegis/fix-<title>-<id>` to GMAIL_AGENT or GMAIL_MS. It **never** merges,
+   never opens a PR, never force-pushes and never touches `main` or the
+   deployed checkout. A `pre-push` hook in Aegis's clone refuses any other
+   branch. The result is posted to your thread and the senior's chat.
+
+Setup:
+
+1. **GitHub token:** create a fine-grained token on an account that can
+   write to both repos. Resource owner: Destiin-AwsInfrastructure.
+   Repositories: GMAIL_AGENT and GMAIL_MS only. Permission: Contents
+   read and write. Nothing else. The org may need to approve it. Recommended:
+   protect `main` in both repos so only reviewed PRs can merge.
+2. **Senior's Workflow:** in Teams, Workflows, create a new flow from the
+   *"Send webhook alerts to a chat"* template (if it isn't there, use
+   *"When a Teams webhook request is received"* plus *"Post card in a chat
+   or channel"*). Set it as follows:
+   - Post as **Flow bot**, Post in **Chat with Flow bot**.
+   - Recipient: **your senior's email**. It stays in the Workflow, not on
+     the server.
+   - Adaptive Card: the expression `triggerBody()?['card']`.
+
+   Save it and copy its webhook link.
+3. **Settings:** add to `/etc/aegis/teams.env`:
+   ```
+   TEAMS_APPROVAL_URL=<the senior Workflow's link>
+   APPROVAL_SECRET=<output of: openssl rand -hex 32>
+   PUBLIC_BASE_URL=https://olahive.com/aegis-teams
+   GITHUB_TOKEN=<the fine-grained token>
+   ```
+   Then run `sudo systemctl restart aegis-teams-bridge`. No nginx change is
+   needed, because `/aegis-teams/approval` already reaches the bridge.
+
+Where things live: proposals in `~/.aegis-teams/proposals/` (600), and
+Aegis's own clones in `~/aegis-fixes/`. Without these settings, a suggested
+fix is only mentioned in your thread.
+
+Limits:
+- The approve link is not tied to a Teams login. It is safe because only the
+  senior's chat has it, the token is random, and it works once.
+- If the deployed commit isn't on GitHub, no fix is drafted.
 
 ---
 
