@@ -37,7 +37,7 @@ from aegis.contracts.events import RawRecord
 
 # Where configured providers live. One file for the install (providers are
 # infrastructure, not per-project), never inside any project directory.
-REGISTRY_PATH = Path(os.path.expanduser("~/.aegis/providers.json"))
+REGISTRY_PATH = Path(os.environ.get("AEGIS_DATA_DIR", "~/.aegis")).expanduser() / "providers.json"
 
 
 @dataclass

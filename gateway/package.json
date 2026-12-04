@@ -1,0 +1,11 @@
+{
+  "name": "aegis-copilot-gateway",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node server.ts" },
+  "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@copilotkit/runtime": "1.91.0"
+  }
+}

@@ -1581,7 +1581,8 @@ class AegisApp:
 
     def apply_fix(self, incident_id: str, repo_path: str,
                   allow_dirty: bool = False, run_tests: bool = True,
-                  fast_only: bool = False) -> dict:
+                  fast_only: bool = False, *,
+                  expected_proposal_digest: str = "", backup_root: Path | None = None) -> dict:
         """T2: write a proven patch to the working tree, revertibly.
 
         Reachable only from an explicit human click. The patch has already
@@ -1602,6 +1603,11 @@ class AegisApp:
             return {"ok": False,
                     "detail": "no proposed patch for this incident - propose "
                               "a fix first"}
+        if expected_proposal_digest:
+            import hashlib
+            contents = json.dumps([bundle["patch"], bundle.get("reproducer", "")])
+            if hashlib.sha256(contents.encode()).hexdigest() != expected_proposal_digest:
+                return {"ok": False, "detail": "The reviewed proposal changed"}
         repo = Path(str(repo_path or "")).expanduser()
         if not repo.is_dir():
             return {"ok": False, "detail": f"not a directory: {repo}"}
@@ -1610,7 +1616,7 @@ class AegisApp:
         # fix for free when the project's own suite is skipped. A suite that
         # makes live LLM or database calls is not something to spend on the
         # user's behalf without them choosing it.
-        result = PatchApplier(repo).apply(
+        result = PatchApplier(repo, backup_root=backup_root).apply(
             bundle["patch"], allow_dirty=bool(allow_dirty),
             run_tests=bool(run_tests) or bool(fast_only),
             reproducer=bundle.get("reproducer") or "",

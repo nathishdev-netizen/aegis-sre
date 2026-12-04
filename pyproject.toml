@@ -13,6 +13,7 @@ dependencies = []          # standard library only, by design
 
 [project.optional-dependencies]
 dotenv = ["python-dotenv"]
+agent = ["ag-ui-protocol>=1,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 
 [project.scripts]
 aegis = "app.cli:main"

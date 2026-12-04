@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from queue import Empty, Full, Queue
-from typing import Any
+from typing import Any, Callable
 from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen
 
@@ -127,8 +127,11 @@ def _stage_list() -> list[StageState]:
 
 
 class RuntimeState:
-    def __init__(self) -> None:
+    def __init__(self, *, state_dir: Path | None = None,
+                 sanitize_line: Callable[[str], str] | None = None) -> None:
         self._lock = threading.RLock()
+        self._state_dir = state_dir
+        self._sanitize_line = sanitize_line
         # Whether the live brief is written at all. On by default - it is the
         # first thing a new reader sees and the quickest demonstration that
         # the tool understands the log. Off, the page shows measurements only
@@ -173,7 +176,7 @@ class RuntimeState:
         project's timings say nothing about another's."""
         if self._store is None:
             try:
-                self._store = Store()
+                self._store = Store(self._state_dir / "history.db" if self._state_dir else None)
             except Exception:
                 # No history is survivable; refusing to start is not.
                 self._store = None
@@ -792,14 +795,16 @@ class RuntimeState:
         if not Path(path).is_file():
             return
         try:
-            self._SESSION_FILE.write_text(json.dumps({"path": path}), encoding="utf-8")
+            session = self._state_dir / "session.json" if self._state_dir else self._SESSION_FILE
+            session.write_text(json.dumps({"path": path}), encoding="utf-8")
         except OSError:
             pass  # remembering is a convenience, never a requirement
 
     def restore_last_source(self) -> bool:
         """Re-attach to the source watched before the last shutdown."""
         try:
-            data = json.loads(self._SESSION_FILE.read_text(encoding="utf-8"))
+            session = self._state_dir / "session.json" if self._state_dir else self._SESSION_FILE
+            data = json.loads(session.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, ValueError):
             return False
         path = data.get("path")
@@ -1242,6 +1247,8 @@ class RuntimeState:
         return infer_component(message)
 
     def ingest_line(self, raw_line: str, source: str = "manual") -> dict[str, Any]:
+        if self._sanitize_line:
+            raw_line = self._sanitize_line(unwrap_payload_preserving_indent(raw_line))
         # Continuation lines belong to the previous event; they are not events.
         # Unwrap first (SSE sends {"line": "  File ..."}) but keep the indentation,
         # since indentation is what identifies a stack frame.

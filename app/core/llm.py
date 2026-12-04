@@ -228,22 +228,8 @@ Return JSON only:
 {"headline": "one plain sentence, under 20 words",
  "status": "running" | "failed" | "success" | "idle"}"""
 
-# The fastest model available is the right one here: this exists to land in a
-# second, and one grounded sentence needs no more reasoning than that. The
-# detailed pass behind it still uses settings.model.
-HEADLINE_MODEL = "gpt-4o-mini"
-
-
 def interpret_headline(snapshot: dict[str, Any]) -> dict[str, Any] | None:
-    """One sentence, fast - the first thing the brief can show.
-
-    The full interpret_run() below asks for a 4-7 sentence account with
-    timings and comparisons, which takes ~7s to generate. That is the right
-    document to end up with and the wrong thing to wait for: while it runs,
-    the brief still describes the previous state, so a live stream does not
-    feel live. This lands in ~1s, is replaced by the detailed version when it
-    arrives, and costs a fraction as much.
-    """
+    """Draft a one-line live brief before the detailed interpretation."""
     if not snapshot.get("log_lines"):
         return None
     raw = _chat(
@@ -252,7 +238,7 @@ def interpret_headline(snapshot: dict[str, Any]) -> dict[str, Any] | None:
             {"role": "user", "content": _run_context(snapshot)},
         ],
         max_tokens=120,
-        model=HEADLINE_MODEL,
+        model=settings.headline_model,
     )
     if raw is None:
         return None

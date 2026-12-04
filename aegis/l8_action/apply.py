@@ -249,8 +249,9 @@ def verify_with_reproducer(repo: Path, reproducer: str,
 class PatchApplier:
     """Applies one proven patch to the working tree, revertibly."""
 
-    def __init__(self, repo_path: str | Path) -> None:
+    def __init__(self, repo_path: str | Path, backup_root: Path | None = None) -> None:
         self.repo = Path(repo_path).resolve()
+        self.backup_root = backup_root
 
     def apply(self, patch_text: str, *, allow_dirty: bool = False,
               run_tests: bool = True, reproducer: str = "",
@@ -275,7 +276,9 @@ class PatchApplier:
             return ApplyResult(False, False,
                                "patch names no file that exists in this repo")
 
-        backup = Path(tempfile.mkdtemp(prefix="aegis-backup-"))
+        if self.backup_root is not None:
+            self.backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        backup = Path(tempfile.mkdtemp(prefix="aegis-backup-", dir=self.backup_root))
         for rel in targets:
             source = self.repo / rel
             destination = backup / rel

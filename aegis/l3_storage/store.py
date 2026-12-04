@@ -25,7 +25,7 @@ from typing import Any
 
 from aegis.contracts.events import Event
 
-AEGIS_HOME = Path(os.path.expanduser("~/.aegis"))
+AEGIS_HOME = Path(os.environ.get("AEGIS_DATA_DIR", "~/.aegis")).expanduser()
 
 
 def _today() -> str:

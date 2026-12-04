@@ -207,6 +207,9 @@ and you cannot grade the fix without a verdict to measure against.
 
 ## Install
 
+For the React workspace with CopilotKit chat and action reviews, see
+[the React dashboard setup](frontend/README.md).
+
 ### Requirements
 
 Python 3.10 or newer. Nothing else. No database to provision, no agent to

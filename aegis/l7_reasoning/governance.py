@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-AUDIT_PATH = Path(os.path.expanduser("~/.aegis/audit.jsonl"))
+AUDIT_PATH = Path(os.environ.get("AEGIS_DATA_DIR", "~/.aegis")).expanduser() / "audit.jsonl"
 
 
 @dataclass

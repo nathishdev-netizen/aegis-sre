@@ -87,6 +87,9 @@ class Settings:
         )
     )
 
+    # Optional override for the one-line live brief.
+    headline_model: str | None = None
+
     @property
     def llm_available(self) -> bool:
         """True only when a model call could actually be made."""
@@ -139,6 +142,7 @@ def load_settings() -> Settings:
                        or os.environ.get("OPENAI_API_KEY")
                        or os.environ.get("GROQ_API_KEY") or None,
         model=_llm_model(),
+        headline_model=os.environ.get("LOG_AGENT_HEADLINE_MODEL", "").strip() or None,
         llm_base_url=_llm_base_url(),
         llm_enabled=_get_bool("LOG_AGENT_LLM", True),
         max_log_lines=_get_int("LOG_AGENT_MAX_LOG_LINES", 200),
