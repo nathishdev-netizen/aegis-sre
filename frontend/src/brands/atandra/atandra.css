@@ -1,0 +1,42 @@
+/* Atandra Dusk, from the brand kit in frontend/ds/atandra-brand. Colours come from brand.ts; this file adds the
+   brand's type: Instrument Serif to speak, IBM Plex Sans to explain, IBM Plex Mono for evidence. The workspace keeps
+   its rounded shapes and motion in the aubergine and mauve pair. Light may move around the A, but the letters never
+   move: only the bindu breathes, while Atandra works. */
+
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-style: normal; font-display: swap; src: url("./fonts/instrument-serif-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-style: italic; font-display: swap; src: url("./fonts/instrument-serif-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-style: italic; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-style: normal; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url("./fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+
+:root[data-brand="atandra"] {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  --display: "Instrument Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Type: a serif to speak, a sans to explain, a mono for proof. */
+  & :is(h1:not(.turn-question), .card-head h2, .dialog-head h2, .start h2, .finding-title) {
+    font-family: var(--display); font-weight: 400; letter-spacing: -.01em;
+  }
+  & .start h1 { font-size: clamp(2.4rem, 5vw, 3.4rem); line-height: 1.06; letter-spacing: -.015em; padding-bottom: .06em; }
+  & .page-head h1 { font-size: clamp(2.1rem, 3vw, 2.6rem); line-height: 1.05; }
+  & :is(.card-head h2, .dialog-head h2, .start h2) { font-size: 1.45rem; line-height: 1.12; }
+  & .finding-title { font-size: 1.45rem; line-height: 1.15; }
+  & :is(h3, .block h3) { font-weight: 500; letter-spacing: 0; }
+  & .figures dd { font-family: var(--display); font-weight: 400; font-size: 2.3rem; letter-spacing: -.01em; padding-bottom: .04em; }
+  & .brand strong { font-family: var(--display); font-weight: 400; font-size: 1.5rem; letter-spacing: 0; }
+
+  /* Stage names are labels: Mono, tracked out, in capitals. */
+  & .stage-rail { font-family: var(--mono); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; }
+
+  /* The A holds still inside its tile; the rings and sheen move around it. */
+  & :is(.orb, .composer-mark, .agent-launch) > .bindu-mark { animation: none; }
+  & :is([data-running] .orb, [data-running] .composer-mark, .orb.thinking) .bindu { animation: bindu-breath 2.8s cubic-bezier(.4, 0, .2, 1) infinite; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-brand="atandra"] .bindu { animation: none; }
+}

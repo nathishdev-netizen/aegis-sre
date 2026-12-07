@@ -6,20 +6,20 @@ import { items, object, str, words, type Data } from "./api";
 import { useReport, type Pin } from "./report";
 import { actionLabels } from "./reviews";
 import { useSession } from "./session";
+import { FlowMap, IncidentLine } from "./sre";
+import { reportName, useBrand } from "./brand";
 import { DataView, Status } from "./ui";
 
 type Mark = { event: string; service: string; state: "ran" | "missing" | "error" | "extra"; critical?: boolean };
 const markLabel = { ran: "ran", missing: "missing", error: "error", extra: "unexpected" };
 
 /** A run drawn as its steps: solid when a step ran, an empty outline when it was skipped. */
-export function RunStrip({ marks, labelled = false }: { marks: unknown; labelled?: boolean }) {
+export function RunStrip({ marks }: { marks: unknown }) {
   const rows = items<Mark>(marks);
   if (!rows.length) return null;
   const summary = rows.map((mark) => `${mark.event} ${markLabel[mark.state]}`).join(", ");
-  return <span className={`run-strip${labelled ? " labelled" : ""}`} role="img" aria-label={summary}>
-    {rows.map((mark, index) => <span key={index} className={`mark ${mark.state}`} title={`${mark.event} · ${markLabel[mark.state]}`}>
-      {labelled && <small>{mark.event}</small>}
-    </span>)}
+  return <span className="run-strip" role="img" aria-label={summary}>
+    {rows.map((mark, index) => <span key={index} className={`mark ${mark.state}`} title={`${mark.event} · ${markLabel[mark.state]}`} />)}
   </span>;
 }
 
@@ -92,6 +92,7 @@ function RunBlock({ block }: { block: Block }) {
   return <>
     <header className="block-head-row"><h3><Link className="mono" to={`/runs/${encodeURIComponent(str(block.trace_id))}`}>{str(block.trace_id)}</Link></h3>
       <Outcome value={block.outcome} /></header>
+    <FlowMap marks={block.marks} />
     <Steps run={block} />
     <details><summary>All {items(block.lines).length} log lines</summary>
       <pre className="log-lines">{items<Data>(block.lines).map((line) => str(line.text)).join("\n")}</pre></details>
@@ -159,8 +160,7 @@ function IncidentBlock({ block }: { block: Block }) {
       <span className="stack-inline"><Status value={str(block.severity)} /><Status value={str(block.status)} /></span></header>
     {items(block.cause_why).length > 0 && <ul className="reasons">{items<string>(block.cause_why).map((line) => <li key={line}>{line}</li>)}</ul>}
     {Object.keys(radius).length > 0 && <p className="muted">Reach: {Object.entries(radius).map(([name, value]) => `${str(value)} ${name}`).join(", ")}</p>}
-    {items(block.timeline).length > 0 && <ol className="timeline">{items<Data>(block.timeline).map((row, index) =>
-      <li key={index}><span className="mono">{str(row.ts)}</span>{str(row.detail)}</li>)}</ol>}
+    <IncidentLine rows={block.timeline} />
   </>;
 }
 
@@ -190,7 +190,7 @@ function Report({ block }: { block: Block }) {
       {str(section.body) && <p>{str(section.body)}</p>}
       {items(section.bullets).length > 0 && <ul>{items<string>(section.bullets).map((line, index) => <li key={index}>{str(line)}</li>)}</ul>}
     </section>)}
-    <Link className="button compact" to="/report"><FileText size={15} /> Open the report</Link>
+    <Link className="button compact" to="/report"><FileText size={15} /> Open the {reportName(useBrand()).toLowerCase()}</Link>
   </article>;
 }
 
@@ -218,16 +218,17 @@ const unpinned = new Set(["followups", "review", "sources", "data", "stats", "ac
 export function BlockView({ block, source, index }: { block: Block; source: Pin["source"]; index?: number }) {
   const { snapshot } = useSession();
   const report = useReport(snapshot.aegis.project || "");
+  const doc = reportName(useBrand()).toLowerCase();
   const Render = renderers[block.kind];
   if (!Render) return null;
   const pinned = report.has(block.id);
   const pinnable = !unpinned.has(block.kind);
-  return <section className={`block kind-${block.kind}`} data-step={index}>
+  return <section className={`block kind-${block.kind}`} data-step={index} data-block={block.id}>
     {index !== undefined && <span className="gutter mono" aria-hidden="true">{index}</span>}
     <div className="block-body"><Render block={block} /></div>
     {pinnable && <button type="button" className="pin" aria-pressed={pinned} onClick={() => report.toggle(block, source)}
-      title={pinned ? "Remove from report" : "Add to report"}>
-      {pinned ? <BookmarkCheck size={15} /> : <BookmarkPlus size={15} />}<span>{pinned ? "In report" : "Add to report"}</span>
+      title={pinned ? `Remove from ${doc}` : `Add to ${doc}`}>
+      {pinned ? <BookmarkCheck size={15} /> : <BookmarkPlus size={15} />}<span>{pinned ? `In ${doc}` : `Add to ${doc}`}</span>
     </button>}
   </section>;
 }

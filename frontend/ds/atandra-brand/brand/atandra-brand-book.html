@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Atandra — Brand book v1.0</title>
+<link rel="stylesheet" href="atandra-tokens.css">
+<style>
+@page{size:1280px 800px;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:var(--at-body);color:var(--at-midnight);background:#666;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:1280px;height:800px;position:relative;overflow:hidden;padding:76px 92px;break-after:page;background:var(--at-starlight)}
+.dark{background:var(--at-midnight);color:var(--at-starlight)}
+.tex{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.z{position:relative}
+.folio{position:absolute;left:92px;right:92px;bottom:38px;display:flex;justify-content:space-between;font:var(--at-label);letter-spacing:.14em;text-transform:uppercase;color:var(--at-fog-deep)}
+.dark .folio{color:var(--at-fog)}
+.eyebrow{font:var(--at-label);letter-spacing:.16em;text-transform:uppercase;color:var(--at-fog-deep);margin-bottom:22px}
+.dark .eyebrow{color:var(--at-fog)}
+h1{font:var(--at-h1);letter-spacing:-.01em;max-width:900px}
+h2{font:var(--at-h2);letter-spacing:-.005em}
+h3{font:var(--at-h3);margin-bottom:6px}
+p{max-width:620px}
+.muted{color:var(--at-fog-deep)} .dark .muted{color:var(--at-fog)}
+.mono{font:var(--at-evidence);font-variant-numeric:tabular-nums}
+.serif{font-family:var(--at-font-display)}
+.grid{display:grid;gap:24px}
+.card{border:1px solid var(--at-haze);border-radius:var(--at-radius-l);padding:24px;background:var(--at-white)}
+.dark .card{border-color:var(--at-slate);background:var(--at-dusk)}
+.hair{height:1px;background:var(--at-haze);margin:28px 0}
+.dark .hair{background:var(--at-slate)}
+.tag{display:inline-flex;align-items:center;gap:6px;font:var(--at-label);letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:99px;border:1px solid currentColor}
+.no{color:var(--at-critical-on-light)} .yes{color:var(--at-healthy-on-light)}
+.dark .no{color:var(--at-critical)} .dark .yes{color:var(--at-healthy)}
+.tile{border-radius:var(--at-radius-l);display:grid;place-items:center}
+.tile.d{background:var(--at-midnight)} .tile.l{background:var(--at-white);border:1px solid var(--at-haze)}
+</style>
+</head>
+<body>
+
+<!-- 1 COVER -->
+<section class="page">
+  <img class="tex" src="../assets/texture/atandra_seismograph_transparent_light.svg" alt="" style="object-position:right center">
+  <div class="z" style="height:100%;display:flex;flex-direction:column;justify-content:space-between">
+    <div class="eyebrow">Brand book · v1.1 · December 2026</div>
+    <div>
+      <img src="../assets/logo/svg/atandra_wordmark_light.svg" style="height:150px">
+      <p class="serif" style="font-size:40px;margin-top:30px;color:var(--at-fog-deep)">From alert to <i>answer</i>.</p>
+    </div>
+    <div class="folio" style="position:static"><span>Positioning · Voice · Identity · SRE language · In use</span><span>Confidential draft</span></div>
+  </div>
+</section>
+
+<!-- 2 NAME -->
+<section class="page">
+  <div class="eyebrow">01 — The name</div>
+  <div style="display:grid;grid-template-columns:1.05fr 1fr;gap:72px;align-items:center;margin-top:20px">
+    <div>
+      <div style="font:500 150px/1 var(--at-font-deva)">अतन्द्र</div>
+      <div class="mono muted" style="margin-top:30px;font-size:15px">atandra · say it <b style="color:var(--at-midnight)">a-TUN-dra</b> · Sanskrit</div>
+      <div style="display:flex;gap:14px;margin-top:28px;align-items:center;font-size:17px">
+        <span class="card" style="padding:12px 18px"><b>a-</b> <span class="muted">not</span></span><span class="muted">+</span>
+        <span class="card" style="padding:12px 18px"><b>tandrā</b> <span class="muted">sleep, weariness</span></span><span class="muted">=</span>
+        <span class="card" style="padding:12px 18px;background:var(--at-midnight);color:var(--at-starlight);border-color:var(--at-midnight)">awake · unwearied</span>
+      </div>
+    </div>
+    <div>
+      <h1 style="font-size:46px">Every on-call team has someone who can't sleep while production is unwell.</h1>
+      <p style="font-size:18px;margin-top:24px">Atandra is that someone, so the rest of the team can sleep. The name means ever-alert, and the brand is built on that promise: always watching, never panicking, and always handing a clear answer to a human.</p>
+      <div class="hair"></div>
+      <div class="eyebrow" style="margin-bottom:8px">Tagline</div>
+      <h2 style="font-size:36px">From alert to <i>answer</i>.</h2>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>02</span></div>
+</section>
+
+<!-- 3 POSITIONING -->
+<section class="page dark">
+  <div class="eyebrow">02 — Positioning</div>
+  <h1 style="max-width:1020px">An SRE that watches your entire infrastructure and turns every incident into a clear handoff.</h1>
+  <p class="muted" style="margin-top:18px;font-size:17px;max-width:900px">Atandra covers services, databases, networks, queues and the AI agents running on them. Every incident ends in one page for an engineer: what broke, who it hurts, why it happened, and how to fix it. It is built for platform and SRE teams at scale-ups and enterprises.</p>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:42px">
+    <div class="card"><div class="tag" style="color:var(--at-fog);margin-bottom:16px">01 · Whole loop</div><h3>Detect to Handoff, in one product</h3><p class="muted">Not just root cause. Atandra notices the problem, sizes the damage, investigates and packages the fix, so nothing gets lost between tools.</p></div>
+    <div class="card"><div class="tag" style="color:var(--at-fog);margin-bottom:16px">02 · Full-stack coverage</div><h3>Everything an incident can hide behind</h3><p class="muted">Microservices, databases, infrastructure and deploys are all covered, and AI agents are one more part of production, watched for loops, failing tool calls and cost spikes.</p></div>
+    <div class="card"><div class="tag" style="color:var(--at-fog);margin-bottom:16px">03 · Human-final</div><h3>It proposes. You decide.</h3><p class="muted">Every finding cites its evidence and states a confidence. Atandra recommends the fix, and an engineer approves it.</p></div>
+  </div>
+  <div class="hair" style="margin:34px 0 20px"></div>
+  <div style="display:flex;gap:36px;font-size:14px" class="muted">
+    <span style="color:var(--at-starlight)">Competitive frame</span>
+    <span>Resolve AI: autonomy first</span><span>Traversal: causal accuracy</span><span>Cleric: safety-first investigation</span><span>Datadog Bits AI: platform add-on</span>
+    <span style="color:var(--at-starlight)">Atandra: the whole loop, full stack, human-final</span>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>03</span></div>
+</section>
+
+<!-- 4 ARCHITECTURE -->
+<section class="page">
+  <div class="eyebrow">03 — Architecture</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end">
+    <h1 style="max-width:680px">One product. One loop. Four stages, always in this order.</h1>
+    <span class="tag" style="color:var(--at-fog-deep)">Model: monolith, no sub-brands</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);margin-top:44px;position:relative">
+    <div style="position:absolute;left:6px;right:60px;top:6px;height:1px;background:var(--at-midnight)"></div>
+    <div style="padding-right:30px;position:relative"><div style="width:13px;height:13px;border-radius:50%;background:var(--at-midnight)"></div><div class="mono muted" style="margin-top:20px">01</div><h2 style="margin-top:4px">Detect</h2><p class="muted" style="margin-top:8px">Notices what's wrong before a customer does, across metrics, logs, traces, deploys and agents.</p></div>
+    <div style="padding-right:30px;position:relative"><div style="width:13px;height:13px;border-radius:50%;background:var(--at-midnight)"></div><div class="mono muted" style="margin-top:20px">02</div><h2 style="margin-top:4px">Impact</h2><p class="muted" style="margin-top:8px">Sizes the blast radius: which users, services and revenue are affected right now.</p></div>
+    <div style="padding-right:30px;position:relative"><div style="width:13px;height:13px;border-radius:50%;background:var(--at-midnight)"></div><div class="mono muted" style="margin-top:20px">03</div><h2 style="margin-top:4px">Triage</h2><p class="muted" style="margin-top:8px">Tests hypotheses in parallel and ranks probable root causes, each with evidence.</p></div>
+    <div style="position:relative"><div style="width:13px;height:13px;border-radius:50%;border:1px solid var(--at-midnight);background:var(--at-starlight)"></div><div class="mono muted" style="margin-top:20px">04</div><h2 style="margin-top:4px">Handoff</h2><p class="muted" style="margin-top:8px">Gives an engineer one page with the cause, confidence, fix and rollback, ready to approve.</p></div>
+  </div>
+  <div class="hair" style="margin:44px 0 28px"></div>
+  <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:44px;font-size:14px">
+    <div><h3>Writing the name</h3><p class="muted"><b style="color:var(--at-midnight)">Atandra</b> with a capital A. Call it an SRE, never an "AI SRE". Never "ATANDRA", "the Atandra" or "Atandra AI".</p></div>
+    <div><h3>Writing the stages</h3><p class="muted">Capitalise them as names: Detect, Impact, Triage, Handoff. Always use this order and never rename them. <b style="color:var(--at-midnight)">The Handoff</b> is also the name of the one-page output.</p></div>
+    <div><h3>Naming new features</h3><p class="muted">Use the name plus a plain noun. <span class="yes">✓ Atandra for Agents</span> · <span class="yes">✓ Atandra Runbooks</span> · <span class="no">✗ AtandraGuard</span> · <span class="no">✗ Tandy</span></p></div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>04</span></div>
+</section>
+
+<!-- 5 VOICE -->
+<section class="page dark">
+  <div class="eyebrow">04 — Voice</div>
+  <h1>Calm. Forensic. Deferential.</h1>
+  <p class="muted" style="margin-top:12px">Write it the way the best SRE on your team talks at 3am: quiet, precise, and showing their working.</p>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:38px">
+    <div class="card"><h3>1 · Evidence before adjectives</h3><p class="muted" style="font-size:14px">Lead with what changed, where and when.</p>
+      <div class="mono no" style="margin-top:18px">✗ Something's seriously wrong with checkout!</div>
+      <div class="mono yes" style="margin-top:10px">✓ checkout-api p99 rose 4.1× at 02:13, three minutes after deploy 8812.</div></div>
+    <div class="card"><h3>2 · Calm at 3am</h3><p class="muted" style="font-size:14px">No exclamation marks, no capitals for alarm, no "urgent".</p>
+      <div class="mono no" style="margin-top:18px">✗ CRITICAL: DATABASE IS DOWN!!</div>
+      <div class="mono yes" style="margin-top:10px">✓ payments-db is refusing connections. 1,240 checkouts affected so far.</div></div>
+    <div class="card"><h3>3 · Hand back the decision</h3><p class="muted" style="font-size:14px">State a confidence and end with a choice.</p>
+      <div class="mono no" style="margin-top:18px">✗ Root cause: bad config. Rolled back.</div>
+      <div class="mono yes" style="margin-top:10px">✓ Probable cause (82%): pool size cut in deploy 8812. Roll back?</div></div>
+  </div>
+  <div class="hair" style="margin:36px 0 22px"></div>
+  <div style="display:flex;gap:56px;font-size:15px">
+    <span class="mono" style="color:var(--at-fog);letter-spacing:.14em">NEVER</span>
+    <span><b>Hype</b> <span class="muted">"revolutionary", "magic", "AIOps"</span></span>
+    <span><b>Blame</b> <span class="muted">"Priya's deploy broke prod"</span></span>
+    <span><b>False certainty</b> <span class="muted">a cause with no confidence or evidence</span></span>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>05</span></div>
+</section>
+
+<!-- 6 LOGO -->
+<section class="page">
+  <div class="eyebrow">05 — The logo</div>
+  <div style="display:grid;grid-template-columns:600px 1fr;gap:72px;align-items:center;margin-top:4px">
+    <div class="tile l" style="height:500px;position:relative;background-image:linear-gradient(var(--at-haze) 1px,transparent 1px);background-size:100% 50px;background-position:0 24px">
+      <img src="../assets/logo/svg/atandra_wordmark_light.svg" style="width:470px;position:relative">
+    </div>
+    <div>
+      <h1 style="font-size:46px">The name, and one point.</h1>
+      <p style="font-size:18px;margin-top:20px">In Devanagari, the <b>bindu</b> (बिन्दु) is the dot that sits above a letter. In Sanskrit it means <b>the point</b>, the origin from which everything starts.</p>
+      <p style="font-size:18px;margin-top:12px">For Atandra, it is the point beneath every incident: the root cause. It is also a light that stays on, the one thing awake at the top of the name.</p>
+      <div class="hair"></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:18px 32px;font-size:14px">
+        <div><h3>Wordmark</h3><p class="muted">Instrument Serif, outlined, with a capital A. Never retype it: always use the files.</p></div>
+        <div><h3>Bindu</h3><p class="muted">Its radius is 8.5% of the cap height. It sits 20% of the cap height above the apex of the A, centred on it.</p></div>
+        <div><h3>Colour</h3><p class="muted">One colour only: paper on dark grounds, Aubergine on light ones. The bindu always matches the letters.</p></div>
+        <div><h3>Sanskrit, lightly</h3><p class="muted">The bindu is the only script element in the logo, so it reads as global first.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>06</span></div>
+</section>
+
+<!-- 7 LOCKUPS -->
+<section class="page">
+  <div class="eyebrow">06 — Versions, clear space, minimum size</div>
+  <div class="grid" style="grid-template-columns:1.5fr 1.5fr .75fr .75fr;grid-template-rows:230px;gap:16px">
+    <div class="tile d"><img src="../assets/logo/svg/atandra_wordmark_dark.svg" style="height:92px"></div>
+    <div class="tile l"><img src="../assets/logo/svg/atandra_wordmark_light.svg" style="height:92px"></div>
+    <div class="tile d"><img src="../assets/logo/svg/atandra_icon_dark.svg" style="height:110px"></div>
+    <div class="tile l"><img src="../assets/logo/svg/atandra_icon_light.svg" style="height:110px"></div>
+  </div>
+  <div class="grid" style="grid-template-columns:3fr 1.5fr;gap:16px;margin-top:12px;font-size:13px">
+    <div class="muted"><b style="color:var(--at-midnight)">Wordmark</b>: the primary logo, used everywhere the name appears.</div>
+    <div class="muted"><b style="color:var(--at-midnight)">Icon</b>: the A and its bindu, for avatars, app icons and favicons.</div>
+  </div>
+  <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:40px;margin-top:30px;align-items:center">
+    <div style="display:flex;gap:22px;align-items:flex-end">
+      <img src="../assets/logo/svg/atandra_icon_tile_dark.svg" style="height:96px">
+      <img src="../assets/logo/svg/atandra_icon_tile_dark.svg" style="height:48px">
+      <img src="../assets/logo/svg/atandra_icon_tile_small_dark.svg" style="height:32px">
+      <img src="../assets/logo/svg/atandra_icon_tile_small_dark.svg" style="height:16px">
+      <span class="mono muted" style="margin-left:8px">96 · 48 · 32 · 16px. Below 28px the bindu grows ×1.45 so it stays visible.</span>
+    </div>
+    <div style="font-size:14px">
+      <h3>Clear space = the cap height of the A, on every side</h3>
+      <p class="muted">Measure from the letters, not in pixels. Minimum width: 88px or 22mm on screen and in print. Below that, use the icon.</p>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>07</span></div>
+</section>
+
+<!-- 8 MISUSE -->
+<section class="page">
+  <div class="eyebrow">07 — Don'ts</div>
+  <h1 style="font-size:40px">Six ways to break the logo.</h1>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:18px;margin-top:30px">
+    <div><div class="tile d" style="height:190px"><img src="../assets/logo/svg/atandra_wordmark_dark.svg" style="height:56px;width:300px"></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't stretch or condense it.</p></div>
+    <div><div class="tile d" style="height:190px;font:400 64px/1 var(--at-font-display);color:var(--at-starlight)"><span>Atandra<span style="color:#8E7CFF">•</span></span></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't move the bindu, colour it or retype the name.</p></div>
+    <div><div class="tile l" style="height:190px"><img src="../assets/logo/svg/atandra_wordmark_light.svg" style="height:56px;filter:drop-shadow(5px 7px 5px rgba(0,0,0,.4))"></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't add shadows, glows or outlines.</p></div>
+    <div><div class="tile l" style="height:190px;background:#C9CFDA"><img src="../assets/logo/svg/atandra_wordmark_dark.svg" style="height:56px"></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't place it on low-contrast grounds.</p></div>
+    <div><div class="tile d" style="height:190px"><img src="../assets/logo/svg/atandra_wordmark_dark.svg" style="height:56px;transform:rotate(-12deg)"></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't rotate or animate the letters. Only the bindu moves.</p></div>
+    <div><div class="tile" style="height:190px;background:repeating-linear-gradient(35deg,#4b5d7a 0 16px,#9bb0c9 16px 32px,#2a3446 32px 48px)"><img src="../assets/logo/svg/atandra_wordmark_dark.svg" style="height:56px"></div><p style="margin-top:10px;font-size:14px"><span class="no">✗</span> Don't place it on busy images. Traces stay fine and faint.</p></div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>08</span></div>
+</section>
+
+<!-- 9 COLOUR -->
+<section class="page">
+  <div class="eyebrow">08 — Colour · Dusk</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end">
+    <h1 style="font-size:44px;max-width:700px">Ink on lilac paper.</h1>
+    <p class="muted" style="font-size:14px;max-width:400px">Dusk is a tonal palette: light first, quiet and editorial. Like Observatory it has no hue accent. Aubergine ink, fine lines and the seismograph texture carry it.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:2.4fr 1fr 1fr 1fr 1.6fr;gap:12px;margin-top:32px;height:260px">
+    <div style="background:#EDEAF0;color:#2A2230;border-radius:var(--at-radius-l);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;border:1px solid var(--at-haze)"><h3>Lilac paper</h3><div class="mono">#EDEAF0</div><p style="font-size:13px;margin-top:6px;opacity:.85">The dominant ground for site, documents and product.</p></div>
+    <div style="background:#D8D1DE;color:#2A2230;border-radius:var(--at-radius-l);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;"><h3>Haze</h3><div class="mono">#D8D1DE</div><p style="font-size:13px;margin-top:6px;opacity:.85">Hairlines and dividers on paper.</p></div>
+    <div style="background:#A79BB3;color:#2A2230;border-radius:var(--at-radius-l);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;"><h3>Lilac grey</h3><div class="mono">#A79BB3</div><p style="font-size:13px;margin-top:6px;opacity:.85">Muted text on Aubergine.</p></div>
+    <div style="background:#6E6279;color:#EDEAF0;border-radius:var(--at-radius-l);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;"><h3>Mauve</h3><div class="mono">#6E6279</div><p style="font-size:13px;margin-top:6px;opacity:.85">Muted text on paper.</p></div>
+    <div style="background:#2A2230;color:#EDEAF0;border-radius:var(--at-radius-l);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;"><h3>Aubergine</h3><div class="mono">#2A2230</div><p style="font-size:13px;margin-top:6px;opacity:.85">Ink on paper, and the dark ground for covers and code.</p></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:12px;margin-top:12px">
+    <div class="card" style="padding:14px 16px"><span style="color:var(--at-critical-on-light)">● </span><b>Critical</b> <span class="mono muted">#B8323A</span></div>
+    <div class="card" style="padding:14px 16px"><span style="color:var(--at-degraded-on-light)">▲ </span><b>Degraded</b> <span class="mono muted">#A64A1A</span></div>
+    <div class="card" style="padding:14px 16px"><span style="color:var(--at-healthy-on-light)">✓ </span><b>Healthy</b> <span class="mono muted">#17704B</span></div>
+    <div class="muted" style="font-size:13px;padding:4px 0">Status colours appear inside the product only, never in marketing or the logo, and always with an icon and a label. Brighter versions for Aubergine grounds are in the tokens file.</div>
+  </div>
+  <div class="hair" style="margin:26px 0 14px"></div>
+  <div style="display:flex;justify-content:space-between;font-size:13px" class="muted"><span><b style="color:var(--at-midnight)">Primary action:</b> an Aubergine button with paper text. <b style="color:var(--at-midnight)">Secondary:</b> a Haze outline.</span><span>Dark pages invert the palette: Aubergine ground, paper ink, Lilac grey for muted text.</span></div>
+  <div class="folio"><span>Atandra brand book</span><span>09</span></div>
+</section>
+
+<!-- 10 TYPE -->
+<section class="page">
+  <div class="eyebrow">09 — Type</div>
+  <div style="display:grid;grid-template-columns:380px 1fr;gap:64px">
+    <div>
+      <h1 style="font-size:42px">A serif to speak. A sans to explain. A mono for proof.</h1>
+      <p style="margin-top:18px;font-size:15px" class="muted"><b style="color:var(--at-midnight)">Instrument Serif</b> is for headlines and the wordmark: calm and editorial, and unlike the dev tools around it. <b style="color:var(--at-midnight)">IBM Plex Sans</b> is for everything people read. <b style="color:var(--at-midnight)">IBM Plex Mono</b> is for evidence: if it came from a machine, set it in Mono.</p>
+      <p style="margin-top:14px;font-size:15px" class="muted">All three are open-licensed (OFL). Plex also has a Devanagari cut for setting अतन्द्र.</p>
+      <div class="card" style="margin-top:22px;background:var(--at-midnight);border:0;color:var(--at-starlight)">
+        <div class="mono" style="color:var(--at-fog)">02:13:07  checkout-api  p99=2.84s  (baseline 0.69s)</div>
+        <div class="mono" style="margin-top:4px">→ probable cause 82%  deploy 8812</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:13px">
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">Display 72/1.0<br>Serif · −1.5%</span><span style="font:var(--at-display);letter-spacing:-.015em">From alert to <i>answer</i>.</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">H1 48/1.05<br>Serif · −1%</span><span style="font:var(--at-h1);letter-spacing:-.01em">One page, one cause</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">H2 32/1.12<br>Serif</span><span style="font:var(--at-h2)">Probable cause: deploy 8812</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">H3 18/1.35<br>Sans 500</span><span style="font:var(--at-h3)">Impact: 3,420 checkouts</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">Body 16/1.6<br>Sans 400</span><span style="font:var(--at-body)">Atandra tested three hypotheses in parallel. Connection-pool exhaustion explains all of the evidence.</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline;border-bottom:1px solid var(--at-haze);padding-bottom:12px"><span class="mono muted">Evidence 13<br>Mono · tabular</span><span style="font:var(--at-evidence)">pg_pool.active=10/10  wait_queue=412  err=ECONNREFUSED</span></div>
+      <div style="display:grid;grid-template-columns:130px 1fr;align-items:baseline"><span class="mono muted">Label 11<br>Mono · +14%</span><span style="font:var(--at-label);letter-spacing:.14em;text-transform:uppercase">Detect · Impact · Triage · Handoff</span></div>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>10</span></div>
+</section>
+
+<!-- 11 TEXTURE + MOTION -->
+<section class="page" style="padding:0">
+  <div style="display:grid;grid-template-columns:1.15fr 1fr;height:100%">
+    <div style="position:relative;overflow:hidden;border-right:1px solid var(--at-haze)">
+      <img class="tex" src="../assets/texture/atandra_seismograph_transparent_light.svg" alt="" style="object-position:72% center;transform:scale(1.5);transform-origin:72% 55%">
+    </div>
+    <div style="padding:76px 64px">
+      <div class="eyebrow">10 — Texture and motion</div>
+      <h1 style="font-size:40px">Thousands of quiet lines. One that moves.</h1>
+      <p class="muted" style="margin-top:18px;font-size:15px">The seismograph is Dusk's one image: fine parallel traces, each a signal from your system. Only one moves, and that's the one Atandra noticed.</p>
+      <div class="hair"></div>
+      <div style="display:grid;gap:14px;font-size:14px">
+        <div><h3>Texture rules</h3><p class="muted">Allow one moving trace per surface, never behind text. The lines are fine (0.6px, with 1.4px for the moving trace) at around 24% opacity, and never coloured. Use them on brand surfaces, not in the product UI.</p></div>
+        <div><h3>The bindu breathes</h3><p class="muted">Its only motion is a slow 2.8s loop that fades to 35% and back, meaning "Atandra is watching". The letters never move. It replaces spinners while Atandra investigates.</p></div>
+        <div><h3>Durations</h3><p class="mono muted">quick 120 · base 240 · calm 520 · breath 2800ms. Ease-out and ease-calm only, with no bounce. Respect reduced motion.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>11</span></div>
+</section>
+
+
+<!-- SRE LANGUAGE -->
+<section class="page">
+  <div class="eyebrow">11 — The SRE language</div>
+  <div style="display:grid;grid-template-columns:270px 1fr;gap:40px">
+    <div>
+      <h1 style="font-size:44px">Production, drawn calmly.</h1>
+      <p class="muted" style="margin-top:18px;font-size:15px">Atandra's world is graphs, timelines and service maps. We draw them the way a good instrument does: fine lines, few colours, and one clear finding.</p>
+      <div class="hair"></div>
+      <div style="display:grid;gap:14px;font-size:14px">
+        <div><h3>One finding per view</h3><p class="muted">Atandra marks its finding with the <b>bindu</b>: a point inside a fine ring. Each view gets one bindu, never more.</p></div>
+        <div><h3>Status colour marks the anomaly only</h3><p class="muted">Lines are ink. Red, orange and green appear only where something is wrong or recovered.</p></div>
+        <div><h3>Changes are dashed</h3><p class="muted">Deploys, flag flips and prompt changes are dashed verticals, labelled in Mono.</p></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div style="width:100%"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 360" width="100%" role="img" aria-label="p99 latency chart with an anomaly detected at 02:13 after deploy 8812" font-family="IBM Plex Mono, ui-monospace, monospace"><rect width="100%" rx="10" fill="#F8F6F9" stroke="#D8D1DE"/><text x="58.0" y="28.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">checkout-api · p99 latency · last 4h</text><text x="812.0" y="28.0" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">Sample data</text><line x1="58" x2="812" y1="236.2" y2="236.2" stroke="#D8D1DE" stroke-dasharray="2 4"/><text x="48.0" y="240.2" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">1s</text><line x1="58" x2="812" y1="152.5" y2="152.5" stroke="#D8D1DE" stroke-dasharray="2 4"/><text x="48.0" y="156.5" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">2s</text><line x1="58" x2="812" y1="68.8" y2="68.8" stroke="#D8D1DE" stroke-dasharray="2 4"/><text x="48.0" y="72.8" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">3s</text><line x1="58" x2="812" y1="320.0" y2="320.0" stroke="#D8D1DE"/><text x="58.0" y="344.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">00:00</text><text x="246.5" y="344.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">01:00</text><text x="435.0" y="344.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:00</text><text x="623.5" y="344.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">03:00</text><text x="812.0" y="344.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">04:00</text><rect x="58" y="248.8" width="754" height="25.1" fill="#6E6279" opacity=".12"/><text x="808.0" y="242.8" font-size="10" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">baseline</text><polyline points="58.0,262.2 61.1,256.8 64.3,257.9 67.4,257.6 70.6,256.1 73.7,260.8 76.8,264.5 80.0,261.6 83.1,260.6 86.3,261.3 89.4,256.6 92.6,254.3 95.7,258.9 98.8,261.2 102.0,261.9 105.1,267.4 108.3,269.8 111.4,265.5 114.5,264.2 117.7,264.7 120.8,260.8 124.0,260.3 127.1,265.8 130.3,267.2 133.4,266.2 136.5,268.8 139.7,267.3 142.8,260.4 146.0,258.4 149.1,258.9 152.2,255.9 155.4,257.0 158.5,262.8 161.7,263.0 164.8,260.9 168.0,262.5 171.1,260.3 174.2,254.7 177.4,255.8 180.5,259.3 183.7,259.1 186.8,262.7 189.9,268.8 193.1,267.7 196.2,264.8 199.4,265.8 202.5,263.4 205.7,259.3 208.8,262.3 211.9,266.3 215.1,265.5 218.2,267.5 221.4,270.2 224.5,265.5 227.7,260.4 230.8,260.5 233.9,257.8 237.1,255.0 240.2,259.4 243.4,263.0 246.5,261.2 249.6,262.2 252.8,263.3 255.9,257.9 259.1,254.7 262.2,257.5 265.4,257.7 268.5,258.2 271.6,264.7 274.8,268.2 277.9,265.7 281.1,266.0 284.2,266.2 287.3,261.1 290.5,259.8 293.6,264.2 296.8,264.9 299.9,265.2 303.1,269.8 306.2,269.6 309.3,263.9 312.5,262.2 315.6,261.0 318.8,256.0 321.9,256.2 325.0,261.3 328.2,261.5 331.3,261.1 334.5,264.2 337.6,262.1 340.8,256.2 343.9,256.3 347.0,257.4 350.2,255.6 353.3,259.3 356.5,265.9 359.6,266.1 362.7,265.4 365.9,267.6 369.0,264.6 372.2,259.7 375.3,261.7 378.4,264.1 381.6,263.2 384.7,266.9 387.9,271.1 391.0,267.7 394.2,264.2 397.3,264.1 400.4,259.6 403.6,255.4 406.7,258.6 409.9,261.2 413.0,260.1 416.1,262.9 419.3,264.9 422.4,259.8 425.6,256.6 428.7,257.8 431.9,255.6 435.0,255.0 438.1,261.4 441.3,265.1 444.4,264.3 447.6,266.8 450.7,267.6 453.9,262.2 457.0,260.4 460.1,263.1 463.3,262.4 466.4,263.2 469.6,269.1 472.7,240.4" fill="none" stroke="#2A2230" stroke-width="1.4" stroke-linejoin="round"/><polyline points="472.7,240.4 475.8,177.6 479.0,110.6 482.1,82.2 485.3,92.2 488.4,135.8 491.5,215.3 494.7,251.3" fill="none" stroke="#B8323A" stroke-width="2.2" stroke-linejoin="round"/><polyline points="494.7,251.3 497.8,260.4 501.0,265.0 504.1,263.6 507.3,258.5 510.4,258.4 513.5,257.3 516.7,253.6 519.8,256.4 523.0,262.3 526.1,263.0 529.2,264.5 532.4,268.3 535.5,265.7 538.7,260.9 541.8,262.1 545.0,262.5 548.1,260.7 551.2,265.0 554.4,270.1 557.5,268.3 560.7,267.2 563.8,267.8 567.0,262.5 570.1,257.4 573.2,259.1 576.4,259.8 579.5,258.5 582.7,262.6 585.8,265.6 588.9,261.5 592.1,259.3 595.2,259.6 598.4,255.3 601.5,253.2 604.6,258.4 607.8,261.3 610.9,261.6 614.1,266.2 617.2,268.1 620.4,263.3 623.5,261.7 626.6,263.1 629.8,260.5 632.9,260.9 636.1,267.1 639.2,268.9 642.4,267.4 645.5,269.2 648.6,267.6 651.8,260.7 654.9,258.9 658.1,260.4 661.2,258.2 664.3,259.3 667.5,264.8 670.6,264.2 673.8,260.7 676.9,261.2 680.0,258.8 683.2,253.4 686.3,254.8 689.5,259.0 692.6,259.2 695.8,262.2 698.9,267.6 702.0,266.0 705.2,262.3 708.3,263.4 711.5,262.0 714.6,258.8 717.8,262.8 720.9,267.7 724.0,267.1 727.2,268.5 730.3,270.7 733.5,265.7 736.6,260.5 739.7,261.1 742.9,259.5 746.0,257.3 749.2,261.7 752.3,265.2 755.5,262.4 758.6,262.0 761.7,262.3 764.9,256.7 768.0,253.4 771.2,256.7 774.3,257.7 777.4,258.2 780.6,264.2 783.7,267.1 786.9,263.8 790.0,263.4 793.1,263.9 796.3,259.6 799.4,259.2 802.6,264.6 805.7,266.3 808.9,266.5 812.0,270.6" fill="none" stroke="#2A2230" stroke-width="1.4" stroke-linejoin="round"/><line x1="466.4" x2="466.4" y1="46" y2="320.0" stroke="#6E6279" stroke-dasharray="4 3"/><text x="460.4" y="60.0" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">deploy 8812 · 02:10</text><circle cx="482.1" cy="82.2" r="9" fill="none" stroke="#2A2230" stroke-width="1"/><circle cx="482.1" cy="82.2" r="3.6" fill="#2A2230"/><line x1="492.1" y1="82.2" x2="526.1" y2="82.2" stroke="#2A2230" stroke-width=".8"/><text x="532.1" y="78.2" font-size="12" fill="#2A2230" text-anchor="start" opacity="1" font-weight="500">Detect · 02:13</text><text x="532.1" y="95.2" font-size="11" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">p99 2.84s · 4.1× baseline</text><circle cx="494.7" cy="251.3" r="3.5" fill="#17704B"/><text x="506.7" y="226.8" font-size="11" fill="#17704B" text-anchor="start" opacity="1" font-weight="400">✓ Recovered · 02:18</text></svg></div>
+      <div style="width:100%"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 150" width="100%" role="img" aria-label="Incident timeline from deploy to recovery" font-family="IBM Plex Mono, ui-monospace, monospace"><rect width="100%" rx="10" fill="#F8F6F9" stroke="#D8D1DE"/><text x="30.0" y="30.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">INC-2291 · timeline</text><text x="810.0" y="30.0" font-size="12" fill="#2A2230" text-anchor="end" opacity="1" font-weight="400">time to probable cause 1m 05s · recovered in 5m 03s</text><line x1="56" x2="784" y1="84" y2="84" stroke="#D8D1DE" stroke-width="1.2"/><circle cx="56.0" cy="84" r="3.5" fill="#6E6279"/><text x="56.0" y="66.0" font-size="12" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">Deploy 8812</text><text x="56.0" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:10:00</text><circle cx="177.3" cy="84" r="4.5" fill="#2A2230"/><text x="177.3" y="66.0" font-size="12" fill="#2A2230" text-anchor="middle" opacity="1" font-weight="500">Detect</text><text x="177.3" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:13:04</text><circle cx="298.7" cy="84" r="4.5" fill="#2A2230"/><text x="298.7" y="66.0" font-size="12" fill="#2A2230" text-anchor="middle" opacity="1" font-weight="500">Impact</text><text x="298.7" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:13:22</text><circle cx="420.0" cy="84" r="4.5" fill="#2A2230"/><text x="420.0" y="66.0" font-size="12" fill="#2A2230" text-anchor="middle" opacity="1" font-weight="500">Triage</text><text x="420.0" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:14:09</text><circle cx="541.3" cy="84.0" r="9" fill="none" stroke="#2A2230" stroke-width="1"/><circle cx="541.3" cy="84.0" r="3.6" fill="#2A2230"/><text x="541.3" y="66.0" font-size="12" fill="#2A2230" text-anchor="middle" opacity="1" font-weight="500">Handoff</text><text x="541.3" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:14:12</text><circle cx="662.7" cy="84" r="3.5" fill="#6E6279"/><text x="662.7" y="66.0" font-size="12" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">Approved by on-call</text><text x="662.7" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:16:40</text><circle cx="784.0" cy="84" r="3.5" fill="#17704B"/><text x="784.0" y="66.0" font-size="12" fill="#17704B" text-anchor="middle" opacity="1" font-weight="400">Recovered</text><text x="784.0" y="112.0" font-size="11" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">02:18:07</text></svg></div>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>12</span></div>
+</section>
+
+<!-- DASHBOARD KIT -->
+<section class="page">
+  <div class="eyebrow">12 — Dashboard kit</div>
+  <div style="display:grid;grid-template-columns:620px 1fr;gap:28px;align-items:start">
+    <div>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 440" width="620" height="440" role="img" aria-label="Service map drawn as a constellation, with payments-db marked as the probable cause" font-family="IBM Plex Mono, ui-monospace, monospace"><rect width="620" height="440" rx="10" fill="#F8F6F9" stroke="#D8D1DE"/><text x="24.0" y="30.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">service map · checkout path</text><text x="596.0" y="30.0" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">Sample data</text><circle cx="526" cy="175" r="0.70" fill="#6E6279" opacity="0.18"/><circle cx="172" cy="193" r="0.70" fill="#6E6279" opacity="0.36"/><circle cx="410" cy="267" r="1.05" fill="#6E6279" opacity="0.18"/><circle cx="184" cy="397" r="1.40" fill="#6E6279" opacity="0.24"/><circle cx="402" cy="121" r="0.70" fill="#6E6279" opacity="0.30"/><circle cx="66" cy="127" r="1.40" fill="#6E6279" opacity="0.18"/><circle cx="460" cy="391" r="0.70" fill="#6E6279" opacity="0.24"/><circle cx="550" cy="207" r="0.70" fill="#6E6279" opacity="0.18"/><circle cx="194" cy="75" r="1.40" fill="#6E6279" opacity="0.30"/><circle cx="514" cy="233" r="1.05" fill="#6E6279" opacity="0.18"/><circle cx="376" cy="289" r="1.40" fill="#6E6279" opacity="0.24"/><circle cx="194" cy="257" r="0.70" fill="#6E6279" opacity="0.30"/><circle cx="162" cy="101" r="1.40" fill="#6E6279" opacity="0.18"/><circle cx="376" cy="259" r="0.70" fill="#6E6279" opacity="0.24"/><circle cx="302" cy="319" r="1.05" fill="#6E6279" opacity="0.30"/><circle cx="432" cy="291" r="1.40" fill="#6E6279" opacity="0.36"/><circle cx="108" cy="207" r="1.05" fill="#6E6279" opacity="0.24"/><circle cx="592" cy="155" r="0.70" fill="#6E6279" opacity="0.36"/><circle cx="446" cy="273" r="1.05" fill="#6E6279" opacity="0.18"/><circle cx="452" cy="197" r="1.05" fill="#6E6279" opacity="0.36"/><circle cx="576" cy="197" r="0.70" fill="#6E6279" opacity="0.24"/><circle cx="230" cy="287" r="1.05" fill="#6E6279" opacity="0.30"/><circle cx="480" cy="257" r="1.40" fill="#6E6279" opacity="0.36"/><circle cx="126" cy="291" r="0.70" fill="#6E6279" opacity="0.18"/><circle cx="80" cy="367" r="1.05" fill="#6E6279" opacity="0.24"/><circle cx="30" cy="61" r="1.40" fill="#6E6279" opacity="0.30"/><circle cx="196" cy="307" r="0.70" fill="#6E6279" opacity="0.36"/><circle cx="50" cy="175" r="1.05" fill="#6E6279" opacity="0.18"/><circle cx="464" cy="205" r="1.40" fill="#6E6279" opacity="0.24"/><circle cx="394" cy="263" r="0.70" fill="#6E6279" opacity="0.30"/><circle cx="432" cy="201" r="1.05" fill="#6E6279" opacity="0.36"/><circle cx="230" cy="225" r="1.40" fill="#6E6279" opacity="0.18"/><circle cx="84" cy="161" r="0.70" fill="#6E6279" opacity="0.24"/><ellipse cx="395" cy="245" rx="135" ry="120" fill="none" stroke="#A64A1A" stroke-dasharray="3 5" opacity=".8"/><line x1="90" y1="90" x2="210" y2="150" stroke="#B8323A" stroke-width="1.3" opacity="0.9"/><line x1="210" y1="150" x2="120" y2="250" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="210" y1="150" x2="330" y2="80" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="210" y1="150" x2="330" y2="230" stroke="#B8323A" stroke-width="1.3" opacity="0.9"/><line x1="330" y1="230" x2="470" y2="150" stroke="#B8323A" stroke-width="1.3" opacity="0.9"/><line x1="330" y1="230" x2="440" y2="330" stroke="#B8323A" stroke-width="1.3" opacity="0.9"/><line x1="330" y1="230" x2="230" y2="340" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="470" y1="150" x2="560" y2="260" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="470" y1="150" x2="520" y2="70" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="440" y1="330" x2="540" y2="380" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="560" y1="260" x2="540" y2="380" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="120" y1="250" x2="130" y2="370" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><line x1="230" y1="340" x2="130" y2="370" stroke="#6E6279" stroke-width="0.8" opacity="0.45"/><circle cx="90" cy="90" r="3.6" fill="#2A2230"/><text x="90.0" y="108.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">web</text><circle cx="210" cy="150" r="3.6" fill="#2A2230"/><text x="210.0" y="168.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">api-gateway</text><circle cx="120" cy="250" r="3.6" fill="#2A2230"/><text x="120.0" y="268.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">auth</text><circle cx="330" cy="80" r="3.6" fill="#2A2230"/><text x="330.0" y="98.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">search</text><path d="M330 223 L336.5 235 L323.5 235 Z" fill="#A64A1A"/><text x="330.0" y="252.0" font-size="11" fill="#A64A1A" text-anchor="middle" opacity="1" font-weight="400">checkout-api</text><path d="M470 143 L476.5 155 L463.5 155 Z" fill="#A64A1A"/><text x="470.0" y="172.0" font-size="11" fill="#A64A1A" text-anchor="middle" opacity="1" font-weight="400">orders</text><circle cx="440" cy="330" r="16" fill="#B8323A" opacity=".14"/><circle cx="440" cy="330" r="6.5" fill="#B8323A"/><circle cx="360.0" cy="392.0" r="9" fill="none" stroke="#2A2230" stroke-width="1"/><circle cx="360.0" cy="392.0" r="3.6" fill="#2A2230"/><line x1="367" y1="385" x2="434" y2="336" stroke="#2A2230" stroke-width=".8"/><text x="376.0" y="390.0" font-size="11" fill="#2A2230" text-anchor="start" opacity="1" font-weight="500">probable cause · 82%</text><text x="376.0" y="404.0" font-size="10" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">pool 10/10 · wait 412</text><text x="454.0" y="320.0" font-size="11" fill="#B8323A" text-anchor="start" opacity="1" font-weight="400">payments-db</text><circle cx="560" cy="260" r="3.6" fill="#2A2230"/><text x="560.0" y="278.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">inventory</text><circle cx="230" cy="340" r="3.6" fill="#2A2230"/><text x="230.0" y="358.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">cache</text><circle cx="540" cy="380" r="3.6" fill="#2A2230"/><text x="540.0" y="398.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">queue</text><circle cx="520" cy="70" r="3.6" fill="#2A2230"/><text x="520.0" y="88.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">refund-agent</text><circle cx="130" cy="370" r="3.6" fill="#2A2230"/><text x="130.0" y="388.0" font-size="10.5" fill="#6E6279" text-anchor="middle" opacity="1" font-weight="400">support-agent</text><text x="24.0" y="422.0" font-size="11" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">● cause   ▲ affected   ◉ Atandra's finding   - - blast radius · 3 services</text></svg>
+      <p class="muted" style="font-size:13px;margin-top:10px">The <b>service map</b> is drawn as a constellation: services are stars, and dependencies are the lines between them. This one visual ties the brand's night sky to the product.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h1 style="font-size:34px">Five pieces, one language.</h1>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 170" width="100%" role="img" aria-label="Error budget gauge: 62% used, burning 6.2 times faster than allowed" font-family="IBM Plex Mono, ui-monospace, monospace"><rect width="100%" rx="10" fill="#F8F6F9" stroke="#D8D1DE"/><text x="24.0" y="32.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">checkout · availability SLO 99.9% · 30 days</text><rect x="24" y="70" width="432" height="14" rx="3" fill="none" stroke="#D8D1DE"/><rect x="24" y="70" width="267.8" height="14" rx="3" fill="#2A2230"/><line x1="348.0" x2="348.0" y1="64" y2="90" stroke="#A64A1A" stroke-dasharray="2 2"/><text x="348.0" y="60.0" font-size="10" fill="#A64A1A" text-anchor="middle" opacity="1" font-weight="400">alert at 75%</text><text x="24.0" y="110.0" font-size="11" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">error budget used</text><text x="24.0" y="132.0" font-size="22" fill="#2A2230" text-anchor="start" opacity="1" font-weight="400">62%</text><text x="194.0" y="110.0" font-size="11" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">burn rate (1h)</text><text x="194.0" y="132.0" font-size="22" fill="#A64A1A" text-anchor="start" opacity="1" font-weight="400">6.2×</text><text x="456.0" y="110.0" font-size="11" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">budget left at this rate</text><text x="456.0" y="132.0" font-size="22" fill="#2A2230" text-anchor="end" opacity="1" font-weight="400">~4 days</text></svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 170" width="100%" role="img" aria-label="Hypotheses ranked by confidence: connection pool exhaustion at 82%" font-family="IBM Plex Mono, ui-monospace, monospace"><rect width="100%" rx="10" fill="#F8F6F9" stroke="#D8D1DE"/><text x="24.0" y="32.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">Triage · 3 hypotheses tested in parallel</text><text x="24.0" y="62.0" font-size="12" fill="#2A2230" text-anchor="start" opacity="1" font-weight="500">Connection pool exhausted (deploy 8812)</text><rect x="24" y="69" width="370" height="5" rx="2.5" fill="#D8D1DE"/><rect x="24" y="69" width="303.4" height="5" rx="2.5" fill="#2A2230"/><text x="456.0" y="74.0" font-size="13" fill="#2A2230" text-anchor="end" opacity="1" font-weight="400">82%</text><text x="24.0" y="96.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">Traffic surge from campaign</text><rect x="24" y="103" width="370" height="5" rx="2.5" fill="#D8D1DE"/><rect x="24" y="103" width="33.3" height="5" rx="2.5" fill="#6E6279"/><text x="456.0" y="108.0" font-size="13" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">9%</text><text x="24.0" y="130.0" font-size="12" fill="#6E6279" text-anchor="start" opacity="1" font-weight="400">Node memory pressure</text><rect x="24" y="137" width="370" height="5" rx="2.5" fill="#D8D1DE"/><rect x="24" y="137" width="14.8" height="5" rx="2.5" fill="#6E6279"/><text x="456.0" y="142.0" font-size="13" fill="#6E6279" text-anchor="end" opacity="1" font-weight="400">4%</text></svg>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div style="background:var(--at-white);border:1px solid var(--at-haze);border-radius:var(--at-radius-l);padding:14px 16px"><div class="mono muted" style="font-size:11px">time to probable cause</div><div class="serif" style="font-size:30px;line-height:1.1;margin-top:4px">1m 05s</div></div><div style="background:var(--at-white);border:1px solid var(--at-haze);border-radius:var(--at-radius-l);padding:14px 16px"><div class="mono muted" style="font-size:11px">time to recovery</div><div class="serif" style="font-size:30px;line-height:1.1;margin-top:4px">5m 03s</div></div><div style="background:var(--at-white);border:1px solid var(--at-haze);border-radius:var(--at-radius-l);padding:14px 16px"><div class="mono muted" style="font-size:11px">people woken</div><div class="serif" style="font-size:30px;line-height:1.1;margin-top:4px">1</div></div></div>
+      <p class="mono muted" style="font-size:11px">Illustrative data. Never publish metrics as claims until they're measured.</p>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>13</span></div>
+</section>
+
+<!-- 12 IN USE -->
+<section class="page dark">
+  <div class="eyebrow">13 — In use</div>
+  <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:28px;margin-top:4px">
+    <div style="background:var(--at-midnight);border:1px solid var(--at-slate);border-radius:var(--at-radius-l);overflow:hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--at-slate)">
+        <div style="display:flex;gap:12px;align-items:center"><img src="../assets/logo/svg/atandra_icon_dark.svg" style="height:26px"><span class="serif" style="font-size:22px">Handoff</span><span class="mono muted">INC-2291 · 02:13 UTC</span></div>
+        <span class="tag" style="color:var(--at-critical)">● Critical</span>
+      </div>
+      <div style="padding:20px 22px;display:grid;gap:14px">
+        <div style="display:grid;grid-template-columns:86px 1fr;gap:12px"><span style="font:var(--at-label);letter-spacing:.14em;color:var(--at-fog)">DETECT</span><span class="mono">checkout-api p99 2.84s, 4.1× baseline, starting 02:13</span></div>
+        <div style="display:grid;grid-template-columns:86px 1fr;gap:12px"><span style="font:var(--at-label);letter-spacing:.14em;color:var(--at-fog)">IMPACT</span><span class="mono">3,420 checkouts failing · EU-West · ~$18.4k/hour</span></div>
+        <div style="display:grid;grid-template-columns:86px 1fr;gap:12px"><span style="font:var(--at-label);letter-spacing:.14em;color:var(--at-fog)">TRIAGE</span><span class="mono">3 hypotheses tested · 2 ruled out (traffic, node health)</span></div>
+        <div style="background:var(--at-dusk);border:1px solid var(--at-slate);border-radius:var(--at-radius-m);padding:14px 16px">
+          <div style="font:var(--at-label);letter-spacing:.14em;color:var(--at-starlight)">PROBABLE CAUSE · 82%</div>
+          <div style="margin-top:6px">Deploy 8812 cut the payments-db connection pool from 50 to 10. Requests are queueing behind it.</div>
+          <div class="mono muted" style="margin-top:6px">pg_pool.active=10/10 · wait_queue=412 · ECONNREFUSED ×1,912</div>
+        </div>
+        <div style="display:grid;grid-template-columns:86px 1fr;gap:12px"><span style="font:var(--at-label);letter-spacing:.14em;color:var(--at-fog)">HANDOFF</span><span>Roll back deploy 8812, or raise <span class="mono">pool_size</span> to 50. Rollback is safe: there are no schema changes.</span></div>
+        <div style="display:flex;gap:10px;margin-top:4px">
+          <span style="background:var(--at-starlight);color:var(--at-midnight);padding:10px 16px;border-radius:var(--at-radius-m);font-weight:500">Roll back 8812</span>
+          <span style="border:1px solid var(--at-slate);padding:10px 16px;border-radius:var(--at-radius-m)">Open evidence</span>
+          <span style="padding:10px 16px;color:var(--at-fog)">Assign to on-call →</span>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div style="background:var(--at-starlight);color:var(--at-midnight);border-radius:var(--at-radius-l);padding:20px 22px">
+        <div style="display:flex;gap:10px;align-items:center"><img src="../assets/logo/svg/atandra_icon_tile_dark.svg" style="height:34px"><b>Atandra</b><span class="muted" style="font-size:13px">#inc-agents · 03:41</span></div>
+        <p style="margin-top:12px;font-size:15px">refund-agent is looping: 1,912 calls to <span class="mono">orders.lookup</span> in 6 minutes, 40× its normal rate. It has spent $212 so far, and no refunds were issued twice.</p>
+        <p style="margin-top:8px;font-size:15px">Probable cause (76%): a prompt change at 03:30 removed the stop condition. <b>Pause the agent?</b></p>
+        <div style="display:flex;gap:8px;margin-top:12px;font-size:13px"><span style="background:var(--at-midnight);color:var(--at-starlight);padding:7px 12px;border-radius:var(--at-radius-s)">Pause refund-agent</span><span style="border:1px solid var(--at-haze);padding:7px 12px;border-radius:var(--at-radius-s)">See evidence</span></div>
+      </div>
+      <div style="font-size:14px" class="muted">
+        <h3 style="color:var(--at-starlight)">What to notice</h3>
+        <p>Serif appears only for names and headings, and the evidence is set in Mono. Status colour is used for the incident, never for the brand. The primary action is paper on Aubergine. Every message ends with a choice, and agents are treated like any other service.</p>
+      </div>
+    </div>
+  </div>
+  <div class="folio"><span>Atandra brand book</span><span>14</span></div>
+</section>
+
+<!-- 13 FILES -->
+<section class="page">
+  <div class="eyebrow">14 — Files: which one to use when</div>
+  <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px">
+    <tr class="mono muted"><td style="padding:10px 0;width:520px">File</td><td>Use it for</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/svg/atandra_wordmark_{dark|light}.svg</td><td>The primary logo: website, docs, decks, signatures</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/svg/atandra_wordmark_animated_{dark|light}.svg</td><td>Splash screens and "Atandra is investigating" states (the bindu breathes)</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/svg/atandra_icon_{dark|light}.svg</td><td>The A and its bindu, on a transparent ground</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/svg/atandra_icon_tile_{dark|light}.svg</td><td>App icon, Slack and GitHub avatars (28px and up)</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/svg/atandra_icon_tile_small_{dark|light}.svg</td><td>Anything under 28px: the bindu is enlarged ×1.45</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/png/*_{256|512|1024}.png</td><td>Tools that won't take SVG</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">logo/favicon/</td><td>favicon.ico and .svg, apple-touch-icon, and 192/512 PWA icons</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">texture/atandra_seismograph_*.svg / .png</td><td>Brand surfaces only: site hero, deck covers, social</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">sre-visuals/atandra_sre_*.svg</td><td>Latency chart, timeline, service map, SLO and triage: references for the product and the website</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">brand/atandra-tokens.css</td><td>Every colour, font, radius and duration. Developers start here.</td></tr>
+    <tr style="border-top:1px solid var(--at-haze)"><td class="mono" style="padding:11px 0">fonts/</td><td>Instrument Serif, IBM Plex Sans, Mono and Sans Devanagari (OFL)</td></tr>
+  </table>
+  <div class="folio"><span>Atandra brand book</span><span>15</span></div>
+</section>
+
+</body>
+</html>

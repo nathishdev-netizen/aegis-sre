@@ -1,6 +1,7 @@
-import { ArrowUp, ChevronDown, ChevronUp, Mic, PanelRightOpen, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, Mic, PanelRightOpen, Square, X } from "lucide-react";
 import { useLayoutEffect, useRef, type FormEvent, type ReactNode, type Ref } from "react";
 import { useBrand } from "./brand";
+import { Mark } from "./ui";
 
 export type AgentMode = "closed" | "composer" | "conversation";
 
@@ -61,11 +62,11 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
     aria-modal={open && overlay ? true : undefined} aria-labelledby={open && overlay ? "agent-title" : undefined}>
     <button type="button" className="agent-launch" ref={launcher} hidden={mode !== "closed"}
       aria-label={`Open ${name}`} title={`Open ${name}`} aria-expanded={false} aria-controls="agent-dock" onClick={() => setMode("composer")}>
-      <Sparkles size={24} />
+      <Mark size={24} />
     </button>
     <section id="agent-panel" className="agent-panel" hidden={!open} aria-labelledby="agent-title">
       <header className="agent-head">
-        <span className="agent-mark"><Sparkles size={17} /></span>
+        <span className="agent-mark"><Mark size={17} /></span>
         <div><h2 id="agent-title" tabIndex={-1} ref={title}>{name}</h2><p>{scope || "Local workspace"}</p></div>
         {headerActions}
         <button type="button" className="icon-btn" aria-label="Collapse conversation" aria-expanded={open} aria-controls="agent-panel"
@@ -98,7 +99,7 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
         {!open && status && <div className="composer-meta" aria-live="polite">{status}</div>}
         <div className="composer" data-running={Boolean(composer?.onStop) || undefined} data-listening={listening || undefined}
           data-typing={Boolean(composer?.input.trim()) || undefined}>
-          <span className="composer-mark" aria-hidden="true">{listening ? <span className="voice-wave"><i /><i /><i /><i /></span> : <Sparkles size={19} />}</span>
+          <span className="composer-mark" aria-hidden="true">{listening ? <span className="voice-wave"><i /><i /><i /><i /></span> : <Mark size={19} />}</span>
           <label className="composer-field"><span className="sr-only">Message {name}</span>
             <textarea ref={composer?.inputRef} placeholder={listening ? "Listening…" : placeholder ?? (context ? "Send the request or ask…" : `Ask ${name} anything…`)}
               rows={1} value={composer?.input ?? ""} maxLength={2000} disabled={!composer} readOnly={listening}

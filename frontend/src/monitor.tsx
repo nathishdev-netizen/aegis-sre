@@ -6,6 +6,7 @@ import { useSession } from "./session";
 import { Busy, DataView, Empty, Evidence, LogsTable, Notice, Section, Status } from "./ui";
 import { Diff } from "./reviews";
 import { Outcome, RunStrip } from "./blocks";
+import { FlowMap, IncidentLine } from "./sre";
 import { PinButton } from "./casefile";
 
 export type Ask = (prompt: string, label?: string) => void;
@@ -142,8 +143,8 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
           <strong>{str(signal.detector) || "Signal"}</strong> <small>{str(signal.metric)}</small></span>
           {!!signal.template_id && <button className="button compact" onClick={() => action("suppress", { template_id: signal.template_id })}>Review suppression</button>}</li>)}</ul>}
         {!!row.hypothesis && <details className="inset"><summary>Recorded hypothesis</summary><DataView value={row.hypothesis} /></details>}</>}
-      {tab === "Timeline" && (row.timeline?.length ? <ul className="key-list">{row.timeline.map((event, index) => <li key={index}>
-        <span className="mono muted">{str(event.ts || event.at || event.time)}</span><span>{str(event.text || event.label || event.event || event.detail) || JSON.stringify(event)}</span></li>)}</ul>
+      {tab === "Timeline" && (row.timeline?.length ? <div className="inset"><IncidentLine rows={row.timeline.map((event) => ({
+        ts: str(event.ts || event.at || event.time), detail: str(event.text || event.label || event.event || event.detail) || JSON.stringify(event) }))} /></div>
         : <Empty title="No incident timeline retained" />)}
       {tab === "History" && <div className="inset stack">
         {row.precedents?.length ? <DataView value={row.precedents} /> : <p className="muted">No linked precedents.</p>}
@@ -223,7 +224,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
       {strip?.derived ? <Outcome value={strip.outcome} /> : <Status value={row?.verdict} />}
       <PinButton kind="run" target={id} />
       <button className="button compact" onClick={() => ask(`Why did ${id} turn out this way?`)}><Sparkles size={15} /> Ask about this run</button></div>}>
-      {strip && <div className="inset"><RunStrip marks={strip.marks} labelled /></div>}
+      {strip && <div className="inset"><FlowMap marks={strip.marks} /></div>}
       {note && <div className="inset"><Notice>{note}</Notice></div>}
       {!lines && !row && !note && api && <div className="inset"><Busy label="Loading run…" /></div>}
       <div className="toolbar"><label className="stack-inline">Compare with<select value={comparison} onChange={(e) => setComparison(e.target.value)}>

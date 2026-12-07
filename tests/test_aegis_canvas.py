@@ -107,6 +107,11 @@ def test_a_report_is_built_from_the_same_findings():
     assert "Failed runs" in headings and "Incidents" in headings
 
 
+def test_asking_for_the_handoff_builds_the_report():
+    turn = plan(_ops(), "write the handoff for the team")
+    assert any(b["kind"] == "report" for b in turn.blocks)
+
+
 def test_incident_solution_offers_a_fix_only_with_a_repository():
     without = plan(_ops(), "incident INC-1")
     actions = [s.get("action", {}).get("operation") for b in without.blocks if b["kind"] == "solution" for s in b["steps"]]

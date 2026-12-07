@@ -174,7 +174,7 @@ def create_app() -> FastAPI:
                 return
             except Exception:
                 logging.exception("Aegis agent run failed")
-                yield encoder.encode(RunErrorEvent(message="Aegis could not complete the run."))
+                yield encoder.encode(RunErrorEvent(message="The run could not be completed. Try again, or check the service log."))
                 return
             yield encoder.encode(StateSnapshotEvent(snapshot=turn.state))
             message_id = uuid.uuid4().hex

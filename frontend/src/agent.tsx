@@ -1,16 +1,16 @@
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import { useAgent, useAgentContext, useCopilotKit } from "@copilotkit/react-core/v2/headless";
-import { Check, ClipboardCheck, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Check, ClipboardCheck, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { AgentSurface, type AgentView } from "./agent-ui";
 import { publishAgent, resetAgent, toTurns, type Turn } from "./agent-store";
 import { object, str } from "./api";
 import { BlockView } from "./blocks";
-import { useBrand } from "./brand";
-import { useSuggestions } from "./casefile";
+import { reportName, useBrand } from "./brand";
+import { matchSuggestions, suggestionNote, useSuggestions } from "./casefile";
 import { useSession } from "./session";
-import { Busy, Notice, Reveal, Typing } from "./ui";
+import { Busy, Mark, Notice, Reveal, Typing } from "./ui";
 import { useDictation, useSpeaker } from "./voice";
 
 export default function ConnectedAgent(props: AgentView & { docked: boolean }) {
@@ -24,18 +24,19 @@ const readAloudKey = "aegis.readAloud";
 
 /** Every turn of the conversation, blocks included, for the side panel. */
 function Thread({ turns, running, error }: { turns: Turn[]; running: boolean; error: string }) {
+  const doc = reportName(useBrand()).toLowerCase();
   if (!turns.length && !running) return <div className="panel-empty">
-    <p>Ask about what's on screen. Answers appear here as findings, runs and next steps you can add to the report.</p>
+    <p>Ask about what's on screen. Answers appear here as findings, runs and next steps you can add to the {doc}.</p>
   </div>;
   return <>{turns.map((turn) => <article key={turn.id} className="panel-turn">
     <p className="panel-question">{turn.prompt}</p>
-    <div className="panel-answer"><span className="orb answer-orb" aria-hidden="true"><Sparkles size={14} /></span>
+    <div className="panel-answer"><span className="orb answer-orb" aria-hidden="true"><Mark size={14} /></span>
       <div className="turn-content">
         {turn.narration && <p className="panel-narration"><Reveal id={turn.id} text={turn.narration} /></p>}
         {turn.blocks.filter((block) => block.kind !== "finding").map((block) => <BlockView key={block.id} block={block} source="chat" />)}
       </div></div>
   </article>)}
-  {running && <div className="panel-answer"><span className="orb answer-orb thinking" aria-hidden="true"><Sparkles size={14} /></span><Typing /></div>}
+  {running && <div className="panel-answer"><span className="orb answer-orb thinking" aria-hidden="true"><Mark size={14} /></span><Typing /></div>}
   {error && <Notice error>{error}</Notice>}</>;
 }
 
@@ -69,7 +70,7 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
     onFinish: (text) => { void sendRef.current(text, { voice: true }); },
   });
   const turns = useMemo(() => toTurns(agent.messages), [agent.messages]);
-  const suggestions = useSuggestions(runId, incidentId);
+  const suggestions = matchSuggestions(useSuggestions(runId, incidentId), input);
   const latest = turns.at(-1);
   const approvalId = str(object(object(agent.state).pending_approval).id);
   const approval = approvals.find((entry) => entry.id === approvalId);
@@ -138,10 +139,13 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
   const findings = latest?.blocks.filter((block) => !["followups", "activity", "finding"].includes(block.kind)).length ?? 0;
   const steps = latest?.blocks.find((block) => block.kind === "activity");
   const newChat = () => { agent.setMessages([]); agent.setState({}); setError(""); setPreview(false); speaker.stop(); };
-  const canSuggest = isReady && !running && !input.trim() && !dictation.listening && !(preview && latest);
-  const suggestView = canSuggest && suggesting ? { kind: "suggestions" as const, close: () => setSuggesting(false), content:
-    <div className="prompts">{suggestions.map((item) => <button type="button" key={item.prompt} onClick={() => void send(item.prompt)}>{item.label}</button>)}</div> } : undefined;
-  const quickView = preview && latest ? { kind: "reply" as const, close: () => setPreview(false),
+  // The Suggestions button stays put; what can't be sent yet is shown disabled, with the reason.
+  const note = suggestionNote(isReady, running, name);
+  const suggestView = suggesting && suggestions.length ? { kind: "suggestions" as const, close: () => setSuggesting(false), content: <>
+    {note && <p className="suggest-note">{note}</p>}
+    <div className="prompts">{suggestions.map((item) => <button type="button" key={item.prompt} disabled={Boolean(note) || dictation.listening}
+      onClick={() => void send(item.prompt)}>{item.label}</button>)}</div></> } : undefined;
+  const quickView = suggestView ?? (preview && latest ? { kind: "reply" as const, close: () => setPreview(false),
     onHistory: turns.length > 1 ? () => view.setMode("conversation") : undefined, onNewChat: newChat, content:
     <div className="quick-reply" role="log" aria-label="Latest answer" tabIndex={0}>
       <p className="quick-question">{latest.prompt}</p>
@@ -154,17 +158,17 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
       {running && <Typing />}
       {error && <Notice error>{error}</Notice>}
       {!running && reviewButton}
-    </div> } : suggestView;
+    </div> } : undefined);
   const headerActions = speaker.supported && <button type="button" className="icon-btn" aria-pressed={readAloud}
     aria-label="Read answers aloud" title={readAloud ? "Stop reading answers aloud" : "Read answers aloud"} onClick={toggleReadAloud}>
     {readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>;
 
   return <AgentSurface {...view} status={status} quickView={quickView} headerActions={headerActions}
-    toggleSuggestions={canSuggest ? () => setSuggesting((value) => !value) : undefined}
+    toggleSuggestions={suggestions.length ? () => setSuggesting((value) => !value) : undefined}
     placeholder={runId ? `Ask about ${runId}…` : incidentId ? `Ask about ${incidentId}…` : undefined}
     composer={{
       input, inputRef: composer, canSend: Boolean(input.trim()) && isReady && !running && !dictation.listening,
-      onActivate: () => { if (canSuggest) setSuggesting(true); }, onInput: setInput, onSend: () => void send(input),
+      onActivate: () => { if (!input.trim() && !(preview && latest)) setSuggesting(true); }, onInput: setInput, onSend: () => void send(input),
       onStop: running ? () => agent.abortRun() : undefined,
       voice: dictation.supported ? { listening: dictation.listening, disabled: !isReady || running,
         onToggle: () => { speaker.stop(); dictation.toggle(); } } : undefined,

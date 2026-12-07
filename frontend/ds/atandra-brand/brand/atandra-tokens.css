@@ -1,0 +1,59 @@
+/* Atandra brand tokens v1.1 · Dusk
+   Variable names are kept from Observatory so pages swap palettes without edits:
+   --at-midnight = Aubergine, --at-starlight = Lilac paper, --at-fog = Lilac grey, --at-fog-deep = Mauve
+   The single source for colour, type, radius and motion. Rule: no raw hex in components. */
+
+@font-face{font-family:"Instrument Serif";font-weight:400;font-style:normal;font-display:swap;src:url("../assets/fonts/instrument-serif-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Instrument Serif";font-weight:400;font-style:italic;font-display:swap;src:url("../assets/fonts/instrument-serif-latin-400-italic.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-style:italic;font-display:swap;src:url("../assets/fonts/ibm-plex-sans-latin-400-italic.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:500;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:"IBM Plex Sans Devanagari";font-weight:500;font-style:normal;font-display:swap;src:url("../assets/fonts/ibm-plex-sans-devanagari-devanagari-500-normal.woff2") format("woff2")}
+
+:root{
+  /* Dusk: a tonal palette. The brand has no hue accent; contrast and texture carry it. */
+  --at-midnight:#2A2230;    /* dominant ground; ink on light */
+  --at-abyss:#1E1824;       /* deepest surface: footers, code, overlays */
+  --at-dusk:#362C3E;        /* raised surface on midnight: cards, panels */
+  --at-slate:#4F4459;       /* hairlines and borders on dark */
+  --at-fog:#A79BB3;         /* muted text on dark (5.3:1) */
+  --at-fog-deep:#6E6279;    /* muted text on light (4.9:1) */
+  --at-haze:#D8D1DE;        /* hairlines on light */
+  --at-starlight:#EDEAF0;   /* text on dark; light ground */
+  --at-white:#F8F6F9;       /* raised surface on light only */
+
+  /* Status: product only, never brand. Always paired with an icon and a label. */
+  --at-critical:#F2555A;  --at-critical-on-light:#B8323A;
+  --at-degraded:#E8743B;  --at-degraded-on-light:#A64A1A;
+  --at-healthy:#3DBE8B;   --at-healthy-on-light:#17704B;
+
+  /* Type */
+  --at-font-display:"Instrument Serif",Georgia,serif;   /* headlines and the wordmark */
+  --at-font-sans:"IBM Plex Sans",system-ui,sans-serif;  /* everything people read */
+  --at-font-mono:"IBM Plex Mono",ui-monospace,monospace;/* evidence: logs, metrics, IDs */
+  --at-font-deva:"IBM Plex Sans Devanagari",sans-serif; /* the name in its own script */
+  /* ramp: weight size/line-height family · tracking */
+  --at-display:400 72px/1.0 var(--at-font-display);     /* -0.015em */
+  --at-h1:400 48px/1.05 var(--at-font-display);         /* -0.01em  */
+  --at-h2:400 32px/1.12 var(--at-font-display);         /* -0.005em */
+  --at-h3:500 18px/1.35 var(--at-font-sans);            /* 0 */
+  --at-body:400 16px/1.6 var(--at-font-sans);           /* 0 */
+  --at-small:400 13px/1.5 var(--at-font-sans);          /* 0.005em */
+  --at-evidence:400 13px/1.55 var(--at-font-mono);      /* tabular numerals */
+  --at-label:400 11px/1.2 var(--at-font-mono);          /* uppercase, +0.14em */
+
+  /* Shape: fine lines, small radii */
+  --at-hairline:1px;
+  --at-radius-s:3px; --at-radius-m:6px; --at-radius-l:10px;
+
+  /* Motion: slow and calm, like the sky turning */
+  --at-dur-quick:120ms;    /* hover, press */
+  --at-dur-base:240ms;     /* menus, panels */
+  --at-dur-calm:520ms;     /* reveals, stage changes */
+  --at-dur-breath:2800ms;  /* the bindu's loop: Atandra is watching */
+  --at-ease-out:cubic-bezier(.2,.8,.2,1);
+  --at-ease-calm:cubic-bezier(.4,0,.2,1);
+}

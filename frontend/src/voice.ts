@@ -21,7 +21,7 @@ const Recognizer = (window as unknown as { SpeechRecognition?: RecognitionConstr
   .SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: RecognitionConstructor }).webkitSpeechRecognition;
 
 const recognitionErrors: Record<string, string> = {
-  "not-allowed": "Microphone access is blocked. Allow it in the browser to talk to Aegis.",
+  "not-allowed": "Microphone access is blocked. Allow it in the browser to ask by voice.",
   "service-not-allowed": "Voice input is not available in this browser.",
   "audio-capture": "No microphone was found.",
   network: "Voice input needs a network connection in this browser.",

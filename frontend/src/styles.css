@@ -363,15 +363,6 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
 .mark.missing { background: none; opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-solid); }
 .mark.error { background: var(--bad-solid); opacity: 1; }
 .mark.extra { background: var(--line-strong); height: 10px; }
-.run-strip.labelled { gap: 8px; overflow-x: auto; max-width: 100%; padding-bottom: 4px; align-items: flex-start; }
-.run-strip.labelled .mark { position: relative; display: grid; justify-items: center; width: auto; min-width: 84px; height: auto; padding-top: 32px; background: none; box-shadow: none; }
-.run-strip.labelled .mark { opacity: 1; }
-.run-strip.labelled .mark::before { content: ""; position: absolute; top: 0; width: 14px; height: 26px; border-radius: 999px; background: var(--neutral); opacity: .75; }
-.run-strip.labelled .mark.missing::before { background: none; opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-solid); }
-.run-strip.labelled .mark.error::before { background: var(--bad-solid); }
-.run-strip.labelled .mark.extra::before { background: var(--line-strong); height: 13px; top: 13px; }
-.run-strip.labelled small { font-family: var(--mono); font-size: .72rem; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
-.run-strip.labelled .mark.missing small { color: var(--accent); }
 .outcome { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; font-weight: 550; color: var(--muted); white-space: nowrap; }
 .outcome::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .outcome.hollow, .outcome.degraded { color: var(--warn); }
@@ -408,8 +399,6 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
 .incident-rows a:hover { color: var(--accent); }
 .source-rows li { justify-content: space-between; }
 .reasons { margin: 0; padding-left: 18px; color: var(--muted); display: grid; gap: 3px; }
-.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--accent-line); display: grid; gap: 6px; }
-.timeline li { display: flex; gap: 12px; font-size: .9rem; }
 .answer-text { font-size: 1.02rem; max-width: 66ch; white-space: pre-wrap; }
 .review-call { display: flex; align-items: center; gap: 12px; padding: 13px 15px; text-align: left; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: var(--r); transition: transform .12s; }
 .review-call:hover { transform: translateY(-1px); }
@@ -490,6 +479,10 @@ a.status-chip:hover { background: var(--soft-strong); }
 .accent-input input:not([type]) { font-family: var(--mono); width: 120px; }
 .brand-file summary { margin-bottom: 6px; }
 .brand-logo { width: 36px; height: 36px; border-radius: 10px; object-fit: contain; }
+.brand-wordmark { display: grid; gap: 4px; justify-items: start; }
+.brand-wordmark .brand-logo { width: auto; height: 40px; border-radius: 0; }
+[data-scheme="dark"] .on-light, [data-scheme="light"] .on-dark { display: none; }
+.bindu { transform-box: fill-box; transform-origin: center; }
 @media (max-width: 560px) { .themes { grid-template-columns: 1fr; } }
 
 /* Report page */
@@ -582,6 +575,9 @@ a.status-chip:hover { background: var(--soft-strong); }
 
 /* Alive: motion that shows what the agent is doing. Every colour follows the theme accent. */
 @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@property --edge-a { syntax: "<color>"; initial-value: transparent; inherits: false; }
+@property --edge-b { syntax: "<color>"; initial-value: transparent; inherits: false; }
+@property --edge-c { syntax: "<color>"; initial-value: transparent; inherits: false; }
 @keyframes turn { to { --angle: 360deg; } }
 @keyframes twinkle { 0%, 82%, 100% { transform: scale(1) rotate(0); } 88% { transform: scale(1.22) rotate(18deg); } 94% { transform: scale(.94) rotate(-6deg); } }
 @keyframes sheen { 0%, 70% { background-position: 160% 0, 0 0; } 100% { background-position: -60% 0, 0 0; } }
@@ -627,7 +623,8 @@ a.status-chip:hover { background: var(--soft-strong); }
 .ask-bar[data-typing]::before, .composer[data-typing]::before { opacity: .55; animation-duration: 5s; }
 .ask-bar[data-running]::before, .composer[data-running]::before, .ask-bar[data-listening]::before, .composer[data-listening]::before { opacity: 1; animation-duration: 1.8s; }
 .ask-bar[data-running], .composer[data-running] { animation: halo-glow 2.4s ease-in-out infinite; }
-@keyframes halo-glow { 50% { box-shadow: 0 0 0 9px var(--halo), 0 0 34px -4px var(--accent-shadow), var(--shadow-lg); } }
+@keyframes halo-glow { 50% { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 70%, transparent), 0 0 0 10px color-mix(in srgb, var(--accent-solid) 14%, transparent),
+  0 2px 6px -2px color-mix(in srgb, var(--text) 12%, transparent), 0 30px 60px -18px color-mix(in srgb, var(--accent-solid) 65%, transparent); } }
 
 /* Waves behind the home-page question. */
 .start { position: relative; }
@@ -703,7 +700,6 @@ body { background: var(--page-glow), var(--page); background-attachment: fixed; 
 .bar i { background: var(--gradient); }
 .plan-steps li::before { color: var(--on-accent); background: var(--gradient); }
 .mark.missing { box-shadow: inset 0 0 0 2px var(--accent-2); }
-.run-strip.labelled .mark.missing::before { box-shadow: inset 0 0 0 2px var(--accent-2); }
 .quick-question, .turn-question, .panel-question { background: linear-gradient(135deg, var(--accent-bg), var(--accent-2-bg)); }
 .status-chip, .trail summary { background: linear-gradient(135deg, var(--accent-bg), var(--accent-2-bg)); }
 .start h1 { background: linear-gradient(120deg, var(--text) 35%, var(--accent) 70%, var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -756,6 +752,169 @@ body { background: var(--page-glow), var(--page); background-attachment: fixed; 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: linear-gradient(var(--accent-line), color-mix(in srgb, var(--accent-2) 45%, var(--line))) padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* The question bar lifts off the page: a soft underglow in the theme's colour pair, brighter while you type or it works. */
+.ask-bar::after, .composer::after { content: ""; position: absolute; z-index: -1; left: 7%; right: 7%; bottom: -16px; height: 75%; border-radius: inherit;
+  background: var(--gradient); filter: blur(24px); opacity: .34; pointer-events: none; transition: opacity .35s, bottom .35s var(--spring); }
+.ask-bar:focus-within::after, .composer:focus-within::after { opacity: .5; bottom: -20px; }
+.ask-bar[data-running]::after, .composer[data-running]::after { opacity: .58; }
+[data-scheme="dark"] :is(.ask-bar, .composer)::after { opacity: .26; }
+[data-scheme="dark"] :is(.ask-bar, .composer):focus-within::after { opacity: .4; }
+
+/* Production, drawn calmly: the seismograph, the stage rail, runs as constellations and incident lines. */
+@keyframes bindu-breath { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
+@keyframes seis-run { to { transform: translateX(-1200px); } }
+
+/* Fine traces above the home-page question; only one moves, and it spikes when something was noticed. */
+.seismograph { display: block; width: calc(100% + var(--gutter) * 2); margin: 0 calc(var(--gutter) * -1) -4px; height: 128px; color: var(--text); overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.seis-line { fill: none; stroke: currentColor; stroke-width: .6; opacity: .24; vector-effect: non-scaling-stroke; }
+.seis-live { fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .9; vector-effect: non-scaling-stroke; animation: seis-run 24s linear infinite; }
+.seismograph.running .seis-live { animation-duration: 7s; }
+/* Lines further from the moving trace fade into the theme's lighter shade. */
+.seis-line.far { stroke: var(--accent-3); opacity: .5; }
+
+/* Detect, Impact, Triage, Handoff: the stages an answer covers. The bindu marks the furthest one reached. */
+.stage-rail { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; font-size: .8rem; }
+.stage-rail li { display: flex; align-items: center; }
+.stage-rail li + li::before { content: ""; width: 22px; height: 1px; margin: 0 4px; background: var(--line-strong); }
+.stage-rail li.on + li.on::before { background: var(--gradient); height: 2px; }
+.stage-rail :is(button, span) { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 4px 11px; border: 1px solid transparent; border-radius: 999px; font: inherit; color: var(--dim); background: none; }
+.stage-rail li.on button { color: var(--text); border-color: var(--line); background: var(--panel); cursor: pointer; transition: border-color .15s, transform .25s var(--spring); }
+.stage-rail li.on button:hover { border-color: var(--accent-line); transform: translateY(-1px); }
+.stage-rail i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--line-strong); }
+.stage-rail li.on i { background: var(--gradient); border-color: transparent; }
+.stage-rail li.reached i { width: 13px; height: 13px; background: radial-gradient(circle, var(--accent-solid) 0 2.6px, transparent 3.2px); border: 1px solid var(--accent-solid); }
+
+/* A run as a constellation: each step a star on a fine line; a skipped step's line is dashed. */
+.flow-map { list-style: none; margin: 2px 0 10px; padding: 30px 2px 6px; display: flex; overflow-x: auto; }
+.flow-map li { position: relative; flex: 1 0 96px; display: grid; justify-items: center; align-content: start; gap: 9px; text-align: center; }
+.flow-map li + li::before { content: ""; position: absolute; top: 6px; right: 50%; width: 100%; height: 1px; background: var(--line-strong); }
+.flow-map li.missing::before, .flow-map li.missing + li::before { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); }
+.flow-map .star { position: relative; z-index: 1; width: 13px; height: 13px; border-radius: 50%; background: var(--gradient); box-shadow: 0 0 0 4px var(--panel); }
+.flow-map li.missing .star { background: var(--panel); border: 1px dashed var(--muted); }
+.flow-map li.error .star { background: var(--bad); }
+.flow-map li.extra .star { width: 9px; height: 9px; margin-top: 2px; background: var(--line-strong); }
+.flow-map small { font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; padding: 0 4px; }
+.flow-map em { position: absolute; top: -26px; font-style: normal; font-family: var(--mono); font-size: .7rem; color: var(--warn); }
+.flow-map li.error em { color: var(--bad); }
+/* The finding: a point inside a fine ring. */
+.flow-map li.focus .star { width: 25px; height: 25px; margin: -6px 0; border: 1px solid var(--warn); background: radial-gradient(circle, var(--warn) 0 3.5px, var(--panel) 4px); }
+.flow-map li.error.focus .star { border-color: var(--bad); background: radial-gradient(circle, var(--bad) 0 3.5px, var(--panel) 4px); }
+.flow-map li.focus small { color: var(--text); font-weight: 500; }
+.inset .flow-map li .star { box-shadow: 0 0 0 4px var(--soft); }
+
+/* An incident along one line, earliest first. Changes are dashed. */
+.incident-line { list-style: none; margin: 8px 0 4px; padding: 6px 0; display: flex; overflow-x: auto; }
+.incident-line li { position: relative; flex: 1 0 150px; display: grid; align-content: start; gap: 4px; padding: 20px 16px 0 0; font-size: .86rem; line-height: 1.45; }
+.incident-line li::before { content: ""; position: absolute; top: 4px; left: 0; right: 0; height: 1px; background: var(--line-strong); }
+.incident-line li:last-child::before { right: auto; width: 12px; }
+.incident-line .point { position: absolute; top: 0; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--gradient); box-shadow: 0 0 0 3px var(--panel); }
+.incident-line li.change .point { background: var(--panel); border: 1px solid var(--text); }
+.incident-line li.change::after { content: ""; position: absolute; top: -6px; left: 4px; height: 21px; border-left: 1px dashed var(--muted); }
+.incident-line time { font-size: .74rem; color: var(--muted); }
+
+/* The brand's animated logo while the assistant starts, and the bindu in place of a spinner. */
+.splash { display: grid; justify-items: center; gap: 10px; padding: 18px 0; color: var(--muted); font-size: .9rem; }
+.splash img { width: 132px; height: auto; }
+.busy-bindu { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-solid); animation: bindu-breath 2.8s cubic-bezier(.4, 0, .2, 1) infinite; }
+
+/* Soft surfaces: space, tinted fills and soft shadows separate things instead of outlines and dividers.
+   Borders turn transparent rather than disappear, so nothing shifts. Form fields keep a visible edge. */
+:root {
+  --lift: 0 1px 2px color-mix(in srgb, var(--text) 4%, transparent), 0 12px 32px -16px color-mix(in srgb, var(--text) 18%, transparent);
+  --rule: color-mix(in srgb, var(--line) 45%, transparent);
+}
+[data-scheme="dark"] { --lift: 0 1px 2px #0000002e, 0 14px 34px -18px #000000b3; }
+
+/* Cards and answer blocks float on the page. */
+.card, .block, .ambient, .source-banner, dialog, .live-notice, .agent-quick, .theme-card:not(.selected) { border-color: transparent; }
+.card, .block:not(.kind-followups, .kind-activity), .ambient, .source-banner { box-shadow: var(--lift); }
+.card-head, .dialog-head, .toolbar, .tabs, .report-bar, .agent-head { border-bottom-color: transparent; }
+.card-head { padding-bottom: 8px; }
+
+/* Each figure is its own tile, with no dividers between them. */
+.metrics.card { gap: 14px; overflow: visible; background: none; box-shadow: none; }
+.metrics.card .metric { border: 0; border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--lift); transition: background-color .15s, transform .25s var(--spring); }
+.metrics.card .metric:hover { background: var(--panel); transform: translateY(-2px); }
+.figures > div { border-color: transparent; background: var(--soft); }
+
+/* Notices and highlights are tinted fills. */
+.notice, .notice.alert, .review-call, .status, .suggestion-toggle { border-color: transparent; }
+.noticed li { border-color: transparent; box-shadow: var(--lift); }
+.noticed li.warn { background: color-mix(in srgb, var(--warn-bg) 70%, var(--panel)); }
+.noticed li.bad { background: color-mix(in srgb, var(--bad-bg) 70%, var(--panel)); }
+
+/* Chrome: no edge lines. The sidebar is a quiet tint; the picker and search are soft fills. */
+.sidebar { border-right-color: transparent; background: color-mix(in srgb, var(--panel) 50%, transparent); }
+.sidebar-bottom { border-top-color: transparent; padding: 10px; border-radius: var(--r); background: var(--soft); }
+.topbar { border-bottom-color: transparent; background: transparent; backdrop-filter: none; }
+.with-agent .agent-area { border-left-color: transparent; box-shadow: -18px 0 40px -30px color-mix(in srgb, var(--text) 30%, transparent); }
+.with-agent .agent-dock { border-top-color: transparent; }
+.workspace-picker, .quick-search, .search { border-color: transparent; background: var(--soft); }
+.workspace-picker:hover { border-color: transparent; background: var(--soft-strong); }
+.quick-search kbd { border-color: transparent; background: var(--panel); }
+
+/* Secondary buttons and chips are soft fills; the primary action keeps its colour. */
+.button:not(.primary, .danger, .danger-quiet), .icon-btn, .starters button, .followups .ask-link, .prompts button, .block .pin { border-color: transparent; }
+.button:not(.primary, .danger, .danger-quiet), .starters button, .followups .ask-link, .prompts button { background: var(--soft); }
+.button:not(.primary, .danger, .danger-quiet):hover:not(:disabled), .starters button:hover:not(:disabled), .followups .ask-link:hover:not(:disabled), .prompts button:hover:not(:disabled) { border-color: transparent; background: var(--soft-strong); }
+.button:not(.primary, .danger, .danger-quiet) { box-shadow: none; }
+
+/* Lists and tables: rows separated by a whisper, panels inside cards by a tint. */
+td { border-top-color: var(--rule); }
+.activity-list li, .key-list li, .details div, .steps li, .ambient li, .run-rows li, .incident-rows li, .source-rows li { border-bottom-color: var(--rule); }
+.steps, .details, .plain-table, .plan-steps li { border-color: transparent; background: color-mix(in srgb, var(--soft) 55%, transparent); }
+.log-lines, .data-view, .diff, .evidence-list li, .cited code { border-color: transparent; background: var(--soft); }
+
+/* The question bar stands out: a gradient edge in the theme pair, a top highlight, a soft halo and a coloured lift,
+   with the glow beneath. The edge comes to full strength while you type or it works. */
+.ask-bar, .composer {
+  --edge-a: color-mix(in srgb, var(--accent-solid) 45%, transparent);
+  --edge-b: color-mix(in srgb, var(--accent-2) 45%, transparent);
+  border: 1.5px solid transparent;
+  background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(135deg, var(--edge-a), var(--edge-b) 55%, var(--edge-a)) border-box;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 70%, transparent), 0 0 0 5px color-mix(in srgb, var(--accent-solid) 6%, transparent),
+    0 2px 6px -2px color-mix(in srgb, var(--text) 12%, transparent), 0 22px 44px -20px color-mix(in srgb, var(--accent-solid) 45%, transparent);
+  transition: box-shadow .3s, --edge-a .3s, --edge-b .3s, --edge-c .3s;
+}
+.ask-bar:focus-within, .ask-bar[data-listening], .ask-bar[data-running], .composer[data-running], .composer[data-listening], .composer:has(textarea:focus) {
+  --edge-a: var(--accent-solid); --edge-b: var(--accent-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 70%, transparent), 0 0 0 6px color-mix(in srgb, var(--accent-solid) 11%, transparent),
+    0 2px 6px -2px color-mix(in srgb, var(--text) 12%, transparent), 0 26px 52px -20px color-mix(in srgb, var(--accent-solid) 55%, transparent);
+}
+[data-scheme="dark"] :is(.ask-bar, .composer) { box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 5px color-mix(in srgb, var(--accent-solid) 10%, transparent), 0 22px 44px -20px #000000cc; }
+[data-scheme="dark"] :is(.ask-bar:focus-within, .ask-bar[data-listening], .ask-bar[data-running], .composer[data-running], .composer[data-listening], .composer:has(textarea:focus)) {
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 6px color-mix(in srgb, var(--accent-solid) 16%, transparent), 0 26px 52px -20px #000000e6; }
+.ask-bar::after, .composer::after { opacity: .42; }
+.ask-bar:focus-within::after, .composer:focus-within::after { opacity: .6; }
+.ask-bar[data-running]::after, .composer[data-running]::after { opacity: .7; }
+
+/* The third shade. The circling comet runs round the question bar while you type and faster while it works; the glow
+   beneath slowly turns through the theme's shades. */
+:root { --accent-3: var(--accent-2); --tone-1: var(--accent-bg); --tone-2: var(--accent-2-bg); }
+.ask-bar::before, .composer::before { inset: -4px; padding: 3px;
+  background: conic-gradient(from var(--angle), transparent 0 38%, var(--accent-3) 56%, var(--accent-2) 70%, var(--accent-solid) 84%, #ffffffee 89%, transparent 96%); }
+.ask-bar[data-typing]::before, .composer[data-typing]::before { opacity: .95; animation-duration: 3.4s; }
+.ask-bar[data-running]::before, .composer[data-running]::before, .ask-bar[data-listening]::before, .composer[data-listening]::before { opacity: 1; animation-duration: 1.6s; }
+.ask-bar::after, .composer::after { background: conic-gradient(from var(--angle), var(--accent-solid), var(--accent-2), var(--accent-3), var(--accent-2), var(--accent-solid));
+  animation: turn 12s linear infinite; }
+.ask-bar[data-typing]::after, .composer[data-typing]::after { animation-duration: 5s; }
+.ask-bar[data-running]::after, .composer[data-running]::after { animation-duration: 2.4s; }
+.ask-bar, .composer { --edge-c: color-mix(in srgb, var(--accent-3) 55%, transparent);
+  background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(135deg, var(--edge-a), var(--edge-b) 45%, var(--edge-c) 75%, var(--edge-a)) border-box; }
+.ask-bar:focus-within, .ask-bar[data-running], .ask-bar[data-listening], .composer[data-running], .composer[data-listening], .composer:has(textarea:focus) { --edge-c: var(--accent-3); }
+.orb::before, .composer-mark::before { background: conic-gradient(from var(--angle), transparent 0 40%, var(--accent-3) 58%, var(--accent-2) 72%, var(--accent-solid) 90%, transparent 100%); }
+.dots i:nth-child(2) { background: var(--accent-2); }
+.dots i:nth-child(3) { background: var(--accent-3); }
+.wave.three { fill: var(--accent-3); }
+.suggestion-toggle svg { transition: transform .25s var(--spring); }
+.suggestion-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.suggest-note { margin: 0 0 8px; color: var(--muted); font-size: .86rem; }
+
+/* Surfaces pick up the theme's shades in one corner. */
+.card:not(.metrics), .block:not(.kind-followups, .kind-activity), .metrics.card .metric, .ambient { background: radial-gradient(520px 220px at 100% 0%, color-mix(in srgb, var(--tone-1) 30%, transparent), transparent 70%), var(--panel); }
+.metrics.card .metric:nth-child(even) { background: radial-gradient(420px 200px at 100% 0%, color-mix(in srgb, var(--tone-2) 18%, transparent), transparent 70%), var(--panel); }
 
 /* Responsive */
 @media (max-width: 1280px) { .workspace { --rail: 212px; --gutter: 22px; } .quick-search { min-width: 0; } }

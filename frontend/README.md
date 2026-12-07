@@ -33,7 +33,29 @@ Each deployment's look comes from [`public/brand.json`](public/brand.json):
 { "name": "Aegis", "tagline": "Reliability agent", "preset": "graphite", "accent": "#2f5bd3", "logo": "https://…/logo.svg" }
 ```
 
-`preset` is one of the vibrant two-colour themes: `electric` (blue into cyan), `sunrise` (rose into amber), `lagoon` (teal into green) or `berry` (pink into purple). It can also be one of the calm ones: `graphite` (black and grey), `harbor` (white with azure) or `pine` (mint-white with teal). `accent` is optional and replaces the theme's colour, and `accent2` adds a second colour that blends with it. Every accent shade and its dark-mode version is derived from it, with text kept readable. `logo` is optional and replaces the mark in the sidebar. The product name appears wherever the assistant is named.
+`preset` is one of the vibrant two-colour themes: `electric` (blue into cyan), `sunrise` (rose into amber), `lagoon` (teal into green) or `berry` (pink into purple). It can also be one of the calm ones: `graphite` (black and grey), `harbor` (white with azure) or `pine` (mint-white with teal), or the `atandra` brand kit described below. `accent` is optional and replaces the theme's colour, and `accent2` adds a second colour that blends with it. Every accent shade and its dark-mode version is derived from it, with text kept readable. `logo` is optional and replaces the mark in the sidebar. Add `logoDark` for a version drawn for dark themes, and set `wordmark` to `true` when the logo spells the name, so the sidebar doesn't repeat it. `favicon` replaces the browser tab icon. The product name appears wherever the assistant is named.
+
+#### Atandra
+
+`atandra` is a full brand kit built from the Atandra brand package in `ds/atandra-brand`. It sets the Dusk palette (aubergine ink on lilac paper, inverted in dark mode) and the kit's status colours. Its second colour is the kit's Mauve, or Lilac grey in dark mode, so the gradients, waves, rings and glows run aubergine into mauve. Headings use Instrument Serif, text uses IBM Plex Sans, and logs and IDs use IBM Plex Mono. The sidebar shows the Atandra wordmark, the tab uses its favicon, and the assistant's tile is the A with its bindu. Light moves around the A, but the letters never move. While Atandra works, the bindu breathes. A second colour picked in **Appearance** replaces the mauve, to try a stronger partner hue.
+
+The kit also uses the rest of the brand language, always drawn from the workspace's own data:
+
+- **Seismograph:** on the home page, the waves become the seismograph: fine traces with one that moves. The moving trace stays calm until Atandra has noticed something, then carries a spike, and runs faster while Atandra works. It sits above the question, not behind text.
+- **Handoff:** the report is called the Handoff, the brand's name for the one-page output. Asking for "the handoff" builds it.
+- **Starting up:** the animated wordmark shows while Atandra starts, and the bindu replaces loading spinners.
+
+Every theme shows answers in the brand's SRE drawing style:
+
+- **Stage rail:** each answer shows which of Detect, Impact, Triage and Handoff it covers, worked out from the cards it holds. Select a stage to jump to it.
+- **Runs:** each run is drawn as a constellation of its steps. The first skipped or failed step is marked with a point inside a fine ring.
+- **Incidents:** each incident's timeline runs along one line, and changes such as deploys and flag flips are marked with dashes.
+
+The kit's sample visuals in `ds/atandra-brand/assets/sre-visuals` are drawing references only. Their numbers are illustrative and never appear in the product.
+
+`texture` (`waves` or `seismograph`), `reportName`, `splash` and `splashDark` can also be set in any `brand.json`.
+
+For an Atandra deployment, copy [`public/brands/atandra/brand.json`](public/brands/atandra/brand.json) over `public/brand.json`, or set `"preset": "atandra"`, which brings the name, tagline, logos and mark with it. Fonts are bundled in `src/brands/atandra/`, logos are served from `public/brands/atandra/`, and the type, shape and motion rules are in [`src/brands/atandra/atandra.css`](src/brands/atandra/atandra.css). Two dark-mode status colours are lifted slightly from the kit's values so small status text stays readable.
 
 To show a client the options, open **Appearance** (the palette button in the top bar). Switch themes, try an accent colour, rename the product, and then **Copy brand.json** to hand over. Choices made there are kept in that browser only. **Reset to the client default** returns to the deployment's file.
 

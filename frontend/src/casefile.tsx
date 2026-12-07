@@ -1,13 +1,14 @@
-import { ArrowUp, BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, ChevronUp, Copy, FileText, Mic, Printer, Sparkles, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, ChevronUp, Copy, FileText, Mic, Printer, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAgentStore, type Block, type Turn } from "./agent-store";
 import { str, type Data } from "./api";
 import { Activity, BlockView, Outcome, RunStrip } from "./blocks";
 import { toMarkdown, useReport } from "./report";
-import { useBrand } from "./brand";
+import { reportName, useBrand } from "./brand";
 import { useSession } from "./session";
-import { Notice, Reveal, Typing, Waves } from "./ui";
+import { Seismograph, StageRail } from "./sre";
+import { Mark, Notice, Reveal, Typing, Waves } from "./ui";
 import { useDictation, useSpeaker } from "./voice";
 
 /** The question line. Used centred on an empty case file and pinned under an answer. */
@@ -20,21 +21,25 @@ export function AskBar({ large = false, placeholder = "Ask about runs, incidents
   const dictation = useDictation({ onInterim: setInput, onFinish: (text) => { setInput(""); agent.send(text, { voice: true }); } });
   const canSend = Boolean(input.trim()) && agent.ready && !agent.running && !dictation.listening;
   const send = () => { if (canSend) { agent.send(input); setInput(""); setSuggesting(false); } };
-  const suggestions = useSuggestions();
+  const suggestions = matchSuggestions(useSuggestions(), input);
   const [suggesting, setSuggesting] = useState(false);
-  const canSuggest = !large && agent.ready && !agent.running && !input.trim() && !dictation.listening;
+  // The home page has its own starters; under an answer the suggestions stay available, whatever is happening.
+  const canSuggest = !large && suggestions.length > 0;
+  const note = suggestionNote(agent.ready, agent.running, name);
   useEffect(() => { if (large) field.current?.focus(); }, [large]);
   return <div className="ask-stack">
-    {canSuggest && suggesting && <section className="agent-quick suggest-pop" aria-label="Suggestions"><div className="prompts">
-      {suggestions.map((item) => <button type="button" key={item.prompt} onClick={() => { setSuggesting(false); agent.send(item.prompt); }}>{item.label}</button>)}
-    </div></section>}
+    {canSuggest && suggesting && <section className="agent-quick suggest-pop" aria-label="Suggestions">
+      {note && <p className="suggest-note">{note}</p>}
+      <div className="prompts">{suggestions.map((item) => <button type="button" key={item.prompt} disabled={Boolean(note) || dictation.listening}
+        onClick={() => { setSuggesting(false); setInput(""); agent.send(item.prompt); }}>{item.label}</button>)}</div>
+    </section>}
     {canSuggest && <div className="agent-suggestions"><button type="button" className="suggestion-toggle" aria-expanded={suggesting}
       onClick={() => setSuggesting((value) => !value)}><ChevronUp size={15} /> Suggestions</button></div>}
     <form className={`ask-bar${large ? " large" : ""}`} data-listening={dictation.listening || undefined}
     data-typing={Boolean(input.trim()) || undefined} data-running={agent.running || undefined}
     onSubmit={(event) => { event.preventDefault(); send(); }}>
     <span className="orb ask-orb" aria-hidden="true">{dictation.listening
-      ? <span className="voice-wave"><i /><i /><i /><i /></span> : <Sparkles size={large ? 20 : 17} />}</span>
+      ? <span className="voice-wave"><i /><i /><i /><i /></span> : <Mark size={large ? 20 : 17} />}</span>
     <label className="sr-only" htmlFor="ask-field">Ask {name}</label>
     <textarea id="ask-field" ref={field} rows={1} maxLength={2000} value={input} readOnly={dictation.listening}
       placeholder={dictation.listening ? "Listening…" : agent.ready ? placeholder : `Connecting to ${name}…`}
@@ -72,18 +77,31 @@ export function useInsights(): Insight[] {
 
 export type Suggestion = { label: string; prompt: string };
 
+/** Narrows suggestions to the ones that share a word with what is being typed; shows them all when none do. */
+export function matchSuggestions(list: Suggestion[], input: string) {
+  const typed = input.toLowerCase().split(/\W+/).filter((word) => word.length > 2);
+  if (!typed.length) return list;
+  const matched = list.filter((item) => typed.some((word) => item.label.toLowerCase().includes(word)));
+  return matched.length ? matched : list;
+}
+
+/** Why suggestions can't be sent right now, if they can't. */
+export const suggestionNote = (ready: boolean, running: boolean, name: string) =>
+  !ready ? `Suggestions can be asked once ${name} is connected.` : running ? "Suggestions can be asked when this answer finishes." : "";
+
 /** What to ask next, from what's open and what Aegis has noticed. */
 export function useSuggestions(runId?: string, incidentId?: string): Suggestion[] {
   const { snapshot } = useSession();
   const insights = useInsights();
+  const brand = useBrand();
   if (!snapshot.aegis.attached) return snapshot.sources.slice(0, 3).map((name) => ({ label: `Watch ${name}`, prompt: `watch ${name}` }));
   const list: Suggestion[] = [];
   if (runId) list.push({ label: `Why did ${runId} turn out this way?`, prompt: `Why did ${runId} turn out this way?` });
   if (incidentId) list.push({ label: `Explain ${incidentId}`, prompt: `incident ${incidentId}` }, { label: `How do I fix ${incidentId}?`, prompt: `How do I fix ${incidentId}?` });
   if (insights.some((item) => item.id.startsWith("hollow:"))) list.push({ label: "Which runs skipped a usual step?", prompt: "Which runs completed without a usual step?" });
   if (insights.some((item) => item.id === "failed")) list.push({ label: "Show failed runs", prompt: "Show failed runs" });
-  list.push({ label: "What's going on right now?", prompt: "What's going on right now?" },
-    { label: "Write a report for the team", prompt: "Write a report for the team" });
+  const write = `Write the ${reportName(brand).toLowerCase()} for the team`;
+  list.push({ label: "What's going on right now?", prompt: "What's going on right now?" }, { label: write, prompt: write });
   return list.slice(0, 5);
 }
 
@@ -94,16 +112,17 @@ function Start() {
   const project = snapshot.aegis.project || "this source";
   const strips = Object.values(snapshot.aegis.run_strips || {}).slice(-14);
   const insights = useInsights();
-  const { name } = useBrand();
+  const brand = useBrand();
+  const { name } = brand;
   const starters = attached ? [
     "What's going on right now?",
     "Did any run complete without a usual step?",
     "Show failed runs",
-    "Write a report for the team",
+    `Write the ${reportName(brand).toLowerCase()} for the team`,
   ] : snapshot.sources.slice(0, 3).map((name) => `watch ${name}`);
   return <div className="start">
-    <Waves />
-    <span className="orb hero-orb" aria-hidden="true"><Sparkles size={30} /></span>
+    {brand.texture === "seismograph" ? <Seismograph alert={insights.length > 0} running={agent.running} /> : <Waves />}
+    <span className="orb hero-orb" aria-hidden="true"><Mark size={30} /></span>
     <h1>{attached ? `What do you want to know about ${project}?` : `Which logs should ${name} read?`}</h1>
     <p className="start-sub">{attached
       ? "Ask in your own words. The answer is built here as findings, the runs behind them and what to do next."
@@ -137,11 +156,12 @@ function TurnView({ turn, live }: { turn: Turn; live: boolean }) {
   return <article className="turn">
     <h1 className="turn-question">{turn.prompt}</h1>
     <div className="turn-answer">
-      <span className={`orb answer-orb${live ? " thinking" : ""}`} aria-hidden="true"><Sparkles size={16} /></span>
+      <span className={`orb answer-orb${live ? " thinking" : ""}`} aria-hidden="true"><Mark size={16} /></span>
       <div className="turn-content">
         {trail ? <Activity block={trail} live={live && !turn.narration} /> : live && <Typing />}
         {turn.narration && <p className={`lede ${str(lead?.tone)}`}><Reveal id={turn.id} text={turn.narration} /></p>}
         {str(lead?.detail) && <p className="turn-note">{str(lead?.detail)}</p>}
+        <StageRail blocks={turn.blocks} />
         <div className="turn-blocks">{blocks.map((block) => <BlockView key={block.id} block={block} source="chat" />)}</div>
       </div>
     </div>
@@ -150,6 +170,7 @@ function TurnView({ turn, live }: { turn: Turn; live: boolean }) {
 
 export function CaseFile() {
   const agent = useAgentStore();
+  const brand = useBrand();
   const [chosen, setChosen] = useState<number>();
   const count = agent.turns.length;
   useEffect(() => { setChosen(undefined); }, [count]);
@@ -168,7 +189,7 @@ export function CaseFile() {
         {agent.toggleReadAloud && <button type="button" className="icon-btn" aria-pressed={agent.readAloud} onClick={agent.toggleReadAloud}
           aria-label="Read answers aloud" title={agent.readAloud ? "Stop reading answers aloud" : "Read answers aloud"}>
           {agent.readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>}
-        <Link className="button compact" to="/report"><FileText size={15} /> Report</Link>
+        <Link className="button compact" to="/report"><FileText size={15} /> {reportName(brand)}</Link>
       </div>
     </div>
     <TurnView key={turn.id} turn={turn} live={live} />
@@ -183,35 +204,37 @@ export function ReportPage() {
   const navigate = useNavigate();
   const project = snapshot.aegis.project || "";
   const report = useReport(project);
-  const { name } = useBrand();
+  const brand = useBrand();
+  const { name } = brand;
+  const title = reportName(brand), doc = title.toLowerCase();
   const [copied, setCopied] = useState(false);
-  const markdown = () => [`# ${project || name} report`, `_${new Date().toLocaleString()}_`,
+  const markdown = () => [`# ${project || name} ${doc}`, `_${new Date().toLocaleString()}_`,
     ...report.pins.map((pin) => toMarkdown(pin.block))].filter(Boolean).join("\n\n");
   const copy = () => void navigator.clipboard?.writeText(markdown()).then(() => {
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   });
   if (!report.pins.length) return <div className="report-empty">
-    <h1>Nothing in the report yet</h1>
-    <p>Use Add to report on any finding, run, incident or answer, from the case file or from Runs and Incidents. Or have {name} draft it from what it has seen.</p>
+    <h1>Nothing in the {doc} yet</h1>
+    <p>Use Add to {doc} on any finding, run, incident or answer, from the case file or from Runs and Incidents. Or have {name} draft it from what it has seen.</p>
     <button type="button" className="button primary" disabled={!agent.ready || agent.running}
-      onClick={() => { agent.send("Write a report for the team"); navigate("/"); }}>Draft the report</button>
+      onClick={() => { agent.send(`Write the ${doc} for the team`); navigate("/"); }}>Draft the {doc}</button>
   </div>;
   return <div className="report-page">
     <header className="report-bar">
-      <div><h1>{project ? `${project} report` : "Report"}</h1>
+      <div><h1>{project ? `${project} ${doc}` : title}</h1>
         <p className="muted">{report.pins.length} {report.pins.length === 1 ? "item" : "items"}, {report.pins.filter((pin) => pin.source === "dashboard").length} added from the dashboard</p></div>
       <div className="stack-inline">
         <button type="button" className="button compact" onClick={copy}><Copy size={15} /> {copied ? "Copied" : "Copy as Markdown"}</button>
         <button type="button" className="button compact primary" onClick={() => window.print()}><Printer size={15} /> Print or save as PDF</button>
-        <button type="button" className="icon-btn" aria-label="Clear the report" title="Clear the report"
-          onClick={() => { if (confirm("Remove every item from this report?")) report.clear(); }}><Trash2 size={17} /></button>
+        <button type="button" className="icon-btn" aria-label={`Clear the ${doc}`} title={`Clear the ${doc}`}
+          onClick={() => { if (confirm(`Remove every item from this ${doc}?`)) report.clear(); }}><Trash2 size={17} /></button>
       </div>
     </header>
     <div className="report-body">
-      <p className="print-only">{project} report, {new Date().toLocaleString()}</p>
+      <p className="print-only">{project} {doc}, {new Date().toLocaleString()}</p>
       {report.pins.map((pin) => <div key={pin.id} className="report-item">
         <BlockView block={pin.block} source={pin.source} />
-        <button type="button" className="icon-btn remove" aria-label="Remove from report" title="Remove from report" onClick={() => report.remove(pin.id)}><X size={15} /></button>
+        <button type="button" className="icon-btn remove" aria-label={`Remove from ${doc}`} title={`Remove from ${doc}`} onClick={() => report.remove(pin.id)}><X size={15} /></button>
       </div>)}
     </div>
   </div>;
@@ -243,9 +266,10 @@ function usePinFromDashboard(kind: "run" | "incident", target: string) {
 
 export function PinButton({ kind, target }: { kind: "run" | "incident"; target: string }) {
   const pin = usePinFromDashboard(kind, target);
+  const doc = reportName(useBrand()).toLowerCase();
   return <>
     <button type="button" className="button compact" aria-pressed={pin.pinned} disabled={pin.busy} onClick={() => void pin.toggle()}>
-      {pin.pinned ? <BookmarkCheck size={15} /> : <BookmarkPlus size={15} />}{pin.pinned ? "In report" : "Add to report"}</button>
+      {pin.pinned ? <BookmarkCheck size={15} /> : <BookmarkPlus size={15} />}{pin.pinned ? `In ${doc}` : `Add to ${doc}`}</button>
     {pin.error && <span className="voice-error" role="alert">{pin.error}</span>}
   </>;
 }

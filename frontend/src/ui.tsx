@@ -1,7 +1,8 @@
-import { Activity, CircleAlert, CircleHelp, LoaderCircle, X } from "lucide-react";
+import { Activity, CircleAlert, CircleHelp, LoaderCircle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { items, object, str, words, type LogLine } from "./api";
 import { useBrand } from "./brand";
+import { bindu, letterA } from "./brands/atandra/mark";
 
 export function Status({ value }: { value?: string }) {
   const text = value || "unknown";
@@ -22,7 +23,19 @@ export function Notice({ children, error = false }: { children: ReactNode; error
 }
 
 export function Busy({ label = "Loading…" }: { label?: string }) {
-  return <span className="busy" role="status"><LoaderCircle size={16} />{label}</span>;
+  // Where the brand has a bindu, it breathes in place of a spinner.
+  const { mark } = useBrand();
+  return <span className="busy" role="status">{mark === "bindu" ? <i className="busy-bindu" aria-hidden="true" /> : <LoaderCircle size={16} />}{label}</span>;
+}
+
+/** The brand's animated logo while the assistant starts, or the usual loading line. */
+export function Splash({ label }: { label: string }) {
+  const { splash, splashDark } = useBrand();
+  if (!splash) return <Busy label={label} />;
+  return <div className="splash" role="status">
+    {splashDark ? <><img className="on-light" src={splash} alt="" /><img className="on-dark" src={splashDark} alt="" /></> : <img src={splash} alt="" />}
+    <span>{label}</span>
+  </div>;
 }
 
 // One wavelength is 600 units; each path spans three so it can slide one length and loop seamlessly.
@@ -51,6 +64,18 @@ export function Reveal({ id, text }: { id: string; text: string }) {
   }, [count, words.length, id]);
   return <><span className="sr-only">{text}</span><span aria-hidden="true">{words.slice(0, count).join("")}
     {count < words.length && <span className="caret" />}</span></>;
+}
+
+/** The assistant's mark inside its tile: a sparkle, or Atandra's A with the bindu that breathes while it works. */
+export function Mark({ size, force }: { size: number; force?: "bindu" }) {
+  const mark = useBrand().mark;
+  if ((force ?? mark) !== "bindu") return <Sparkles size={size} />;
+  // The A fills about half its box, so it is drawn larger than the sparkle. Small cuts enlarge the bindu x1.45.
+  const box = Math.round(size * 1.9);
+  return <svg className="bindu-mark" width={box} height={box} viewBox="0 0 64 64" aria-hidden="true">
+    <path d={letterA} fill="currentColor" />
+    <circle className="bindu" cx={bindu.cx} cy={bindu.cy} r={box < 28 ? bindu.r * 1.45 : bindu.r} fill="currentColor" />
+  </svg>;
 }
 
 export function Typing() {

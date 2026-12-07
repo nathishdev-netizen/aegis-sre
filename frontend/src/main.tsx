@@ -1,11 +1,11 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sparkles, Sun, Terminal, TriangleAlert, X } from "lucide-react";
+import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, X } from "lucide-react";
 import { AgentSurface, type AgentMode } from "./agent-ui";
 import { useAgentStore } from "./agent-store";
 import { AppearanceDialog } from "./appearance";
-import { loadBrand, useBrand } from "./brand";
+import { loadBrand, reportName, useBrand } from "./brand";
 import { CaseFile, ReportPage, type Insight } from "./casefile";
 import { useReport } from "./report";
 import type { Data, Snapshot } from "./api";
@@ -13,10 +13,11 @@ import { Audit, Project, Sources } from "./manage";
 import { IncidentDetail, Incidents, Logs, Overview, RunDetail, Runs } from "./monitor";
 import { ActionDialog, ReviewDialog, ReviewsPage } from "./reviews";
 import { SessionProvider, useConnection, useSession } from "./session";
-import { Busy, Dialog, Notice } from "./ui";
+import { Dialog, Mark, Notice, Splash } from "./ui";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
+import "./brands/atandra/atandra.css";
 
 const ConnectedAgent = lazy(() => import("./agent"));
 const agentOverlay = window.matchMedia("(max-width: 1150px)");
@@ -64,6 +65,14 @@ function ThemeToggle() {
 
 /** Problems that appear in the live stream after the page has loaded, raised without being asked. */
 // Called from App, which provides the session, so it takes the snapshot rather than reading the context.
+/** The client's logo, with its dark-theme version when it has one. A wordmark carries the name, so it is the link text. */
+function BrandLogo() {
+  const brand = useBrand();
+  const alt = brand.wordmark ? brand.name : "";
+  if (!brand.logoDark) return <img className="brand-logo" src={brand.logo} alt={alt} />;
+  return <><img className="brand-logo on-light" src={brand.logo} alt={alt} /><img className="brand-logo on-dark" src={brand.logoDark} alt={alt} /></>;
+}
+
 function useLiveNotices(snapshot: Snapshot) {
   const seen = useRef<{ project: string; ids: Set<string> } | null>(null);
   const [notices, setNotices] = useState<Insight[]>([]);
@@ -166,7 +175,7 @@ function App() {
   }, []);
 
   const agentShell = (label: string) => <AgentSurface {...agentView} placeholder={label}>
-    <div className="agent-welcome">{error ? <Notice error>{error}</Notice> : <Busy label={label} />}</div>
+    <div className="agent-welcome">{error ? <Notice error>{error}</Notice> : <Splash label={label} />}</div>
   </AgentSurface>;
   const agentModal = docked && agentMode === "conversation" && overlay;
   const agentClass = !docked ? " case-route" : agentMode === "conversation" ? " with-agent" : agentMode === "composer" ? " with-composer" : "";
@@ -175,14 +184,16 @@ function App() {
       <a className="skip-link" href="#workspace-main" inert={agentModal}>Skip to content</a>
       {navOpen && <button className="nav-scrim" aria-label="Close navigation" inert={agentModal} onClick={() => setNavOpen(false)} />}
       <aside id="workspace-nav" className={`sidebar ${navOpen ? "nav-open" : ""}`} inert={agentModal}>
-        <Link className="brand" to="/" onClick={() => setNavOpen(false)}>{brand.logo ? <img className="brand-logo" src={brand.logo} alt="" /> : <span className="orb brand-orb" aria-hidden="true"><Sparkles size={19} /></span>}
-          <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></Link>
+        <Link className="brand" to="/" onClick={() => setNavOpen(false)}>{brand.wordmark && brand.logo
+          ? <span className="brand-wordmark"><BrandLogo />{brand.tagline && <small>{brand.tagline}</small>}</span>
+          : <>{brand.logo ? <BrandLogo /> : <span className="orb brand-orb" aria-hidden="true"><Mark size={19} /></span>}
+            <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></>}</Link>
         <Link className="workspace-picker" to="/sources" aria-label="Manage current source" onClick={() => setNavOpen(false)}>
           <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || "Local workspace"}</strong>
             <small>{snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
         </Link>
         <nav aria-label="Workspace">
-          {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : label}
+          {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : path === "/report" ? reportName(brand) : label}
             {path === "/report" && report.pins.length > 0 && <span className="nav-count">{report.pins.length}</span>}</NavLink>)}
           <p className="nav-label">Monitor</p>
           {views.slice(2, 6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}</NavLink>)}
@@ -197,7 +208,7 @@ function App() {
       <div className="workarea" inert={agentModal}>
         <header className="topbar">
           <button className="icon-btn menu-toggle" aria-label={navOpen ? "Close navigation" : "Open navigation"} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen((value) => !value)}><Menu size={21} /></button>
-          <div className="top-crumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{view.label}</strong></div>
+          <div className="top-crumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{view.path === "/report" ? reportName(brand) : view.label}</strong></div>
           <button className="quick-search" aria-label="Find in workspace" onClick={() => setModal({ kind: "search" })}><Search size={16} /><span>Find in workspace</span><kbd>⌘ K</kbd></button>
           <button className="icon-btn" aria-label="Appearance" title="Appearance" onClick={() => setModal({ kind: "appearance" })}><Palette size={18} /></button>
           <ThemeToggle />
@@ -230,7 +241,7 @@ function App() {
       </Suspense> : docked && agentShell(error ? "Waiting for the backend…" : `Starting ${brand.name}…`)}
       {live.notices.length > 0 && <aside className="live-notices" aria-live="polite" aria-label={`${brand.name} noticed`} inert={agentModal}>
         {live.notices.map((notice) => <div key={notice.id} className={`live-notice ${notice.tone}`}>
-          <span className="orb" aria-hidden="true"><Sparkles size={13} /></span>
+          <span className="orb" aria-hidden="true"><Mark size={13} /></span>
           <p><strong>{brand.name} noticed</strong>{notice.text}</p>
           <div className="stack-inline">
             <button type="button" className="button compact primary" disabled={!agent.ready || agent.running}

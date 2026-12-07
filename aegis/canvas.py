@@ -258,7 +258,7 @@ class Planner:
     def route(self) -> Turn:
         low, word = self.low, self.prompt.split(" ")[0].lower()
         run_id, incident_id = self.target_run(), self.target_incident()
-        if has(low, "report", "write up", "write this", "summary for", "postmortem", "post-mortem"):
+        if has(low, "report", "handoff", "write up", "write this", "summary for", "postmortem", "post-mortem"):
             return self.report()
         if has(low, "fix", "solution", "resolve", "solve", "remediat", "what should", "how do i", "next step"):
             if incident_id and not run_id:
@@ -461,13 +461,13 @@ class Planner:
         steps = [{"title": f"Open {t}", "text": "See every step of the run that triggered it.", "link": f"/runs/{t}"}
                  for t in traces[:1]]
         if self.agent.repos:
-            steps.append({"title": "Draft a code fix", "text": "Aegis reproduces the failure first, then proposes a patch.",
+            steps.append({"title": "Draft a code fix", "text": "The failure is reproduced first, then a patch is proposed.",
                           "action": {"operation": "draft_fix", "label": "Draft a fix",
                                      "args": {"incident_id": incident_id, "repo_id": next(iter(self.agent.repos))}}})
         if not model:
             steps.append({"title": "Ask the model for a diagnosis", "text": "Uses the configured model budget.",
                           "prompt": f"explain {incident_id}"})
-        steps.append({"title": "Record whether the fix worked", "text": "Aegis grades its own advice from this.",
+        steps.append({"title": "Record whether the fix worked", "text": "Future advice is graded against this.",
                       "action": {"operation": "record_outcome", "label": "Record outcome",
                                  "args": {"incident_id": incident_id}}})
         self.did(f"Drafted {plural(len(steps), 'next step')}")
@@ -506,7 +506,7 @@ class Planner:
         hollow, failed = ws.with_outcome("hollow"), ws.with_outcome("failed")
         incidents = ws.state.get("incidents") or []
         sections = [{"heading": "Summary", "body":
-                     f"Aegis read {len(ws.runs)} runs from {project}. {len(hollow)} completed without a usual step, "
+                     f"{len(ws.runs)} runs read from {project}. {len(hollow)} completed without a usual step, "
                      f"{len(failed)} failed and {len(incidents)} incidents were raised."}]
         if hollow:
             step = hollow[0]["missing"][0]

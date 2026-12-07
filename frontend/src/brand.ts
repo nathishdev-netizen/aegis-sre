@@ -3,11 +3,21 @@ import { useSyncExternalStore } from "react";
 // White-label branding. A deployment ships public/brand.json; the Appearance panel lets an
 // operator preview other looks, and keeps their choice in this browser only.
 
-export type PresetId = "electric" | "sunrise" | "lagoon" | "berry" | "graphite" | "harbor" | "pine";
-export type Brand = { name: string; tagline: string; preset: PresetId; accent?: string; accent2?: string; logo?: string };
+export type PresetId = "electric" | "sunrise" | "lagoon" | "berry" | "graphite" | "harbor" | "pine" | "atandra";
+/** `logoDark` is shown on dark themes, `wordmark` means the logo already spells the name, `mark` draws the assistant's
+ * tile (a sparkle, or Atandra's A and bindu), and `favicon` replaces the browser tab icon. `texture` is drawn behind the
+ * home page question, `reportName` is what the one-page output is called, and `splash`/`splashDark` show while starting. */
+export type Brand = { name: string; tagline: string; preset: PresetId; accent?: string; accent2?: string; logo?: string;
+  logoDark?: string; wordmark?: boolean; mark?: "sparkle" | "bindu"; favicon?: string; texture?: "waves" | "seismograph";
+  reportName?: string; splash?: string; splashDark?: string };
 
 type Tokens = Record<string, string>;
-type Preset = { label: string; description: string; accent: string; accent2?: string; darkAccent?: string; vibrant?: boolean; light: Tokens; dark: Tokens };
+type Status = { good: string; warn: string; bad: string; solid: string };
+/** A brand kit preset also brings its own status colours, exact tokens, and identity: name, logo and mark. A tonal
+ * preset keeps its own page colours instead of tinting them with the accent. */
+type Preset = { label: string; description: string; accent: string; accent2?: string; darkAccent?: string; vibrant?: boolean;
+  tonal?: boolean; light: Tokens; dark: Tokens; status?: { light: Status; dark: Status }; exact?: { light: Tokens; dark: Tokens };
+  kit?: Partial<Brand> };
 
 const neutrals = (page: string, panel: string, raised: string, hover: string, line: string, lineStrong: string, text: string,
   muted: string, dim: string, soft: string, softStrong: string, code: string, codeLine: string, neutral: string, neutralBg: string, neutralLine: string): Tokens => ({
@@ -49,7 +59,37 @@ export const presets: Record<PresetId, Preset> = {
     dark: neutrals("#0d1312", "#141b19", "#19211f", "#1f2826", "#26312e", "#34423e", "#e7efec", "#a0b0aa", "#84958f",
       "#1d2725", "#26322f", "#101715", "#232e2b", "#aebdb7", "#1b2422", "#2a3632"),
   },
+  // From the Atandra brand kit (frontend/ds/atandra-brand): aubergine ink on lilac paper, with the kit's Mauve and
+  // Lilac grey as the second colour. Red, orange and green mark incident status only. Fonts are in brands/atandra/atandra.css.
+  atandra: {
+    label: "Atandra Dusk", description: "Aubergine into mauve on lilac paper, with serif headings.",
+    accent: "#2a2230", accent2: "#6e6279", darkAccent: "#edeaf0", tonal: true,
+    light: neutrals("#edeaf0", "#f8f6f9", "#f8f6f9", "#e4dfe9", "#d8d1de", "#c3b9cb", "#2a2230", "#6e6279", "#6e6279",
+      "#e4dfe9", "#d8d1de", "#f8f6f9", "#d8d1de", "#6e6279", "#e8e4ec", "#d8d1de"),
+    dark: neutrals("#2a2230", "#362c3e", "#3b3043", "#3f3448", "#4f4459", "#5f536a", "#edeaf0", "#a79bb3", "#a79bb3",
+      "#3b3043", "#45394f", "#1e1824", "#4f4459", "#a79bb3", "#32283a", "#4f4459"),
+    status: {
+      light: { good: "#17704b", warn: "#a64a1a", bad: "#b8323a", solid: "#b8323a" },
+      // The kit's #f2555a and #e8743b, lifted slightly so small status text reads on dark cards (4.5:1).
+      dark: { good: "#3dbe8b", warn: "#e97b45", bad: "#f46e73", solid: "#b8323a" },
+    },
+    exact: {
+      // The kit's tonal ramp: Aubergine, Slate, Mauve, Lilac grey and Haze, light to dark.
+      light: { "on-accent": "#edeaf0", "accent-2": "#6e6279", "accent-3": "#a79bb3", "tone-1": "#d8d1de", "tone-2": "#a79bb3",
+        gradient: "linear-gradient(135deg, #2a2230 0%, #4f4459 55%, #6e6279 100%)",
+        "page-glow": "radial-gradient(900px 560px at 100% 0%, #d8d1deb3, transparent 70%), radial-gradient(820px 520px at 0% 100%, #a79bb347, transparent 70%), radial-gradient(640px 420px at 32% 0%, #6e62791a, transparent 70%)" },
+      dark: { "on-accent": "#2a2230", "accent-2": "#a79bb3", "accent-3": "#6e6279", "tone-1": "#4f4459", "tone-2": "#6e6279",
+        gradient: "linear-gradient(135deg, #edeaf0 0%, #d8d1de 50%, #a79bb3 100%)",
+        "page-glow": "radial-gradient(900px 560px at 100% 0%, #6e627947, transparent 70%), radial-gradient(820px 520px at 0% 100%, #a79bb324, transparent 70%), radial-gradient(640px 420px at 32% 0%, #4f445966, transparent 70%)" },
+    },
+    kit: { name: "Atandra", tagline: "From alert to answer.", logo: "/brands/atandra/wordmark-light.svg",
+      logoDark: "/brands/atandra/wordmark-dark.svg", wordmark: true, mark: "bindu", favicon: "/brands/atandra/favicon.svg", texture: "seismograph", reportName: "Handoff",
+      splash: "/brands/atandra/wordmark-animated-light.svg", splashDark: "/brands/atandra/wordmark-animated-dark.svg" },
+  },
 };
+
+/** The identity fields a brand kit preset can set. */
+const kitKeys = ["name", "tagline", "logo", "logoDark", "wordmark", "mark", "favicon", "texture", "reportName", "splash", "splashDark"] as const;
 
 const fallback: Brand = { name: "Aegis", tagline: "Reliability agent", preset: "electric" };
 
@@ -101,11 +141,27 @@ function accentTokens(value: string, second: string | undefined, dark: boolean, 
     glow: toHex(accent) + "26",
     "accent-shadow": toHex(accent) + "80",
     "accent-2": toHex(partner),
+    // A third, lighter shade of the pair for comets, edges and glows.
+    "accent-3": toHex(mix(partner, white, dark ? .22 : .38)),
+    "tone-1": toHex(mix(accent, panel, dark ? .8 : .9)),
+    "tone-2": toHex(mix(partner, panel, dark ? .72 : .8)),
     "accent-2-bg": toHex(mix(partner, panel, dark ? .82 : .9)),
     "on-accent": onAccent,
     gradient: second
       ? `linear-gradient(135deg, ${toHex(accent)} 0%, ${toHex(mix(accent, partner, .5))} 50%, ${toHex(partner)} 100%)`
       : `linear-gradient(140deg, ${toHex(mix(accent, white, .28))} 0%, ${toHex(accent)} 55%, ${toHex(mix(accent, black, .18))} 100%)`,
+  };
+}
+
+function statusTokens(status: Status, dark: boolean, panelHex: string): Tokens {
+  const panel = hex(panelHex)!;
+  const tone = (value: string, amount: number) => toHex(mix(hex(value)!, panel, amount));
+  const solid = hex(status.solid)!;
+  return {
+    mint: status.good, "good-bg": tone(status.good, dark ? .84 : .9), "good-line": tone(status.good, dark ? .64 : .74),
+    warn: status.warn, "warn-bg": tone(status.warn, dark ? .84 : .9), "warn-line": tone(status.warn, dark ? .64 : .74),
+    bad: status.bad, "bad-bg": tone(status.bad, dark ? .84 : .9), "bad-line": tone(status.bad, dark ? .64 : .74),
+    "bad-solid": status.solid, "bad-solid-hover": toHex(mix(solid, [0, 0, 0], .14)),
   };
 }
 
@@ -115,9 +171,15 @@ export function themeTokens(brand: Brand, dark: boolean): Tokens {
   const accent = brand.accent || (dark && preset.darkAccent) || preset.accent;
   const second = brand.accent ? brand.accent2 : brand.accent2 || preset.accent2;
   const tokens = { ...base, ...accentTokens(accent, second, dark, base.panel) };
+  if (preset.status) Object.assign(tokens, statusTokens(dark ? preset.status.dark : preset.status.light, dark, base.panel));
+  if (preset.exact && !brand.accent) {
+    // A second colour chosen in Appearance replaces the kit's own pair.
+    const { "accent-2": _, gradient: __, ...rest } = dark ? preset.exact.dark : preset.exact.light;
+    Object.assign(tokens, brand.accent2 ? rest : dark ? preset.exact.dark : preset.exact.light);
+  }
   // Coloured themes tint the page and the bubbles with their accent, so the screen isn't plain grey.
   const color = hex(tokens["accent-solid"]);
-  if (color && brand.preset !== "graphite") {
+  if (color && brand.preset !== "graphite" && !preset.tonal) {
     const tint = (value: string, amount: number) => toHex(mix(hex(value)!, color, amount));
     Object.assign(tokens, { page: tint(base.page, dark ? .05 : .04), soft: tint(base.soft, dark ? .14 : .1),
       "soft-strong": tint(base["soft-strong"], dark ? .18 : .14), hover: tint(base.hover, .06) });
@@ -129,27 +191,46 @@ export function themeTokens(brand: Brand, dark: boolean): Tokens {
   return tokens;
 }
 
-// Store: the client's file, then this browser's override.
+// Store: the client's file, then this browser's override. A brand kit preset fills in any identity they leave out.
 const overrideKey = "aegis.brand";
-let clientBrand: Brand = fallback;
+let clientFile: Partial<Brand> = {};
 let override: Partial<Brand> = {};
 try { override = JSON.parse(localStorage.getItem(overrideKey) || "{}") as Partial<Brand>; } catch { /* no saved look */ }
-let current: Brand = { ...clientBrand, ...override };
+const compose = (...layers: Partial<Brand>[]): Brand => {
+  const chosen: Partial<Brand> = Object.assign({}, ...layers);
+  const preset = chosen.preset && presets[chosen.preset] ? chosen.preset : chosen.preset ? "graphite" : fallback.preset;
+  return { ...fallback, ...presets[preset].kit, ...chosen, preset };
+};
+let clientBrand = compose(clientFile);
+let current = compose(clientFile, override);
 const listeners = new Set<() => void>();
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+let applied: string[] = [];
 
 const isDark = () => document.documentElement.dataset.theme === "dark"
   || (!document.documentElement.dataset.theme && darkQuery.matches);
 
 function apply() {
-  const style = document.documentElement.style;
-  for (const [name, value] of Object.entries(themeTokens(current, isDark()))) style.setProperty(`--${name}`, value);
+  const root = document.documentElement;
+  const tokens = themeTokens(current, isDark());
+  // Status colours are only set by some presets; clear what the previous look set and this one doesn't.
+  for (const name of applied) if (!(name in tokens)) root.style.removeProperty(`--${name}`);
+  for (const [name, value] of Object.entries(tokens)) root.style.setProperty(`--${name}`, value);
+  applied = Object.keys(tokens);
+  root.dataset.brand = current.preset;
+  root.dataset.scheme = isDark() ? "dark" : "light";
+  let icon = document.querySelector<HTMLLinkElement>("link[rel=icon]");
+  if (current.favicon) {
+    icon ??= Object.assign(document.createElement("link"), { rel: "icon" });
+    icon.href = current.favicon;
+    document.head.append(icon);
+  } else icon?.remove();
   document.title = `${current.name} · Operations workspace`;
 }
 
 function update() {
-  current = { ...clientBrand, ...override };
-  if (!presets[current.preset]) current.preset = "graphite";
+  clientBrand = compose(clientFile);
+  current = compose(clientFile, override);
   apply();
   listeners.forEach((listener) => listener());
 }
@@ -159,9 +240,25 @@ export function loadBrand() {
   new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   darkQuery.addEventListener("change", apply);
   void fetch("/brand.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : {}).then((file: Partial<Brand>) => {
-    clientBrand = { ...fallback, ...file };
+    clientFile = file;
     update();
   }).catch(() => undefined);
+}
+
+/** Switches theme. A brand kit brings its name, logo and mark; leaving one drops them again. */
+export function choosePreset(id: PresetId) {
+  const leaving = Object.fromEntries(Object.keys(presets[current.preset].kit ?? {}).map((key) => [key, undefined]));
+  setBrand({ ...leaving, preset: id, accent: undefined, accent2: undefined, ...presets[id].kit });
+}
+
+/** The fields to put in brand.json for the current look, leaving out what its preset already supplies. */
+export function brandFile(brand: Brand): Partial<Brand> {
+  const kit = presets[brand.preset].kit ?? {};
+  const file: Partial<Brand> = { name: brand.name, tagline: brand.tagline, preset: brand.preset };
+  if (brand.accent) Object.assign(file, { accent: brand.accent }, brand.accent2 ? { accent2: brand.accent2 } : {});
+  for (const key of kitKeys) if (key !== "name" && key !== "tagline" && brand[key] !== undefined && brand[key] !== kit[key]) Object.assign(file, { [key]: brand[key] });
+  if (kit.name === brand.name && kit.tagline === brand.tagline) { delete file.name; delete file.tagline; }
+  return file;
 }
 
 export function setBrand(next: Partial<Brand>) {
@@ -178,6 +275,9 @@ export function resetBrand() {
 }
 
 export const clientDefault = () => clientBrand;
+
+/** What the one-page output is called: "Report" unless the brand names it. */
+export const reportName = (brand: Brand) => brand.reportName || "Report";
 
 export function useBrand(): Brand {
   return useSyncExternalStore((listener) => {
