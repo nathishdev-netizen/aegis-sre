@@ -5,6 +5,8 @@ import { count, items, object, str, words, type Data, type Incident, type LogLin
 import { useSession } from "./session";
 import { Busy, DataView, Empty, Evidence, LogsTable, Notice, Section, Status } from "./ui";
 import { Diff } from "./reviews";
+import { Outcome, RunStrip } from "./blocks";
+import { PinButton } from "./casefile";
 
 export type Ask = (prompt: string, label?: string) => void;
 
@@ -24,7 +26,7 @@ export function IncidentTable({ rows }: { rows: Incident[] }) {
     <tbody>{rows.map((row) => <tr key={row.id}><td><Link className="entity-link" to={`/incidents/${encodeURIComponent(row.id)}`}>
       <span>{incidentTitle(row)}</span><small>{row.id}</small></Link>{row.opened_at && <small className="incident-time">{row.opened_at}</small>}</td><td><Status value={row.severity} /></td>
       <td><Status value={row.status} /></td><td className="mono">{row.opened_at || "—"}</td></tr>)}</tbody></table></Contains>
-    : <Empty title="No incidents to show">Findings appear here when Aegis detects a signal.</Empty>;
+    : <Empty title="No incidents to show">Findings appear here when a signal is detected.</Empty>;
 }
 
 export function Overview() {
@@ -45,7 +47,7 @@ export function Overview() {
   return <>
     <section className="source-banner" aria-labelledby="overview-source-title">
       <span className="source-icon"><Radio size={21} /></span>
-      <div><div className="source-heading"><h2 id="overview-source-title">{source ? "Current source" : api ? "Watch a source" : "Waiting for Aegis"}</h2>
+      <div><div className="source-heading"><h2 id="overview-source-title">{source ? "Current source" : api ? "Watch a source" : "Waiting for the backend"}</h2>
         {source && <Status value={aegis.source?.healthy === false ? "error" : connection} />}</div>
         <p title={aegis.source?.detail}>{source ? <><strong>{source}</strong>{aegis.source?.healthy === false && aegis.source.detail && ` · ${aegis.source.detail}`}</>
           : api ? "Choose a log file, local port, or connector to start observing runs." : "Live telemetry appears when the backend is available."}</p></div>
@@ -129,7 +131,8 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
     <Section title={incidentTitle(row)} hint={`Observed ${row.opened_at || "in this session"}`} action={<div className="stack-inline"><Status value={row.severity} /><Status value={row.status} /></div>}>
       <div className="inset stack-inline"><button className="button primary" onClick={() => ask(`investigate ${id}`, `Investigate ${id}`)}><Sparkles size={16} /> Investigate</button>
         <button className="button" onClick={() => ask(`explain ${id}`, `Explain ${id}`)}>Explain</button>
-        <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button></div>
+        <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button>
+        <PinButton kind="incident" target={id} /></div>
       {snapshot.aegis.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
       <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", "Fix"].map((name) =>
         <button key={name} className={tab === name ? "selected" : ""} onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>
@@ -170,16 +173,21 @@ export function Runs({ verdict = "" }: { verdict?: string }) {
   const { snapshot } = useSession();
   const [filter, setFilter] = useState(verdict);
   const [search, setSearch] = useState("");
+  const strips = snapshot.aegis.run_strips || {};
+  // Before a purpose is marked, the outcome derived from the usual steps stands in for "unknown".
+  const outcome = (row: Run) => row.verdict === "unknown" && strips[row.trace_id]?.derived ? strips[row.trace_id].outcome : row.verdict;
   const rows = [...(snapshot.aegis.verdicts || [])].reverse().filter((row) =>
-    (!filter || row.verdict === filter) && `${row.trace_id} ${row.service || ""} ${row.reason || ""}`.toLowerCase().includes(search.toLowerCase()));
-  return <Section title="Recent runs" hint="Compare actual steps with the expected outcome.">
+    (!filter || outcome(row) === filter) && `${row.trace_id} ${row.service || ""} ${row.reason || ""}`.toLowerCase().includes(search.toLowerCase()));
+  return <Section title="Recent runs" hint="Each mark is a step. An empty mark is a step most runs take that this one skipped.">
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search runs" />
-      <select aria-label="Run verdict" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All verdicts</option>
-        {["achieved", "degraded", "failed", "hollow", "unknown"].map((name) => <option key={name}>{name}</option>)}</select></div>
-    {rows.length ? <Contains><table><thead><tr><th>Run</th><th>Verdict</th><th>Duration</th><th>Events</th></tr></thead>
+      <select aria-label="Run outcome" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All outcomes</option>
+        {["achieved", "hollow", "failed", "incomplete", "degraded", "unknown"].map((name) => <option key={name} value={name}>
+          {name === "hollow" ? "completed, step skipped" : name === "achieved" ? "completed" : name}</option>)}</select></div>
+    {rows.length ? <Contains><table><thead><tr><th>Run</th><th>Steps</th><th>Outcome</th><th>Duration</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.trace_id}><td><Link className="entity-link" to={`/runs/${encodeURIComponent(row.trace_id)}`}>
-        <span>{row.trace_id}</span><small>{row.reason || row.service}</small></Link></td><td><Status value={row.verdict} /></td>
-        <td className="mono">{row.duration_s == null ? "—" : `${row.duration_s.toFixed(2)}s`}</td><td>{row.events ?? "—"}</td></tr>)}</tbody></table></Contains>
+        <span className="mono">{row.trace_id}</span><small>{strips[row.trace_id]?.missing.length ? `Skipped ${strips[row.trace_id].missing.join(", ")}` : row.service}</small></Link></td>
+        <td><RunStrip marks={strips[row.trace_id]?.marks} /></td><td><Outcome value={outcome(row)} /></td>
+        <td className="mono">{row.duration_s == null ? "—" : `${row.duration_s.toFixed(2)}s`}</td></tr>)}</tbody></table></Contains>
       : <Empty title="No matching runs">Attach a log with correlated events or change the filters.</Empty>}
   </Section>;
 }
@@ -198,6 +206,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
   const [note, setNote] = useState("");
   const [comparison, setComparison] = useState("");
   const peer = snapshot.aegis.verdicts?.find((entry) => entry.trace_id === comparison);
+  const strip = snapshot.aegis.run_strips?.[id];
   useEffect(() => {
     if (!api) return;
     const controller = new AbortController();
@@ -210,8 +219,11 @@ export function RunDetail({ ask }: { ask: Ask }) {
   }, [api, id, snapshot.aegis.project]);
   return <>
     <Link className="breadcrumb" to="/runs">Runs / {id}</Link>
-    <Section title={id} hint={row?.service || "Run detail"} action={<div className="stack-inline"><Status value={row?.verdict} />
-      <button className="button compact" onClick={() => ask(`run ${id}`, `Inspect run ${id}`)}><Sparkles size={15} /> Ask Aegis</button></div>}>
+    <Section title={id} hint={row?.service || "Run detail"} action={<div className="stack-inline">
+      {strip?.derived ? <Outcome value={strip.outcome} /> : <Status value={row?.verdict} />}
+      <PinButton kind="run" target={id} />
+      <button className="button compact" onClick={() => ask(`Why did ${id} turn out this way?`)}><Sparkles size={15} /> Ask about this run</button></div>}>
+      {strip && <div className="inset"><RunStrip marks={strip.marks} labelled /></div>}
       {note && <div className="inset"><Notice>{note}</Notice></div>}
       {!lines && !row && !note && api && <div className="inset"><Busy label="Loading run…" /></div>}
       <div className="toolbar"><label className="stack-inline">Compare with<select value={comparison} onChange={(e) => setComparison(e.target.value)}>

@@ -17,7 +17,8 @@ from app.config import load_env
 from ag_ui.core import (
     PROTOCOL_VERSION, RunAgentInput, RunErrorEvent, RunFinishedEvent, RunStartedEvent,
     StateSnapshotEvent, TextMessageContentEvent, TextMessageEndEvent,
-    TextMessageStartEvent,
+    TextMessageStartEvent, ToolCallArgsEvent, ToolCallEndEvent, ToolCallResultEvent,
+    ToolCallStartEvent,
 )
 from ag_ui.encoder import EventEncoder
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -26,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
 from aegis.agent_actions import LocalOperations, configured_paths
+from aegis.canvas import plan
 from aegis.l3_storage.store import AEGIS_HOME
 from aegis.server import AegisApp
 
@@ -35,60 +37,16 @@ class Decision(BaseModel):
     decision: Literal["approve", "reject"]
 
 
-AGENT_ACTIONS = {
-    "attach_source", "attach_port", "combine", "detach", "analyze", "understand",
-    "build_code_graph", "mark_purpose", "save_purpose", "suppress", "record_outcome",
-    "draft_fix", "retry_fix", "apply_fix", "revert_fix",
-}
-
-
-def answer(agent: LocalOperations, prompt: str) -> tuple[str, dict]:
-    command, _, argument = prompt.strip().partition(" ")
-    argument = argument.strip()
-    if command == "watch":
-        pending = agent.prepare("attach_source", {"source_id": argument})
-        return "Review the source change.", {"pending_approval": pending}
-    if command == "action":
-        operation, _, raw = argument.partition(" ")
-        if operation not in AGENT_ACTIONS:
-            return "Choose a dashboard control for this operation.", {}
-        try:
-            args = json.loads(raw) if raw else {}
-        except ValueError:
-            return "Provide the action parameters as a JSON object.", {}
-        if not isinstance(args, dict):
-            return "Provide the action parameters as a JSON object.", {}
-        pending = agent.prepare(operation, args)
-        return f"Review the {operation} request.", {"pending_approval": pending}
-
-    queries = {
-        "overview": None, "incidents": None, "incident": "incident_id",
-        "explain": "incident_id", "investigate": "incident_id", "run": "run_id",
-        "history": "query", "simulate": "target",
-    }
-    if command in queries:
-        field = queries[command]
-        result = agent.read(command, {field: argument} if field else {})
-    elif prompt:
-        result = agent.read("ask", {"query": prompt})
-    else:
-        return "Ask about the current run or use overview, incidents, or watch <source-id>.", {}
-    if isinstance(result, dict) and isinstance(result.get("answer"), str):
-        evidence = result.get("evidence") or []
-        citations = "\n".join(f"- {line}" for line in evidence[:6])
-        message = result["answer"] + (f"\n\nEvidence\n{citations}" if citations else "")
-        return message[:8000], {}
-    if isinstance(result, dict) and isinstance(result.get("hypothesis"), dict):
-        hypothesis = result["hypothesis"]
-        summary = (hypothesis.get("statement") or hypothesis.get("diagnosis")
-                   or hypothesis.get("summary") or hypothesis.get("hypothesis"))
-        if isinstance(summary, str):
-            evidence = hypothesis.get("evidence_refs") or hypothesis.get("evidence") or []
-            citations = "\n".join(f"- {line}" for line in evidence[:6])
-            return (summary + (f"\n\nEvidence\n{citations}" if citations else ""))[:8000], {
-                "investigation": hypothesis,
-            }
-    return json.dumps(result, ensure_ascii=False)[:8000], {}
+def focus_from(context) -> dict:
+    """What the operator has open in the dashboard, sent by the workspace as agent context."""
+    for item in context or []:
+        if getattr(item, "description", "") == "aegis_focus":
+            try:
+                value = json.loads(item.value) if isinstance(item.value, str) else item.value
+            except ValueError:
+                return {}
+            return value if isinstance(value, dict) else {}
+    return {}
 
 
 def create_app() -> FastAPI:
@@ -201,22 +159,36 @@ def create_app() -> FastAPI:
         encoder = EventEncoder()
         ids = {"thread_id": input_data.thread_id, "run_id": input_data.run_id}
 
+        focus = focus_from(input_data.context)
+
         def events():
             yield encoder.encode(RunStartedEvent(**ids, protocol_version=PROTOCOL_VERSION))
+            if not prompt:
+                yield encoder.encode(RunFinishedEvent(**ids))
+                return
             try:
-                message, state_update = answer(request.app.state.agent, prompt)
+                turn = plan(request.app.state.agent, prompt, focus)
             except HTTPException as exc:
-                yield encoder.encode(RunErrorEvent(message=str(exc.detail)))
+                detail = exc.detail if isinstance(exc.detail, str) else json.dumps(exc.detail)
+                yield encoder.encode(RunErrorEvent(message=detail))
                 return
             except Exception:
                 logging.exception("Aegis agent run failed")
                 yield encoder.encode(RunErrorEvent(message="Aegis could not complete the run."))
                 return
-            yield encoder.encode(StateSnapshotEvent(snapshot=state_update))
+            yield encoder.encode(StateSnapshotEvent(snapshot=turn.state))
             message_id = uuid.uuid4().hex
             yield encoder.encode(TextMessageStartEvent(message_id=message_id, role="assistant"))
-            yield encoder.encode(TextMessageContentEvent(message_id=message_id, delta=message))
+            yield encoder.encode(TextMessageContentEvent(message_id=message_id, delta=turn.narration[:8000]))
             yield encoder.encode(TextMessageEndEvent(message_id=message_id))
+            # Each block is a render-only tool call: the workspace draws it by name.
+            for block in turn.blocks:
+                call = uuid.uuid4().hex
+                yield encoder.encode(ToolCallStartEvent(tool_call_id=call, tool_call_name=f"show_{block['kind']}",
+                                                        parent_message_id=message_id))
+                yield encoder.encode(ToolCallArgsEvent(tool_call_id=call, delta=json.dumps(block, ensure_ascii=False, default=str)))
+                yield encoder.encode(ToolCallEndEvent(tool_call_id=call))
+                yield encoder.encode(ToolCallResultEvent(message_id=uuid.uuid4().hex, tool_call_id=call, content="shown"))
             yield encoder.encode(RunFinishedEvent(**ids))
 
         return StreamingResponse(events(), media_type="text/event-stream",

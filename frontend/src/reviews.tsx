@@ -17,12 +17,12 @@ export const actionLabels: Record<string, string> = {
 };
 const impacts: Record<string, string> = {
   attach_source: "Switches the watched source for this workspace.",
-  attach_port: "Reads the selected local service using Aegis source discovery.",
+  attach_port: "Reads the selected local service using source discovery.",
   detach: "Stops the current source and clears the live view.",
   demo: "Replaces the current source with the bundled demo stream.",
   reset: "Clears the original runtime's current run and stops its live reader.",
   draft_fix: "May run repository code to check a candidate fix. Uses the configured model.",
-  apply_fix: "Changes files in the selected repository. Aegis keeps a backup for revert.",
+  apply_fix: "Changes files in the selected repository. A backup is kept for revert.",
   revert_fix: "Restores the affected files from the recorded backup.",
   mark_purpose: "Uses the model to suggest which steps are critical.",
   save_purpose: "Changes how future runs are judged.",

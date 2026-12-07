@@ -1,32 +1,41 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, GitBranch, LayoutGrid, Menu, Radio, Search, Shield, Terminal, TriangleAlert } from "lucide-react";
-import type { AgentDraft } from "./agent";
+import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sparkles, Sun, Terminal, TriangleAlert, X } from "lucide-react";
 import { AgentSurface, type AgentMode } from "./agent-ui";
-import type { Data } from "./api";
+import { useAgentStore } from "./agent-store";
+import { AppearanceDialog } from "./appearance";
+import { loadBrand, useBrand } from "./brand";
+import { CaseFile, ReportPage, type Insight } from "./casefile";
+import { useReport } from "./report";
+import type { Data, Snapshot } from "./api";
 import { Audit, Project, Sources } from "./manage";
 import { IncidentDetail, Incidents, Logs, Overview, RunDetail, Runs } from "./monitor";
 import { ActionDialog, ReviewDialog, ReviewsPage } from "./reviews";
 import { SessionProvider, useConnection, useSession } from "./session";
 import { Busy, Dialog, Notice } from "./ui";
+import "@fontsource-variable/figtree";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
 const ConnectedAgent = lazy(() => import("./agent"));
 const agentOverlay = window.matchMedia("(max-width: 1150px)");
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
 const views = [
-  { path: "/", label: "Overview", icon: LayoutGrid, hint: "Live telemetry, incidents, and run outcomes." },
+  { path: "/", label: "Ask", icon: MessageSquareText, hint: "" },
+  { path: "/report", label: "Report", icon: FileText, hint: "" },
+  { path: "/overview", label: "Overview", icon: LayoutGrid, hint: "Live telemetry, incidents, and run outcomes." },
   { path: "/incidents", label: "Incidents", icon: TriangleAlert, hint: "Follow signals back to the runs and evidence behind them." },
   { path: "/runs", label: "Runs", icon: GitBranch, hint: "See what happened and whether each run achieved its purpose." },
   { path: "/logs", label: "Logs", icon: Terminal, hint: "Follow and filter the latest events from the current source." },
   { path: "/project", label: "Project", icon: Braces, hint: "Understand the system and define what a successful run looks like." },
   { path: "/reviews", label: "Reviews", icon: ClipboardCheck, hint: "Inspect requested changes and make an operator decision." },
-  { path: "/sources", label: "Sources", icon: Database, hint: "Choose the files, services, and connectors Aegis watches." },
+  { path: "/sources", label: "Sources", icon: Database, hint: "Choose the files, services, and connectors to watch." },
   { path: "/audit", label: "Audit", icon: FileSearch, hint: "Review recorded decisions and download run reports." },
 ];
 
-type Modal = { kind: "search" } | { kind: "review"; id: string } | { kind: "action"; operation: string; defaults: Data };
+type Modal = { kind: "search" } | { kind: "appearance" } | { kind: "review"; id: string } | { kind: "action"; operation: string; defaults: Data };
 
 function SearchDialog({ close }: { close: () => void }) {
   const { snapshot } = useSession();
@@ -41,12 +50,52 @@ function SearchDialog({ close }: { close: () => void }) {
   </div></Dialog>;
 }
 
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => (document.documentElement.dataset.theme || (prefersDark.matches ? "dark" : "light")) === "dark");
+  function toggle() {
+    const theme = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("aegis.theme", theme); } catch { /* the choice still applies to this visit */ }
+    setDark(!dark);
+  }
+  return <button className="icon-btn" aria-label={dark ? "Use light theme" : "Use dark theme"} title={dark ? "Light theme" : "Dark theme"} onClick={toggle}>
+    {dark ? <Sun size={18} /> : <Moon size={18} />}</button>;
+}
+
+/** Problems that appear in the live stream after the page has loaded, raised without being asked. */
+// Called from App, which provides the session, so it takes the snapshot rather than reading the context.
+function useLiveNotices(snapshot: Snapshot) {
+  const seen = useRef<{ project: string; ids: Set<string> } | null>(null);
+  const [notices, setNotices] = useState<Insight[]>([]);
+  useEffect(() => {
+    const project = snapshot.aegis.project || "";
+    const current = new Map<string, Insight>();
+    for (const run of Object.values(snapshot.aegis.run_strips || {})) {
+      const prompt = `Why did ${run.trace_id} turn out this way?`;
+      if (run.outcome === "hollow") current.set(run.trace_id, { id: run.trace_id, tone: "warn", prompt,
+        text: `${run.trace_id} completed without ${run.missing.join(", ")}.` });
+      if (run.outcome === "failed") current.set(run.trace_id, { id: run.trace_id, tone: "bad", prompt, text: `${run.trace_id} failed.` });
+    }
+    for (const row of snapshot.aegis.incidents || []) if (row.status !== "resolved") current.set(row.id, { id: row.id, tone: "bad",
+      prompt: `incident ${row.id}`, text: `${row.id} opened, ${row.severity || "unrated"}.` });
+    if (!seen.current || seen.current.project !== project) {
+      seen.current = { project, ids: new Set(current.keys()) };
+      setNotices([]);
+      return;
+    }
+    const known = seen.current.ids;
+    const fresh = [...current.values()].filter((insight) => !known.has(insight.id));
+    fresh.forEach((insight) => known.add(insight.id));
+    if (fresh.length) setNotices((list) => [...fresh.reverse(), ...list].slice(0, 3));
+  }, [snapshot]);
+  return { notices, dismiss: (id: string) => setNotices((list) => list.filter((item) => item.id !== id)) };
+}
+
 function App() {
   const [modal, setModal] = useState<Modal | null>(null);
   const [agentMode, setAgentMode] = useState<AgentMode>("closed");
   const [overlay, setOverlay] = useState(agentOverlay.matches);
   const [navOpen, setNavOpen] = useState(false);
-  const [draft, setDraft] = useState<AgentDraft>();
   const location = useLocation();
   const scroll = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setModal(null), []);
@@ -54,7 +103,14 @@ function App() {
   const { api, snapshot, connection, error, approvals } = status;
   const sourceScope = snapshot.aegis.project || snapshot.aegis.source?.label || "";
   const view = views.find((row) => row.path !== "/" && location.pathname.startsWith(row.path)) || views[0];
+  const docked = location.pathname !== "/";
+  const agent = useAgentStore();
+  const report = useReport(snapshot.aegis.project || "");
+  const live = useLiveNotices(snapshot);
+  const chatApprovals = useRef(new Set<string>());
+  const [followUp, setFollowUp] = useState("");
   const pending = approvals.filter((row) => row.status === "pending").length;
+  const brand = useBrand();
 
   const value = {
     ...status,
@@ -64,12 +120,30 @@ function App() {
     review: (id: string) => setModal({ kind: "review", id }),
   };
   const agentView = { mode: agentMode, overlay, setMode: setAgentMode, scope: sourceScope };
-  const ask = (prompt: string, label = prompt) => {
-    setAgentMode((mode) => mode === "closed" ? "composer" : mode);
-    setDraft({ prompt, label, key: crypto.randomUUID() });
+  // A question asked from a dashboard view is answered beside it, without leaving the view.
+  const ask = (prompt: string) => {
+    if (docked) setAgentMode("conversation");
+    agent.send(prompt);
   };
-
-  useEffect(() => { setDraft(undefined); }, [sourceScope]);
+  // When an operator approves a request the agent made, the agent carries on without being asked again.
+  useEffect(() => { if (agent.approvalId) chatApprovals.current.add(agent.approvalId); }, [agent.approvalId]);
+  useEffect(() => {
+    for (const row of approvals) {
+      if (!chatApprovals.current.has(row.id) || !["succeeded", "failed", "rejected", "expired", "stale"].includes(row.status)) continue;
+      chatApprovals.current.delete(row.id);
+      if (row.status === "succeeded" && row.operation === "attach_source") setFollowUp("I'm watching it now. What's going on?");
+    }
+  }, [approvals]);
+  useEffect(() => {
+    if (!followUp || !agent.ready || agent.running || !snapshot.aegis.attached) return;
+    // Give the pipeline a moment to read the first runs before summarising them.
+    const timer = setTimeout(() => {
+      if (docked) setAgentMode("conversation");
+      agent.send(followUp);
+      setFollowUp("");
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [followUp, agent, snapshot.aegis.attached, docked]);
   useEffect(() => {
     const resize = (event: MediaQueryListEvent) => setOverlay(event.matches);
     agentOverlay.addEventListener("change", resize);
@@ -94,28 +168,30 @@ function App() {
   const agentShell = (label: string) => <AgentSurface {...agentView} placeholder={label}>
     <div className="agent-welcome">{error ? <Notice error>{error}</Notice> : <Busy label={label} />}</div>
   </AgentSurface>;
-  const agentModal = agentMode === "conversation" && overlay;
-  const agentClass = agentMode === "conversation" ? " with-agent" : agentMode === "composer" ? " with-composer" : "";
+  const agentModal = docked && agentMode === "conversation" && overlay;
+  const agentClass = !docked ? " case-route" : agentMode === "conversation" ? " with-agent" : agentMode === "composer" ? " with-composer" : "";
   return <SessionProvider value={value}>
     <div className={`workspace${agentClass}`}>
       <a className="skip-link" href="#workspace-main" inert={agentModal}>Skip to content</a>
       {navOpen && <button className="nav-scrim" aria-label="Close navigation" inert={agentModal} onClick={() => setNavOpen(false)} />}
       <aside id="workspace-nav" className={`sidebar ${navOpen ? "nav-open" : ""}`} inert={agentModal}>
-        <Link className="brand" to="/" onClick={() => setNavOpen(false)}><span className="brand-icon"><Shield size={23} /></span>
-          <span><strong>Aegis</strong><small>Operations workspace</small></span></Link>
+        <Link className="brand" to="/" onClick={() => setNavOpen(false)}>{brand.logo ? <img className="brand-logo" src={brand.logo} alt="" /> : <span className="orb brand-orb" aria-hidden="true"><Sparkles size={19} /></span>}
+          <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></Link>
         <Link className="workspace-picker" to="/sources" aria-label="Manage current source" onClick={() => setNavOpen(false)}>
           <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || "Local workspace"}</strong>
             <small>{snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
         </Link>
         <nav aria-label="Workspace">
-          <p className="nav-label">MONITOR</p>
-          {views.slice(0, 4).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{label}</NavLink>)}
-          <p className="nav-label">OPERATIONS</p>
-          {views.slice(4).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}
+          {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : label}
+            {path === "/report" && report.pins.length > 0 && <span className="nav-count">{report.pins.length}</span>}</NavLink>)}
+          <p className="nav-label">Monitor</p>
+          {views.slice(2, 6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}</NavLink>)}
+          <p className="nav-label">Operate</p>
+          {views.slice(6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}
             {path === "/reviews" && pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-bottom"><div className="connection-icon"><Activity size={17} /></div>
-          <div><strong>Aegis backend</strong><small>{connection === "live" ? "Connected" : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</small></div>
+          <div><strong>Backend</strong><small>{connection === "live" ? "Connected" : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</small></div>
           <span className={`connection-dot ${connection === "live" ? "online" : ""}`} /></div>
       </aside>
       <div className="workarea" inert={agentModal}>
@@ -123,13 +199,17 @@ function App() {
           <button className="icon-btn menu-toggle" aria-label={navOpen ? "Close navigation" : "Open navigation"} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen((value) => !value)}><Menu size={21} /></button>
           <div className="top-crumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{view.label}</strong></div>
           <button className="quick-search" aria-label="Find in workspace" onClick={() => setModal({ kind: "search" })}><Search size={16} /><span>Find in workspace</span><kbd>⌘ K</kbd></button>
+          <button className="icon-btn" aria-label="Appearance" title="Appearance" onClick={() => setModal({ kind: "appearance" })}><Palette size={18} /></button>
+          <ThemeToggle />
         </header>
         <div className="main-scroll" ref={scroll}>
           <main id="workspace-main" className="main" tabIndex={-1}>
-            <div className="page-head"><h1>{view.label}</h1><p>{view.hint}</p></div>
+            {view.hint && <div className="page-head"><h1>{view.label}</h1><p>{view.hint}</p></div>}
             {error && <Notice error>{error} <button className="text-button" onClick={status.refresh}>Retry</button></Notice>}
             <Routes>
-              <Route path="/" element={<Overview />} />
+              <Route path="/" element={<CaseFile />} />
+              <Route path="/report" element={<ReportPage />} />
+              <Route path="/overview" element={<Overview />} />
               <Route path="/incidents" element={<Incidents />} />
               <Route path="/incidents/:id" element={<IncidentDetail key={sourceScope + location.pathname} ask={ask} />} />
               <Route path="/runs" element={<Runs key={location.search} verdict={new URLSearchParams(location.search).get("verdict") || ""} />} />
@@ -145,14 +225,27 @@ function App() {
         </div>
       </div>
       {agentModal && <div className="agent-scrim" aria-hidden="true" onClick={() => setAgentMode("composer")} />}
-      {api ? <Suspense fallback={agentShell("Loading the agent…")}>
-        <ConnectedAgent key={sourceScope} {...agentView} draft={draft} />
-      </Suspense> : agentShell(error ? "Waiting for the backend…" : "Starting Aegis…")}
+      {api ? <Suspense fallback={docked && agentShell("Loading the agent…")}>
+        <ConnectedAgent key={sourceScope} {...agentView} docked={docked} />
+      </Suspense> : docked && agentShell(error ? "Waiting for the backend…" : `Starting ${brand.name}…`)}
+      {live.notices.length > 0 && <aside className="live-notices" aria-live="polite" aria-label={`${brand.name} noticed`} inert={agentModal}>
+        {live.notices.map((notice) => <div key={notice.id} className={`live-notice ${notice.tone}`}>
+          <span className="orb" aria-hidden="true"><Sparkles size={13} /></span>
+          <p><strong>{brand.name} noticed</strong>{notice.text}</p>
+          <div className="stack-inline">
+            <button type="button" className="button compact primary" disabled={!agent.ready || agent.running}
+              onClick={() => { ask(notice.prompt); live.dismiss(notice.id); }}>Look into it</button>
+            <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => live.dismiss(notice.id)}><X size={15} /></button>
+          </div>
+        </div>)}
+      </aside>}
       {modal?.kind === "search" && <SearchDialog close={close} />}
+      {modal?.kind === "appearance" && <AppearanceDialog close={close} />}
       {modal?.kind === "action" && <ActionDialog key={modal.operation} operation={modal.operation} defaults={modal.defaults} close={close} />}
       {modal?.kind === "review" && <ReviewDialog key={modal.id} id={modal.id} close={close} />}
     </div>
   </SessionProvider>;
 }
 
+loadBrand();
 createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);

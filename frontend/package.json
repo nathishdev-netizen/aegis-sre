@@ -2,7 +2,9 @@
   "name": "aegis-workspace",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -10,6 +12,8 @@
   },
   "dependencies": {
     "@copilotkit/react-core": "1.91.0",
+    "@fontsource-variable/figtree": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

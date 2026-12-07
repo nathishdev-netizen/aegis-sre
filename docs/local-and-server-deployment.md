@@ -118,7 +118,20 @@ Open <http://127.0.0.1:5173>. Vite proxies `/api/*` to the gateway and adds the 
 - Python service health: use the authenticated gateway endpoint `/api/v1/health` through React, or inspect the dashboard connection state.
 - React production build: `npm run build --prefix frontend` (output is `frontend/dist`).
 
+On first open, no source is attached yet. Ask Aegis to `watch shipyard`, then approve the review in the dialog or under **Reviews**. Answers about the runs appear after the source is attached. Every review needs a decision in the dashboard. The chat can prepare a review but cannot approve it.
+
 Stop each process with Ctrl-C. The local three-terminal setup is intended for development, not a public deployment.
+
+### Run the tests
+
+The backend tests use pytest, which the `agent` extra does not install:
+
+```sh
+python -m pip install pytest
+python -m pytest tests
+```
+
+`npm run build --prefix frontend` type-checks the React code before it builds.
 
 ## Server deployment: one EC2 host for the backend
 
@@ -153,7 +166,7 @@ npm ci --prefix frontend
 npm run build --prefix frontend
 ```
 
-Publish `frontend/dist` to Vercel or another static host. The React code calls relative `/api/...` routes, so its public URL must route those requests to an authenticated server-side proxy. A static Vercel deployment by itself does **not** add the private `AEGIS_OPERATOR_TOKEN` header. Do not set the token as `VITE_AEGIS_OPERATOR_TOKEN` or any other client-visible variable.
+Publish `frontend/dist` to Vercel or another static host. Each client's name, colours and logo come from `brand.json` at the site root, copied from `frontend/public/brand.json`. Edit it in the published files to rebrand a deployment without rebuilding. See [White-label branding](../frontend/README.md#white-label-branding). The React code calls relative `/api/...` routes, so its public URL must route those requests to an authenticated server-side proxy. A static Vercel deployment by itself does **not** add the private `AEGIS_OPERATOR_TOKEN` header. Do not set the token as `VITE_AEGIS_OPERATOR_TOKEN` or any other client-visible variable.
 
 You must provide one of these production routing patterns:
 

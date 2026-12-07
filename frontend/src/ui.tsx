@@ -1,6 +1,7 @@
 import { Activity, CircleAlert, CircleHelp, LoaderCircle, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { items, object, str, words, type LogLine } from "./api";
+import { useBrand } from "./brand";
 
 export function Status({ value }: { value?: string }) {
   const text = value || "unknown";
@@ -22,6 +23,39 @@ export function Notice({ children, error = false }: { children: ReactNode; error
 
 export function Busy({ label = "Loading…" }: { label?: string }) {
   return <span className="busy" role="status"><LoaderCircle size={16} />{label}</span>;
+}
+
+// One wavelength is 600 units; each path spans three so it can slide one length and loop seamlessly.
+const wave = (y: number, amp: number) => `M0 ${y} ` + Array.from({ length: 6 }, (_, i) =>
+  `Q ${i * 300 + 150} ${i % 2 ? y + amp : y - amp} ${(i + 1) * 300} ${y}`).join(" ") + " V160 H0 Z";
+
+/** Soft waves drifting in the theme's accent, behind the question on the home page. */
+export function Waves() {
+  return <svg className="waves" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">
+    <path className="wave one" d={wave(70, 26)} /><path className="wave two" d={wave(88, 20)} /><path className="wave three" d={wave(104, 14)} />
+  </svg>;
+}
+
+// Answers already written out once stay whole when they are shown again.
+const revealed = new Set<string>();
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Writes an answer out a few words at a time, the first time it is shown. */
+export function Reveal({ id, text }: { id: string; text: string }) {
+  const words = text.split(/(\s+)/);
+  const [count, setCount] = useState(() => revealed.has(id) || calm.matches ? words.length : 0);
+  useEffect(() => {
+    if (count >= words.length) { revealed.add(id); return; }
+    const timer = setTimeout(() => setCount((value) => value + 2), 26);
+    return () => clearTimeout(timer);
+  }, [count, words.length, id]);
+  return <><span className="sr-only">{text}</span><span aria-hidden="true">{words.slice(0, count).join("")}
+    {count < words.length && <span className="caret" />}</span></>;
+}
+
+export function Typing() {
+  const { name } = useBrand();
+  return <div className="working" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{name} is working…</div>;
 }
 
 export function Section({ title, hint, action, children, className = "" }: {

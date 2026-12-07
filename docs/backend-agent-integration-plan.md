@@ -11,7 +11,7 @@ The [Python service](../aegis/agui.py) exposes Aegis through AG-UI and the dashb
 Start from the repo root on macOS or Linux with Python 3.10+ and Node 24+. Add two distinct, randomly generated values of at least 32 characters to your local `.env` for `AEGIS_OPERATOR_TOKEN` and `AEGIS_GATEWAY_TOKEN`. You can generate each value with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Add the source map below. Each source ID also names its Aegis project. Use a unique ID for each file and give the agent service sole ownership of those project stores while it runs.
 
 ```dotenv
-AEGIS_AGENT_SOURCES='{"copilot-shipyard":"examples/shipyard.log"}'
+AEGIS_AGENT_SOURCES='{"shipyard":"examples/shipyard.log"}'
 # Optional. Configure trusted repository directories for project analysis and fixes.
 AEGIS_AGENT_REPOS='{"my-project":"/absolute/path/to/repository"}'
 # Optional. Maps profile IDs to existing Aegis provider entries. Keep secrets here.
@@ -50,7 +50,7 @@ The local frontend server reads the operator token from `.env` and attaches it w
 | `GET /api/v1/audit/download` | Download the audit report. Windows are `1`, `24h`, `week`, and `month`. |
 | `GET /healthz` and `GET /api/v1/health` | Gateway liveness and Python ingest health. The latter requires the operator credential. |
 
-Start with `watch copilot-shipyard`. Chat emits `pending_approval` as AG-UI state. The dashboard uses the same decision API for chat and button-driven operations. After approval, `overview`, `incidents`, `explain <incident-id>`, and `investigate <incident-id>` work on the current source. Other questions use Aegis's existing recent-run chat. Use `action <name> <JSON arguments>` to request scoped operations through chat. Provider administration, wiping a project, manual log input and display controls live in the dashboard API.
+Start with `watch shipyard`. Chat emits `pending_approval` as AG-UI state. The dashboard uses the same decision API for chat and button-driven operations. After approval, the [case-file planner](../aegis/canvas.py) answers questions about the current source. It covers overviews, failed and hollow runs, a single run or incident, reports, and fixes. Each answer is narration plus render-only `show_<kind>` tool calls; see [the case file architecture](case-file-architecture.md). `explain <incident-id>` and `investigate <incident-id>` use the model-backed incident tools, and other questions fall back to Aegis's recent-run chat. Use `action <name> <JSON arguments>` to request scoped operations through chat. Provider administration, wiping a project, manual log input and display controls live in the dashboard API.
 
 Reviews expire after five minutes and are recorded in SQLite with the decision and result. Restarting marks pending reviews stale and running actions interrupted. An interrupted write needs operator review of the target before retrying. Successful applies record a backup under the same state directory, and revert uses that record and verifies the affected files. Purpose marking first prepares a draft, then `save_purpose` requires review of the spec change.
 

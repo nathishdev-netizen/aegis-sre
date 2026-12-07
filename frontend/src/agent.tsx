@@ -1,196 +1,176 @@
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
-import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
-import { Activity, BookOpen, ClipboardCheck, ListFilter, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useMatch } from "react-router-dom";
+import { useAgent, useAgentContext, useCopilotKit } from "@copilotkit/react-core/v2/headless";
+import { Check, ClipboardCheck, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useMatch } from "react-router-dom";
 import { AgentSurface, type AgentView } from "./agent-ui";
-import { items, object, str } from "./api";
+import { publishAgent, resetAgent, toTurns, type Turn } from "./agent-store";
+import { object, str } from "./api";
+import { BlockView } from "./blocks";
+import { useBrand } from "./brand";
+import { useSuggestions } from "./casefile";
 import { useSession } from "./session";
-import { Busy, DataView, Evidence, Notice, Status } from "./ui";
+import { Busy, Notice, Reveal, Typing } from "./ui";
+import { useDictation, useSpeaker } from "./voice";
 
-export type AgentDraft = { prompt: string; label: string; key: string };
-
-export default function ConnectedAgent(props: AgentChatProps) {
+export default function ConnectedAgent(props: AgentView & { docked: boolean }) {
   return <CopilotKitProvider runtimeUrl="/api/copilotkit" agentId="aegis"
     showIntelligenceIndicator={false} showDevConsole={false} enableInspector={false}>
-    <AgentChat {...props} />
+    <AgentHost {...props} />
   </CopilotKitProvider>;
 }
 
-type AgentChatProps = AgentView & { draft?: AgentDraft };
+const readAloudKey = "aegis.readAloud";
 
-function MessageBody({ content, prompt }: { content: string; prompt: string }) {
-  let result: unknown;
-  try { result = JSON.parse(content); } catch { return <p>{content}</p>; }
-  if (Array.isArray(result)) {
-    const rows = items(result).map(object);
-    if (rows.length && rows.every((row) => row.line || row.text || row.message)) {
-      const trace = prompt.startsWith("run ") ? prompt.slice(4).trim() : "";
-      return <div className="chat-result">
-        <strong>Run evidence</strong>
-        {trace && <Link className="text-button" to={`/runs/${encodeURIComponent(trace)}`}>Open {trace}</Link>}
-        <ul className="chat-log">{rows.slice(0, 5).map((row, index) => <li key={index}>
-          <small>{[str(row.ts || row.timestamp), str(row.level)].filter(Boolean).join(" · ")}</small>
-          <code>{str(row.line || row.text || row.message)}</code>
-        </li>)}</ul>
-        {rows.length > 5 && <small>{rows.length - 5} more events in the result</small>}
-        <details><summary>Full result</summary><DataView value={result} /></details>
-      </div>;
-    }
-    if (rows.length && rows.every((row) => row.id && (row.severity || row.status))) {
-      return <div className="chat-result"><strong>Recent incidents</strong><ul className="chat-log">{rows.slice(0, 8).map((row) => (
-        <li key={str(row.id)}><Link className="text-button" to={`/incidents/${encodeURIComponent(str(row.id))}`}>{str(row.id)}</Link>
-          <div className="stack-inline"><Status value={str(row.severity)} /><Status value={str(row.status)} /></div></li>
-      ))}</ul><Link className="text-button" to="/incidents">View incident queue</Link></div>;
-    }
-    if (!rows.length) return <p>No matching records were found.</p>;
-  }
-  const record = object(result);
-  if (typeof record.attached === "boolean") {
-    if (!record.attached) return <p>No source is attached. Choose a source to start watching telemetry.</p>;
-    return <div className="chat-result"><strong>{str(record.project) || "Current source"}</strong>
-      <dl className="details">{items<[string, number]>(record.funnel).map(([name, value]) =>
-        <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></div>;
-  }
-  const detail = str(record.detail || record.error);
-  if (record.ok === false || record.error) return <p>{detail || "Aegis could not complete this request."}</p>;
-  return typeof result === "string" ? <p>{result}</p> : <DataView value={result} />;
+/** Every turn of the conversation, blocks included, for the side panel. */
+function Thread({ turns, running, error }: { turns: Turn[]; running: boolean; error: string }) {
+  if (!turns.length && !running) return <div className="panel-empty">
+    <p>Ask about what's on screen. Answers appear here as findings, runs and next steps you can add to the report.</p>
+  </div>;
+  return <>{turns.map((turn) => <article key={turn.id} className="panel-turn">
+    <p className="panel-question">{turn.prompt}</p>
+    <div className="panel-answer"><span className="orb answer-orb" aria-hidden="true"><Sparkles size={14} /></span>
+      <div className="turn-content">
+        {turn.narration && <p className="panel-narration"><Reveal id={turn.id} text={turn.narration} /></p>}
+        {turn.blocks.filter((block) => block.kind !== "finding").map((block) => <BlockView key={block.id} block={block} source="chat" />)}
+      </div></div>
+  </article>)}
+  {running && <div className="panel-answer"><span className="orb answer-orb thinking" aria-hidden="true"><Sparkles size={14} /></span><Typing /></div>}
+  {error && <Notice error>{error}</Notice>}</>;
 }
 
-function AgentChat({ draft, ...view }: AgentChatProps) {
-  const open = view.mode === "conversation";
+function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
   const [threadId] = useState(() => crypto.randomUUID());
   const { agent, isReady } = useAgent({ agentId: `aegis-chat-${threadId}`, runtimeAgentId: "aegis", threadId });
   const { copilotkit } = useCopilotKit();
-  const { review, refreshApprovals, snapshot, approvals } = useSession();
+  const { refreshApprovals, review, approvals, snapshot } = useSession();
+  const location = useLocation();
   const runId = useMatch("/runs/:id")?.params.id;
   const incidentId = useMatch("/incidents/:id")?.params.id;
   const [input, setInput] = useState("");
-  const [selected, setSelected] = useState<AgentDraft>();
-  const [preview, setPreview] = useState<"suggestions" | "reply" | null>(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [readAloud, setReadAloud] = useState(() => {
+    try { return localStorage.getItem(readAloudKey) === "on"; } catch { return false; }
+  });
   const running = agent.isRunning || sending;
   const transcript = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const previousDraft = useRef("");
-  const state = object(agent.state);
-  const approvalId = str(object(state.pending_approval).id);
-  const approval = approvals.find((entry) => entry.id === approvalId);
-  const investigation = object(state.investigation);
-  const messages = agent.messages.filter((item) => item.role === "user" || item.role === "assistant").map((message) => ({
-    ...message,
-    text: typeof message.content === "string" ? message.content : items(message.content).map((part) => str(part.text)).filter(Boolean).join("\n"),
-  }));
-  const latestReply = messages.at(-1);
-  const latestQuestion = messages.findLast((message) => message.role === "user");
-  const showReply = preview === "reply" && Boolean(running || error || latestReply?.role === "assistant");
-
-  useEffect(() => {
-    if (draft && previousDraft.current !== draft.key) {
-      previousDraft.current = draft.key;
-      setSelected(draft);
-      setInput("");
-      composer.current?.focus();
-      setPreview(null);
-    }
-  }, [draft]);
-  useEffect(() => { if (approvalId) refreshApprovals(); }, [approvalId, refreshApprovals]);
-  useLayoutEffect(() => {
-    const container = transcript.current;
-    if (open && follow.current && container) container.scrollTop = container.scrollHeight;
+  const voiceTurn = useRef(false);
+  const spoken = useRef("");
+  const sendRef = useRef<(prompt: string, options?: { voice?: boolean }) => Promise<void>>(async () => undefined);
+  const toggleRef = useRef(() => undefined as void);
+  const speaker = useSpeaker();
+  const { name } = useBrand();
+  const dictation = useDictation({
+    onInterim: setInput,
+    onFinish: (text) => { void sendRef.current(text, { voice: true }); },
   });
-  useEffect(() => {
-    const subscription = agent.subscribe({ onRunErrorEvent: ({ event }) => setError(event.message) });
-    return () => subscription.unsubscribe();
-  }, [agent]);
+  const turns = useMemo(() => toTurns(agent.messages), [agent.messages]);
+  const suggestions = useSuggestions(runId, incidentId);
+  const latest = turns.at(-1);
+  const approvalId = str(object(object(agent.state).pending_approval).id);
+  const approval = approvals.find((entry) => entry.id === approvalId);
 
-  async function send(prompt: string) {
+  // What the operator has open travels with every question, so "why did this fail?" means this run.
+  useAgentContext({
+    description: "aegis_focus",
+    value: { view: location.pathname, run_id: runId ?? "", incident_id: incidentId ?? "", project: snapshot.aegis.project ?? "" },
+  });
+
+  async function send(prompt: string, options: { voice?: boolean } = {}) {
     if (!prompt.trim() || running || !isReady) return;
-    follow.current = true;
-    setError(""); setInput(""); setSelected(undefined); setSending(true);
-    setPreview("reply");
+    voiceTurn.current = Boolean(options.voice);
+    speaker.stop();
+    setError(""); setInput(""); setSending(true); setPreview(true); setSuggesting(false);
     try {
       agent.addMessage({ id: crypto.randomUUID(), role: "user", content: prompt.trim() });
       await copilotkit.runAgent({ agent });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The agent did not finish the request.");
+      setError(cause instanceof Error ? cause.message : `${name} did not finish the request.`);
     } finally { setSending(false); }
   }
+  sendRef.current = send;
+  toggleRef.current = toggleReadAloud;
 
-  const contextual = runId ? { icon: BookOpen, label: "Inspect this run", command: `run ${runId}` }
-    : incidentId ? { icon: BookOpen, label: "Show incident evidence", command: `incident ${incidentId}` }
-    : !snapshot.aegis.attached && snapshot.sources[0]
-      ? { icon: BookOpen, label: `Watch ${snapshot.sources[0]}`, command: `watch ${snapshot.sources[0]}` } : undefined;
-  const suggested = [
-    ...(contextual ? [contextual] : []),
-    { icon: Activity, label: "Summarize the workspace", command: "overview" },
-    { icon: ListFilter, label: "Show recent incidents", command: "incidents" },
-  ];
-  const prompts = suggested.map(({ icon: Icon, command, label }) => <button type="button" key={command}
-    disabled={!isReady || running} onClick={(event) => {
-      if (event.detail === 0 && !open) composer.current?.focus();
-      void send(command);
-    }}><Icon size={15} />{label}</button>);
-  const prompt = input.trim() || selected?.prompt || "";
+  function toggleReadAloud() {
+    setReadAloud(!readAloud);
+    if (readAloud) speaker.stop();
+    try { localStorage.setItem(readAloudKey, readAloud ? "off" : "on"); } catch { /* optional preference */ }
+  }
+
+  useEffect(() => () => resetAgent(), []);
+  useEffect(() => {
+    publishAgent({
+      ready: isReady, running, error, turns, approvalId, listening: dictation.listening,
+      send: (prompt, options) => void sendRef.current(prompt, options), stop: () => agent.abortRun(),
+      readAloud, toggleReadAloud: speaker.supported ? () => toggleRef.current() : undefined,
+    });
+  }, [isReady, running, error, turns, approvalId, dictation.listening, agent, readAloud, speaker.supported]);
+  useEffect(() => { if (approvalId) refreshApprovals(); }, [approvalId, refreshApprovals]);
+  useEffect(() => {
+    const subscription = agent.subscribe({ onRunErrorEvent: ({ event }) => setError(event.message) });
+    return () => subscription.unsubscribe();
+  }, [agent]);
+  // Read each finished answer once: always after a spoken question, otherwise when read-aloud is on.
+  useEffect(() => {
+    if (running || !latest?.narration || spoken.current === latest.id) return;
+    spoken.current = latest.id;
+    if (readAloud || voiceTurn.current) speaker.speak(latest.id, latest.narration);
+    voiceTurn.current = false;
+  }, [running, latest, readAloud, speaker]);
+  useLayoutEffect(() => {
+    const container = transcript.current;
+    if (view.mode === "conversation" && container) container.scrollTop = container.scrollHeight;
+  }, [view.mode, turns, running]);
+
+  if (!docked) return null;
+
   const needsReview = Boolean(approvalId && (!approval || approval.status === "pending"));
-  const reviewButton = needsReview && <button type="button" className="text-button" onClick={() => review(approvalId)}><ClipboardCheck size={15} /> Review action</button>;
-  const collapsedStatus = !isReady ? <Busy label="Connecting to the agent…" /> : showReply ? null
-    : running ? <Busy label="Aegis is working…" /> : reviewButton || (error &&
-      <button type="button" className="text-button" onClick={() => setPreview("reply")}>View message error</button>);
-  const closePreview = () => {
-    composer.current?.focus();
-    setPreview(null);
-  };
-  const canSuggest = !showReply && !prompt && isReady && !running;
-  const quickView = showReply ? { kind: "reply" as const, close: closePreview, content:
-    <div className="quick-reply" role="log" aria-label="Latest reply" tabIndex={0}>
-      {latestQuestion?.text && <p className="quick-question">{latestQuestion.text}</p>}
-      {latestReply?.role === "assistant" && latestReply.text && <MessageBody content={latestReply.text} prompt={latestQuestion?.text || ""} />}
-      {running && <Busy label="Aegis is working…" />}
+  const reviewButton = needsReview && <button type="button" className="text-button" onClick={() => review(approvalId)}>
+    <ClipboardCheck size={15} /> Review action</button>;
+  const status = !isReady ? <Busy label={`Connecting to ${name}…`} />
+    : dictation.listening ? <span className="listening">Listening. Stop talking to send.</span>
+    : dictation.error ? <span className="voice-error">{dictation.error}</span>
+    : preview ? null : running ? <Busy label={`${name} is working…`} /> : reviewButton;
+  const findings = latest?.blocks.filter((block) => !["followups", "activity", "finding"].includes(block.kind)).length ?? 0;
+  const steps = latest?.blocks.find((block) => block.kind === "activity");
+  const newChat = () => { agent.setMessages([]); agent.setState({}); setError(""); setPreview(false); speaker.stop(); };
+  const canSuggest = isReady && !running && !input.trim() && !dictation.listening && !(preview && latest);
+  const suggestView = canSuggest && suggesting ? { kind: "suggestions" as const, close: () => setSuggesting(false), content:
+    <div className="prompts">{suggestions.map((item) => <button type="button" key={item.prompt} onClick={() => void send(item.prompt)}>{item.label}</button>)}</div> } : undefined;
+  const quickView = preview && latest ? { kind: "reply" as const, close: () => setPreview(false),
+    onHistory: turns.length > 1 ? () => view.setMode("conversation") : undefined, onNewChat: newChat, content:
+    <div className="quick-reply" role="log" aria-label="Latest answer" tabIndex={0}>
+      <p className="quick-question">{latest.prompt}</p>
+      {!running && (steps || findings > 0) && <div className="chips">
+        {steps && <span className="status-chip"><Check size={14} strokeWidth={2.6} />Worked through {Array.isArray(steps.steps) ? steps.steps.length : 0} steps</span>}
+        {findings > 0 && <Link className="status-chip" to="/"><Check size={14} strokeWidth={2.6} />{findings} {findings === 1 ? "result" : "results"} shown
+          <span className="chip-aside">· see main page</span></Link>}
+      </div>}
+      {latest.narration && <p><Reveal id={latest.id} text={latest.narration} /></p>}
+      {running && <Typing />}
       {error && <Notice error>{error}</Notice>}
       {!running && reviewButton}
-    </div>,
-  } : preview === "suggestions" && canSuggest ? {
-    kind: "suggestions" as const, close: closePreview, content: <div className="prompts">{prompts}</div>,
-  } : undefined;
+    </div> } : suggestView;
+  const headerActions = speaker.supported && <button type="button" className="icon-btn" aria-pressed={readAloud}
+    aria-label="Read answers aloud" title={readAloud ? "Stop reading answers aloud" : "Read answers aloud"} onClick={toggleReadAloud}>
+    {readAloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>;
 
-  return <AgentSurface {...view} status={collapsedStatus} quickView={quickView}
-    toggleSuggestions={canSuggest ? () => setPreview((current) => current === "suggestions" ? null : "suggestions") : undefined} context={selected && <>
-    <span>{selected.label}</span><button type="button" className="icon-btn" aria-label="Clear suggested request" onClick={() => {
-      setSelected(undefined); composer.current?.focus();
-    }}><X size={14} /></button>
-  </>} composer={{
-    input, inputRef: composer, canSend: Boolean(prompt) && isReady && !running,
-    onActivate: () => {
-      if (!open && !prompt && !running && preview !== "reply") setPreview("suggestions");
-    },
-    onInput: (value) => { setInput(value); if (value.trim()) setSelected(undefined); },
-    onSend: () => void send(prompt), onStop: running ? () => agent.abortRun() : undefined,
-  }}>
-    <div className="agent-messages" ref={transcript} role="log" aria-label="Conversation messages" tabIndex={0}
-      onScroll={(event) => {
-        const el = event.currentTarget;
-        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
-      }}>
-      {!messages.length && <div className="agent-welcome">
-        <h3>Investigate with Aegis</h3><p>Ask about the current run, or start with one of these requests.</p>
-        <div className="prompts">{prompts}</div>
-      </div>}
-      {messages.map((message, index) => {
-        if (!message.text) return null;
-        const prior = messages.slice(0, index).findLast((item) => item.role === "user");
-        return <article key={message.id} className={`message ${message.role}`}>
-          <span className="message-author">{message.role === "user" ? "You" : "Aegis"}</span>
-          {message.role === "assistant" ? <MessageBody content={message.text} prompt={prior?.text || ""} /> : <p>{message.text}</p>}</article>;
-      })}
-      {!!items(investigation.evidence_refs ?? investigation.evidence).length &&
-        <details className="agent-evidence"><summary>Investigation evidence</summary><Evidence lines={investigation.evidence_refs ?? investigation.evidence} /></details>}
-      {approvalId && <button className="agent-review" onClick={() => review(approvalId)}><ClipboardCheck size={20} /><span>
-        <strong>Action review</strong><small>{approval && approval.status !== "pending" ? `Status: ${approval.status}` : "Review this request before it runs"}</small></span></button>}
-      {running && <Busy label="Aegis is working…" />}
-      {error && <Notice error>{error}</Notice>}
+  return <AgentSurface {...view} status={status} quickView={quickView} headerActions={headerActions}
+    toggleSuggestions={canSuggest ? () => setSuggesting((value) => !value) : undefined}
+    placeholder={runId ? `Ask about ${runId}…` : incidentId ? `Ask about ${incidentId}…` : undefined}
+    composer={{
+      input, inputRef: composer, canSend: Boolean(input.trim()) && isReady && !running && !dictation.listening,
+      onActivate: () => { if (canSuggest) setSuggesting(true); }, onInput: setInput, onSend: () => void send(input),
+      onStop: running ? () => agent.abortRun() : undefined,
+      voice: dictation.supported ? { listening: dictation.listening, disabled: !isReady || running,
+        onToggle: () => { speaker.stop(); dictation.toggle(); } } : undefined,
+    }}>
+    <div className="agent-messages" ref={transcript} role="log" aria-label="Conversation" tabIndex={0}>
+      <Thread turns={turns} running={running} error={error} />
     </div>
   </AgentSurface>;
 }

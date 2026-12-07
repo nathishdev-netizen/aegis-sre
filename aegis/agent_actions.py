@@ -95,7 +95,7 @@ class LocalOperations:
             "ask": self.runtime.answer_query, "explain": engine.explain,
             "investigate": engine.investigate, "simulate": engine.simulate,
             "verify_fix": engine.verify_fix, "proposal": engine.proposal,
-            "ports": discover_listening_ports, "audit": self.audit,
+            "ports": discover_listening_ports, "audit": self.audit, "block": self.block,
         }
         self.actions = {
             "attach_source": self.attach_source, "attach_port": self.attach_port,
@@ -503,6 +503,10 @@ class LocalOperations:
 
     def state(self) -> dict:
         engine = self.engine.state() if self.engine.pipeline else {"attached": False}
+        if self.engine.pipeline:
+            # The same step strips the case file draws, so the dashboard shows runs the same way.
+            from aegis.canvas import Workspace, strip
+            engine["run_strips"] = {run["trace_id"]: strip(run) for run in Workspace(engine).runs}
         providers = self.engine.providers()
         providers["providers"] = [
             {key: row[key] for key in ("name", "kind", "has_key", "status")}
@@ -535,6 +539,10 @@ class LocalOperations:
 
     def run(self, run_id: str):
         return self._mcp_read("get_run", run_id=run_id)
+
+    def block(self, kind: str, target: str) -> dict:
+        from aegis.canvas import block
+        return block(self.engine, kind, target)
 
     def history(self, query: str):
         return self._mcp_read("query_incident_history", query=query)

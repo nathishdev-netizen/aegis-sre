@@ -44,6 +44,15 @@ export interface Run {
   deviations?: unknown[];
 }
 
+export interface RunStripData {
+  trace_id: string;
+  outcome: string;
+  derived: boolean;
+  missing: string[];
+  opened_at: string;
+  marks: { event: string; service: string; state: "ran" | "missing" | "error" | "extra"; critical?: boolean }[];
+}
+
 export interface Approval {
   id: string;
   operation: string;
@@ -73,6 +82,7 @@ export interface Snapshot {
     updated_at?: string;
     model?: { available?: boolean; route?: string; calls_made?: number; budget?: number };
     spec?: { exists?: boolean; purpose_marked?: boolean; steps?: Data[] };
+    run_strips?: Record<string, RunStripData>;
   };
   runtime: {
     dev_mode?: boolean;

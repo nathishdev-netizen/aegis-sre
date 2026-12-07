@@ -78,8 +78,8 @@ export function useConnection() {
             setApprovals([]);
           }
           setConnection("reconnecting");
-          setError(unauthorized ? "Aegis could not authenticate. Check the operator token on the server."
-            : cause instanceof ApiError && cause.status >= 500 ? "The Aegis gateway is unavailable. Retrying…"
+          setError(unauthorized ? "The workspace could not authenticate. Check the operator token on the server."
+            : cause instanceof ApiError && cause.status >= 500 ? "The gateway is unavailable. Retrying…"
             : cause instanceof Error ? cause.message : "The gateway is unavailable.");
           await wait(retry, signal);
           retry = Math.min(retry * 2, 12_000);

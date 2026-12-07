@@ -20,8 +20,8 @@ export function Sources() {
   }
 
   return <>
-    {!api && <Notice>Source controls become available when Aegis is online.</Notice>}
-    <Section title="Log files" hint="Files configured on the Aegis host." action={snapshot.aegis.attached
+    {!api && <Notice>Source controls become available when the backend is online.</Notice>}
+    <Section title="Log files" hint="Files configured on the server." action={snapshot.aegis.attached
       ? <button className="button compact" onClick={() => action("detach")}>Stop watching</button> : undefined}>
       {snapshot.sources.length ? <ul className="key-list">{snapshot.sources.map((id) => <li key={id}><span className="stack-inline"><Database size={17} />{id}
         {snapshot.aegis.project === id && <Status value="live" />}</span><div className="stack-inline">
@@ -29,7 +29,7 @@ export function Sources() {
         <button className="button compact primary" onClick={() => action("attach_source", { source_id: id })}>Watch file</button></div></li>)}</ul>
         : <Empty title="No log files configured">Add a file to AEGIS_AGENT_SOURCES in the backend environment.</Empty>}
     </Section>
-    <Section title="Local ports" hint="Discover services listening on the Aegis host."
+    <Section title="Local ports" hint="Discover services listening on the server."
       action={<button className="button compact" disabled={!api || pending} onClick={() => void discover()}><RefreshCw size={15} /> Discover ports</button>}>
       {error && <div className="inset"><Notice error>{error}</Notice></div>}
       {pending ? <div className="inset"><Busy label="Discovering ports…" /></div> : ports?.length ? <ul className="key-list">
