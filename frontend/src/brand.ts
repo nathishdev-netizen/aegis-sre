@@ -91,7 +91,7 @@ export const presets: Record<PresetId, Preset> = {
 /** The identity fields a brand kit preset can set. */
 const kitKeys = ["name", "tagline", "logo", "logoDark", "wordmark", "mark", "favicon", "texture", "reportName", "splash", "splashDark"] as const;
 
-const fallback: Brand = { name: "Aegis", tagline: "Reliability agent", preset: "electric" };
+const fallback: Brand = { name: "Atandra", tagline: "From alert to answer.", preset: "atandra" };
 
 // Colour helpers for deriving every accent token from one hex value.
 type RGB = [number, number, number];

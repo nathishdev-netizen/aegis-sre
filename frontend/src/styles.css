@@ -1,6 +1,5 @@
-/* Warm and human: cream paper, white cards, one orange accent used sparingly. */
-/* Default look (Graphite). brand.ts replaces the surface and accent tokens at runtime for the
-   chosen theme or a client's accent; status colours stay the same in every theme. */
+/* Default look (Atandra Dusk). brand.ts applies the selected brand's tokens at runtime;
+   status colours stay the same in every theme. */
 :root {
   color-scheme: light;
   font-family: "Figtree Variable", "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -27,10 +27,10 @@ Every dashboard view still works by hand. On Runs, Incidents and their detail pa
 
 ### White-label branding
 
-Each deployment's look comes from [`public/brand.json`](public/brand.json):
+Each deployment's look comes from [`public/brand.json`](public/brand.json). Atandra is the default brand:
 
 ```json
-{ "name": "Aegis", "tagline": "Reliability agent", "preset": "graphite", "accent": "#2f5bd3", "logo": "https://…/logo.svg" }
+{ "name": "Atandra", "tagline": "From alert to answer.", "preset": "atandra" }
 ```
 
 `preset` is one of the vibrant two-colour themes: `electric` (blue into cyan), `sunrise` (rose into amber), `lagoon` (teal into green) or `berry` (pink into purple). It can also be one of the calm ones: `graphite` (black and grey), `harbor` (white with azure) or `pine` (mint-white with teal), or the `atandra` brand kit described below. `accent` is optional and replaces the theme's colour, and `accent2` adds a second colour that blends with it. Every accent shade and its dark-mode version is derived from it, with text kept readable. `logo` is optional and replaces the mark in the sidebar. Add `logoDark` for a version drawn for dark themes, and set `wordmark` to `true` when the logo spells the name, so the sidebar doesn't repeat it. `favicon` replaces the browser tab icon. The product name appears wherever the assistant is named.
@@ -55,7 +55,7 @@ The kit's sample visuals in `ds/atandra-brand/assets/sre-visuals` are drawing re
 
 `texture` (`waves` or `seismograph`), `reportName`, `splash` and `splashDark` can also be set in any `brand.json`.
 
-For an Atandra deployment, copy [`public/brands/atandra/brand.json`](public/brands/atandra/brand.json) over `public/brand.json`, or set `"preset": "atandra"`, which brings the name, tagline, logos and mark with it. Fonts are bundled in `src/brands/atandra/`, logos are served from `public/brands/atandra/`, and the type, shape and motion rules are in [`src/brands/atandra/atandra.css`](src/brands/atandra/atandra.css). Two dark-mode status colours are lifted slightly from the kit's values so small status text stays readable.
+The Atandra defaults are already in [`public/brand.json`](public/brand.json). To change to another identity, replace that file with its deployment configuration. Fonts are bundled in `src/brands/atandra/`, logos are served from `public/brands/atandra/`, and the type, shape and motion rules are in [`src/brands/atandra/atandra.css`](src/brands/atandra/atandra.css). Two dark-mode status colours are lifted slightly from the kit's values so small status text stays readable.
 
 To show a client the options, open **Appearance** (the palette button in the top bar). Switch themes, try an accent colour, rename the product, and then **Copy brand.json** to hand over. Choices made there are kept in that browser only. **Reset to the client default** returns to the deployment's file.
 
