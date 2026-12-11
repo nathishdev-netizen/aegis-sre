@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import logging
 import os
 import secrets
@@ -65,6 +66,9 @@ def create_app() -> FastAPI:
         try:
             agent = LocalOperations(engine, sources, repos, directory)
             app.state.agent = agent
+            # Resume what was being watched, off the startup path.
+            threading.Thread(target=agent.resume_watching, daemon=True,
+                             name="aegis-resume").start()
             try:
                 yield
             finally:

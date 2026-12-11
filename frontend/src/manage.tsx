@@ -37,21 +37,37 @@ export function Sources() {
           <button className="button compact" onClick={() => action("attach_port", { port: row.port })}>Watch port</button></li>)}</ul>
         : <p className="inset muted">{ports ? "No listening services found." : "Run discovery to list available ports."}</p>}
     </Section>
-    <Section title="Connectors" hint="Provider profiles and credentials are configured on the server."
-      action={<button className="button compact" disabled={!snapshot.provider_profiles.length} onClick={() => action("provider_add")}><Plug size={15} /> Add connector</button>}>
+    <Section title="Connectors" hint="Opik, SigNoz or any MCP server. Each connector is its own project, with its own credentials."
+      action={<div className="stack-inline">
+        {!!snapshot.provider_profiles.length && <button className="button compact" disabled={!api} onClick={() => action("provider_add")}>From profile</button>}
+        <button className="button compact" disabled={!api} onClick={() => action("connector_add")}><Plug size={15} /> Add connector</button></div>}>
       {snapshot.providers.providers.length ? <ul className="key-list connector-list">{snapshot.providers.providers.map((provider) => <li key={provider.name}>
-        <div className="stack-inline"><strong>{provider.name}</strong><span className="muted">{provider.kind}</span><Status value={provider.status} /></div>
+        <div className="stack-inline"><strong>{provider.name}</strong><span className="muted">{provider.kind}</span>
+          {provider.target && <span className="muted">{provider.target}</span>}<Status value={provider.status} /></div>
         <div className="stack-inline"><button className="button compact" onClick={() => action("provider_check", { name: provider.name })}>Check</button>
           <button className="button compact" onClick={() => action("provider_services", { name: provider.name })}>Discover services</button>
           <button className="button compact primary" onClick={() => action("provider_stream", { name: snapshot.providers.streaming_from === provider.name ? "" : provider.name })}>
             {snapshot.providers.streaming_from === provider.name ? "Stop" : "Watch"}</button>
           <button className="button compact" onClick={() => action("provider_remove", { name: provider.name })}>Remove</button></div>
-      </li>)}</ul> : <Empty title="No connectors registered">Register a configured provider profile to connect telemetry.</Empty>}
+      </li>)}</ul> : <Empty title="No connectors yet">Use Add connector to connect Opik, SigNoz or an MCP server.</Empty>}
       {!!approvals.filter((entry) => entry.operation === "provider_services" && entry.status === "succeeded").length &&
         <div className="inset"><button className="text-button" onClick={() => {
           const latest = approvals.find((entry) => entry.operation === "provider_services" && entry.status === "succeeded");
           if (latest) review(latest.id);
         }}>View latest service discovery</button></div>}
+    </Section>
+    <Section title="Repositories" hint="Code Aegis may read for analysis and fix drafts. Read-only unless you allow writing."
+      action={<button className="button compact" disabled={!api} onClick={() => action("repo_add")}><GitBranch size={15} /> Add repository</button>}>
+      {(snapshot.repository_details || []).length ? <ul className="key-list connector-list">{(snapshot.repository_details || []).map((repo) => <li key={repo.name}>
+        <div className="stack-inline"><strong>{repo.name}</strong><span className="muted">{repo.kind}</span>
+          <span className="muted">{repo.target}{repo.branch ? ` @ ${repo.branch}` : ""}</span>
+          {repo.python && <span className="muted">python: {repo.python}</span>}
+          <Status value={!repo.present ? "missing" : repo.writable ? "writable" : "read-only"} /></div>
+        {repo.kind !== "environment" && <div className="stack-inline">
+          <button className="button compact" onClick={() => action("repo_settings", { name: repo.name, python: repo.python || "", writable: repo.writable })}>Settings</button>
+          {repo.kind === "git" && <button className="button compact" onClick={() => action("repo_update", { name: repo.name })}>Update</button>}
+          <button className="button compact" onClick={() => action("repo_remove", { name: repo.name })}>Remove</button></div>}
+      </li>)}</ul> : <Empty title="No repositories yet">Use Add repository to point Aegis at a local folder or a git URL.</Empty>}
     </Section>
     <Section title="Workspace controls" hint="Manage the local runtime and stored project data."><div className="inset stack-inline">
       <button disabled={!api} className="button" onClick={() => action("demo")}><Radio size={16} /> Start demo</button>
@@ -91,7 +107,7 @@ export function Project() {
         <button className="button" disabled={!aegis.attached} onClick={() => action("understand")}><WandSparkles size={16} /> Generate brief</button>
         <button className="button" disabled={!aegis.attached || !snapshot.repositories.length} onClick={() => action("build_code_graph")}>Build code graph</button>
       </div>
-      {!snapshot.repositories.length && <p className="inset muted">Configure a trusted repository in AEGIS_AGENT_REPOS to enable code analysis.</p>}
+      {!snapshot.repositories.length && <p className="inset muted">Add a repository under Sources to enable code analysis.</p>}
       {aegis.understanding && <div className="inset"><DataView value={aegis.understanding} /></div>}
       {!!nodes.length && <ul className="key-list">{nodes.map((node, index) => <li key={str(node.id) || index}>
         <span className="stack-inline"><GitBranch size={15} />{str(node.label || node.name || node.id)}</span><small>{str(node.kind || node.type)}</small></li>)}</ul>}

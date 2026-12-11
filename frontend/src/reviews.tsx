@@ -11,7 +11,9 @@ export const actionLabels: Record<string, string> = {
   build_code_graph: "Build code graph", mark_purpose: "Draft purpose steps", save_purpose: "Save purpose steps",
   suppress: "Change template suppression", record_outcome: "Record incident outcome",
   draft_fix: "Draft a fix", retry_fix: "Reset fix attempt limit", apply_fix: "Apply patch",
-  revert_fix: "Revert patch", provider_add: "Add connector", provider_check: "Check connector",
+  revert_fix: "Revert patch", repo_add: "Add repository", repo_update: "Update repository",
+  repo_remove: "Remove repository", repo_settings: "Repository settings", connector_add: "Add connector", provider_add: "Add connector from profile",
+  provider_check: "Check connector",
   provider_services: "Discover services", provider_stream: "Change watched connector",
   provider_remove: "Remove connector", wipe_project: "Delete project data",
 };
@@ -28,6 +30,11 @@ const impacts: Record<string, string> = {
   save_purpose: "Changes how future runs are judged.",
   build_code_graph: "Runs CodeGraph in the selected repository to build its index.",
   provider_remove: "Removes the connector configuration and stops it if active.",
+  repo_add: "A local folder is read where it is. A git URL is cloned into Aegis's own folder, so your copies are never touched. Read-only unless you allow writing.",
+  repo_update: "Pulls the latest commits into Aegis's clone. A local folder is always read as it is.",
+  repo_remove: "Forgets the repository. Aegis deletes only its own clone, never a folder you added.",
+  repo_settings: "Which Python runs this repository's code when a fix is checked, and whether Apply patch may write into it. Leave Python blank to find a virtualenv inside the repository.",
+  connector_add: "Saves the connector on the server. Its secret is kept in an owner-only file and is never shown again. An MCP connector runs the command shown in the review.",
   wipe_project: "Permanently deletes stored analysis for this project. The source log stays on disk.",
 };
 const fieldLabels: Record<string, string> = {
@@ -36,21 +43,61 @@ const fieldLabels: Record<string, string> = {
   confirm_name: "Type the exact project name", fast_only: "Run the focused tests",
   run_tests: "Run the project tests", live_brief: "Live brief", enabled: "Enable live brief",
   undo: "Remove suppression", force: "Regenerate even if a brief is saved",
+  kind: "Type", preset: "MCP preset", logs_tool: "Tool that returns logs",
+  environment: "Environment (NAME=value, comma separated, not secret)",
+  secret_env: "Secret goes in variable", service_names: "Rename services (TraceName=service, …)",
+};
+// Which repository fields apply to each kind.
+const repoFields: Record<string, string[]> = {
+  local: ["name", "kind", "path", "python", "writable"],
+  git: ["name", "kind", "url", "branch", "secret", "python", "writable"],
+};
+const repoLabels: Record<string, string> = {
+  name: "Name (e.g. the project it belongs to)", path: "Folder (full path)", url: "Git URL",
+  branch: "Branch (blank for the default)", secret: "Access token (private repositories only)",
+  writable: "Allow Apply patch to write into this repository",
+  python: "Python environment (optional: a venv folder or its python; needed for a git clone)",
+};
+// Which connector fields apply to each type; the rest are left out of the request.
+const connectorFields: Record<string, string[]> = {
+  opik: ["name", "kind", "url", "workspace", "project", "service_names", "secret"],
+  signoz: ["name", "kind", "url", "secret"],
+  mcp: ["name", "kind", "preset", "workspace", "project", "command", "logs_tool", "environment", "secret_env", "secret"],
+};
+// With a preset the server's command, tool and variables are already known.
+const presetFields = ["name", "kind", "preset", "workspace", "project", "service_names", "secret"];
+const connectorLabels: Record<string, Record<string, string>> = {
+  opik: { url: "Opik URL (leave blank for Opik Cloud)", secret: "API key (blank for self-hosted)", name: "Connector name (becomes the project name)",
+    project: "Opik project (leave blank for every project)" },
+  signoz: { url: "SigNoz URL", secret: "API key", name: "Connector name (becomes the project name)" },
+  mcp: { command: "Command that starts the MCP server", secret: "Secret (optional)", name: "Connector name (becomes the project name)",
+    workspace: "Workspace (if the server uses one)", project: "Project (for Opik: leave blank for every project)" },
 };
 const friendly = (key: string) => fieldLabels[key] || words(key).replace(/^./, (first) => first.toUpperCase());
 
 export function ActionDialog({ operation, defaults, close }: { operation: string; defaults: Data; close: () => void }) {
   const { api, snapshot, approvals, review, rememberApproval, refreshApprovals } = useSession();
   const schema = snapshot.actions[operation];
-  const fields = Object.entries(schema?.properties || {});
-  const [values, setValues] = useState<Data>(() => Object.fromEntries(fields.map(([key, property]) =>
-    [key, defaults[key] ?? property.default ?? (property.type === "boolean" ? false : "")])));
+  const allFields = Object.entries(schema?.properties || {});
+  const [values, setValues] = useState<Data>(() => Object.fromEntries(allFields.map(([key, property]) =>
+    [key, defaults[key] ?? property.default ?? (property.enum?.[0]) ?? (property.type === "boolean" ? false : "")])));
+  const shown = operation === "connector_add"
+    ? (values.kind === "mcp" && values.preset ? presetFields : connectorFields[str(values.kind)])
+    : operation === "repo_add" ? repoFields[str(values.kind)] : undefined;
+  const repoLabelled = operation === "repo_add" || operation === "repo_settings";
+  const fields = shown ? allFields.filter(([key]) => shown.includes(key)) : allFields;
+  const labelFor = (key: string) => (operation === "connector_add" && connectorLabels[str(values.kind)]?.[key])
+    || (repoLabelled && repoLabels[key]) || friendly(key);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const options: Record<string, string[]> = {
     source_id: snapshot.sources, repo_id: snapshot.repositories, profile_id: snapshot.provider_profiles,
     outcome: ["worked", "did_not_work", "wrong_diagnosis"],
   };
+  if (operation === "connector_add") options.preset = (snapshot.providers.presets || []).map((item) => item.id);
+  if (["repo_update", "repo_remove", "repo_settings"].includes(operation)) {
+    options.name = (snapshot.repository_details || []).filter((row) => row.kind !== "environment").map((row) => row.name);
+  }
   if (["provider_stream", "provider_check", "provider_services", "provider_remove"].includes(operation)) {
     options.name = snapshot.providers.providers.map((item) => item.name);
   }
@@ -58,16 +105,30 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
     row.operation === "provider_services" && row.status === "succeeded" && row.review.parameters?.name === values.name);
   const services = discovered ? items<Data>(discovered.result?.services) : [];
   const label = actionLabels[operation] || friendly(operation);
+  // Watching a connector: every service, or a chosen one or few.
+  const [everyService, setEveryService] = useState(() => !str(defaults.service));
+  const picked = str(values.service).split(",").map((part) => part.trim()).filter(Boolean);
+  const togglePick = (name: string) => setValues((previous) => {
+    const current = str(previous.service).split(",").map((part) => part.trim()).filter(Boolean);
+    const next = current.includes(name) ? current.filter((item) => item !== name) : [...current, name];
+    return { ...previous, service: next.join(",") };
+  });
 
   async function prepare(event: FormEvent) {
     event.preventDefault();
     if (!api || !schema || saving) return;
+    if (operation === "provider_stream" && values.name && !everyService && !picked.length) {
+      setError("Choose at least one service, or watch every service."); return;
+    }
     setError(""); setSaving(true);
     try {
       const body = Object.fromEntries(fields
         .filter(([key, property]) => values[key] !== "" || property.default !== undefined)
         .map(([key, property]) => [key, property.type === "integer" || property.type === "number" ? Number(values[key]) : values[key]]));
+      if (operation === "provider_stream") body.service = everyService ? "" : picked.join(",");
       const record = await api.prepare(operation, body);
+      // The server holds the secret now; the page does not keep a copy.
+      if ("secret" in values) setValues((previous) => ({ ...previous, secret: "" }));
       rememberApproval(record);
       refreshApprovals();
       review(record.id);
@@ -81,13 +142,32 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
     {fields.map(([key, property]) => {
       const required = schema?.required?.includes(key);
       const update = (value: unknown) => setValues((previous) => ({ ...previous, [key]: value }));
-      if (property.type === "boolean") return <label className="checkbox" key={key}><input type="checkbox" checked={Boolean(values[key])} onChange={(e) => update(e.target.checked)} />{friendly(key)}</label>;
-      const choices = options[key];
-      return <label className="field" key={key}>{friendly(key)}
+      if (operation === "provider_stream" && key === "service") {
+        if (!values.name) return null;
+        return <fieldset className="field" key={key}><legend>Services</legend>
+          <label className="checkbox"><input type="radio" name="service-scope" checked={everyService}
+            onChange={() => setEveryService(true)} />Every service{services.length ? ` (${services.length})` : ""}</label>
+          <label className="checkbox"><input type="radio" name="service-scope" checked={!everyService}
+            onChange={() => setEveryService(false)} />Choose services</label>
+          {!everyService && (services.length
+            ? services.map((row) => <label className="checkbox" key={str(row.name)}>
+                <input type="checkbox" checked={picked.includes(str(row.name))} onChange={() => togglePick(str(row.name))} />
+                {str(row.name)}{row.records !== undefined && <span className="muted"> · {str(row.records)} runs</span>}
+                {str(row.env) && <span className="muted"> · {str(row.env)}</span>}</label>)
+            : <><input value={str(values.service)} placeholder="service-a, service-b" onChange={(e) => update(e.target.value)} />
+                <span className="muted">Run Discover services on this connector to choose from a list.</span></>)}
+        </fieldset>;
+      }
+      if (property.type === "boolean") return <label className="checkbox" key={key}><input type="checkbox" checked={Boolean(values[key])} onChange={(e) => update(e.target.checked)} />{labelFor(key)}</label>;
+      const choices = options[key] || property.enum;
+      const enumerated = !options[key] && Boolean(property.enum);
+      return <label className="field" key={key}>{labelFor(key)}
         {choices ? <select required={required} value={str(values[key])} onChange={(e) => update(e.target.value)}>
-          <option value="">{key === "name" && operation === "provider_stream" ? "Stop watching connector" : choices.length ? "Select an option" : "No options configured"}</option>
+          {!enumerated && <option value="">{key === "name" && operation === "provider_stream" ? "Stop watching connector" : key === "preset" ? "None (enter the command)" : choices.length ? "Select an option" : "No options configured"}</option>}
           {choices.map((choice) => <option key={choice}>{choice}</option>)}
         </select> : ["line", "note", "reason"].includes(key) ? <textarea rows={key === "line" ? 4 : 2} required={required} value={str(values[key])} onChange={(e) => update(e.target.value)} />
+          : property.format === "password" ? <input type="password" autoComplete="new-password" spellCheck={false}
+              value={str(values[key])} onChange={(e) => update(e.target.value)} />
           : <input required={required} readOnly={["draft_action_id", "applied_action_id"].includes(key) && Boolean(defaults[key])}
               list={key === "service" && services.length ? "discovered-services" : undefined}
               type={property.type === "integer" || property.type === "number" ? "number" : "text"}

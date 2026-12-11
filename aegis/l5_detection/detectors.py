@@ -99,6 +99,8 @@ _COST_PATTERNS = (
 )
 # What the tokens were spent ON. Without this, one node's prompt growth hides
 # inside another's normal spend.
+# Readable names for the patterns above, in the same order.
+_COST_KINDS = ("total", "input", "output", "tokens", "usage")
 _COST_LABEL = re.compile(r"\b(?:node|step|operation|op|model)[=:]\s*([\w.\-/]+)", re.I)
 
 # A Python traceback frame. The frames are the only part of an exception that
@@ -154,12 +156,14 @@ def _extract_cost(message: str) -> tuple[str, float] | None:
     for pattern in _COST_PATTERNS:
         match = pattern.search(message)
         if match:
-            label_match = _COST_LABEL.search(message)
-            label = label_match.group(1).lower() if label_match else "overall"
+            # The first label that names WORK. A number is a counter, not
+            # work: "step=29" made every LangGraph step its own one-sample
+            # history, so nothing could ever be compared.
+            label = next((m.group(1).lower() for m in _COST_LABEL.finditer(message)
+                          if not m.group(1).isdigit()), "overall")
             # The key names WHICH count this is, so input and output token
             # histories never average together.
-            kind = match.re.pattern.split("(?:")[1].split(")")[0].split("|")[0]
-            return f"{label}:{kind}", float(match.group(1))
+            return f"{label}:{_COST_KINDS[_COST_PATTERNS.index(pattern)]}", float(match.group(1))
     return None
 
 
@@ -269,6 +273,7 @@ class DetectionEngine:
         self._latency_last_fire: dict[str, float] = {}
         self._gaps: deque = deque(maxlen=200)
         self._last_event_at: float | None = None
+        self._last_trace = ""
         # The longest quiet already reported for this service: the bar a new
         # one must clear to be worth saying again.
         self._longest_quiet: float = 0.0
@@ -361,6 +366,10 @@ class DetectionEngine:
         if not found:
             return []
         label, amount = found
+        # Per service: one project holds several kinds of work, and a chatbot
+        # answer (two model calls) was judged against summary jobs (one) -
+        # 3x "too expensive" on its first run, with no history of its own.
+        label = f"{event.service or 'unknown'} {label}"
         history = self._cost.setdefault(label, deque(maxlen=200))
 
         finding = None
@@ -501,11 +510,9 @@ class DetectionEngine:
         return emitted
 
     def _latency_shift(self, event: Event, now: float) -> list[Signal]:
-        finding = self._latency.observe(
-            event.service or self.service,
-            event.text_redacted.splitlines()[0],
-            event.ts,
-        )
+        line = event.text_redacted.splitlines()[0]
+        early = self._early_latency(event.service or self.service, line)
+        finding = self._latency.observe(event.service or self.service, line, event.ts) or early
         if not finding:
             return []
         operation = finding["operation"]
@@ -523,8 +530,51 @@ class DetectionEngine:
             event=event,
         )]
 
+    # A low-volume service - a chatbot used a few times an hour - may never
+    # reach the ten samples a latency judgement normally needs before the day
+    # it matters: a 2-minute answer against a usual 20 s went unreported.
+    # With fewer samples the bar is higher: 5x instead of 3x.
+    EARLY_LATENCY_SAMPLES = 5
+    EARLY_LATENCY_RATIO = 5.0
+
+    def _early_latency(self, component: str, line: str) -> dict | None:
+        from app.core.baselines import MIN_SAMPLES, extract_duration
+        found = extract_duration(line)
+        if not found:
+            return None
+        operation, value = found
+        history = self._latency._by_key.get((component, operation))
+        count = len(history.samples) if history is not None else 0
+        if not (self.EARLY_LATENCY_SAMPLES <= count < MIN_SAMPLES):
+            return None
+        usual = median(history.samples)
+        if usual <= 0 or value < usual * self.EARLY_LATENCY_RATIO:
+            return None
+        return {"kind": "spike", "component": component, "operation": operation,
+                "value_ms": round(value, 1), "median_ms": round(usual, 1),
+                "ratio": round(value / usual, 1), "samples": count}
+
+    def _usual_quiet(self) -> float:
+        """The LONG gap this stream routinely has: the 90th percentile.
+
+        The median was the bar, and in a stream where jobs overlap - two
+        summary runs in the same second, a chatbot's lines interleaved with
+        the event that called it - most gaps are near zero, so the median was
+        2 s and every scheduled pause read as an outage. The quiet a stream
+        regularly takes is its rhythm; a silence is one far beyond that.
+        """
+        ordered = sorted(self._gaps)
+        return ordered[min(len(ordered) - 1, int(len(ordered) * 0.9))] if ordered else 0.0
+
     def _silence(self, event: Event, now: float) -> list[Signal]:
         emitted: list[Signal] = []
+        # Gaps BETWEEN runs, not between the lines of one run. Learned from
+        # lines, a job that logs three lines in six seconds every twenty
+        # minutes had a "normal" quiet of 5 s and its own schedule read as a
+        # silence. Lines carrying no run id keep the line-to-line rhythm.
+        previous_trace, self._last_trace = self._last_trace, event.trace_id
+        if event.trace_id and event.trace_id == previous_trace:
+            return emitted
         if self._last_event_at is not None:
             gap = now - self._last_event_at
             # The bar is the longest quiet this service has ALREADY shown.
@@ -533,8 +583,9 @@ class DetectionEngine:
             # alarms in one file - because the median gap is ~1s and any pause
             # beats it. A quiet no longer than one already reported is this
             # service's rhythm, not an outage.
+            usual = self._usual_quiet()
             if (len(self._gaps) >= self.SILENCE_MIN_GAPS
-                    and gap >= max(self.SILENCE_FACTOR * median(self._gaps),
+                    and gap >= max(self.SILENCE_FACTOR * usual,
                                    self.SILENCE_MIN_S,
                                    self._longest_quiet * 1.05)):
                 self._longest_quiet = max(self._longest_quiet, gap)
@@ -545,8 +596,8 @@ class DetectionEngine:
                     detector="SilenceDetector",
                     metric="silence_gap_s",
                     observed=round(gap, 1),
-                    baseline=round(median(self._gaps), 2),
-                    ratio=round(gap / max(median(self._gaps), 0.01), 1),
+                    baseline=round(usual, 2),
+                    ratio=round(gap / max(usual, 0.01), 1),
                     severity="P3",
                     event=event,
                 ))

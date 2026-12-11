@@ -77,8 +77,44 @@ Write ONE self-contained Python test script:
   field the diagnosis names has the value the diagnosis names - rather than
   guessing the exact shape.
 - 30 lines maximum
-
+{latency_rules}
 Reply with ONLY a fenced python code block."""
+
+# A slowdown has no exception to reproduce, so the rules above ("use the
+# exception the evidence shows") produced reproducers that failed for the
+# wrong reason - a fake request missing fields - and could never prove a fix.
+# A slowdown is reproduced the standard way: stand in for the slow DEPENDENCY
+# (never the code under test) with one that waits, and assert the code still
+# answers within a time budget. It fails now (it waits the whole delay) and
+# passes once the code bounds that wait.
+_LATENCY_REPRODUCER = """
+THIS INCIDENT IS A SLOWDOWN, NOT AN EXCEPTION ({measured}). Reproduce it like this instead:
+- In the excerpts, find what the mapped code WAITS on: an awaited call, an HTTP
+  or database client, a model call, another service. That is the dependency.
+- Replace ONLY that dependency, on the module where the code under test looks
+  it up (monkeypatch the attribute), with a stand-in that sleeps {delay_s} s
+  (`await asyncio.sleep({delay_s})` for async code, `time.sleep({delay_s})` otherwise)
+  and then returns a value of the shape the excerpts show.
+- Call the code under test for real and measure it with time.monotonic().
+  assert elapsed < {budget_s}, with the elapsed time in the message.
+- Build arguments that make the code TAKE THE SLOW PATH: read the excerpts for
+  the early returns (an empty field, a missing record) and fill in what avoids
+  them. Count calls to the stand-in and `assert calls, "stand-in not reached"`
+  (that exact message), BEFORE the timing assert: a run that never reached
+  the stand-in returns instantly, passes, and proves nothing.
+- The script must finish within 50 s in every case.
+"""
+
+_LATENCY_PATCH = """
+THIS INCIDENT IS A SLOWDOWN ({measured}). Fix it by BOUNDING the wait on the
+dependency the reproducer slows down - e.g. wrap it in
+asyncio.wait_for(..., timeout={patch_timeout_s}) for async code, or pass a timeout
+argument the client supports - and on timeout keep the function's existing
+contract: return or continue the way its own error path already does, and log
+a warning that names what timed out. Do not remove the call, change what it
+returns on success, or catch exceptions it did not catch before.
+"""
+
 
 _PATCH_PROMPT = """You are writing the MINIMAL fix for a diagnosed incident. A failing reproducer already exists; your patch must make it pass.
 
@@ -95,6 +131,9 @@ REPRODUCER (already failing, do not modify it):
 
 Rules:
 - unified diff format (--- a/path, +++ b/path, @@ hunks), repo-relative paths
+- the numbers at the start of each excerpt line are for reference only:
+  never copy them into the diff - every diff line is "-", "+" or " " then the
+  file's text exactly as it is
 - touch ONLY the mapped files; never tests, CI, dependencies, or config secrets
 - change the fewest lines that fix the bug; no refactoring, no cleanup.
   If the bug is one expression inside a multi-line statement (a logger
@@ -128,6 +167,7 @@ Rules:
   worth nothing however correct it is. Add a guard, change a condition,
   fix the call - do not restructure the code around it.
 
+{latency_rules}
 Reply with ONLY a fenced diff code block."""
 
 
@@ -157,6 +197,49 @@ def _classify_failure(output: str) -> str:
     if any(marker in text for marker in _AMBIGUOUS_FAILURE):
         return "ambiguous"
     return ""
+
+
+def _declined(source: str) -> str:
+    """The model's reason when its 'script' holds no code, else ""."""
+    import ast
+    try:
+        tree = ast.parse(source or "")
+    except SyntaxError:
+        return ""
+    real = [n for n in tree.body if not (isinstance(n, ast.Expr)
+                                         and isinstance(getattr(n, "value", None), ast.Constant))
+            and not isinstance(n, ast.Pass)]
+    if real:
+        return ""
+    words = " ".join(line.lstrip("# ").strip() for line in (source or "").splitlines()
+                     if line.strip())
+    return words[:400] or "it returned no code"
+
+
+def _syntax_error(source: str) -> str:
+    """Why a script does not compile, or "" when it does."""
+    try:
+        compile(source, "aegis_reproducer.py", "exec")
+    except SyntaxError as exc:
+        return f"{exc.msg} (line {exc.lineno})"
+    return ""
+
+
+def _latency_terms(incident: dict[str, Any]) -> dict[str, Any] | None:
+    """For a slowdown incident: what was measured, the stand-in delay, and the
+    time budget the reproducer holds the code to. None for anything else."""
+    shifts = [s for s in incident.get("signals") or [] if s.get("detector") == "LatencyShift"]
+    if not shifts:
+        return None
+    worst = max(shifts, key=lambda s: float(s.get("observed") or 0))
+    usual_s = float(worst.get("baseline") or 0) / 1000
+    # Generous enough that normal work passes, far below the stand-in delay.
+    budget = round(min(10.0, max(3.0, usual_s * 5)), 1)
+    return {"measured": f"{worst.get('metric', 'an operation')}: "
+                        f"{float(worst.get('observed') or 0) / 1000:.1f} s against a usual {usual_s:.2f} s",
+            # The fix's own timeout sits well inside the budget: a timeout
+            # equal to it fires at 3.0 s and always just misses "< 3.0".
+            "delay_s": 20, "budget_s": budget, "patch_timeout_s": round(budget / 2, 1)}
 
 
 def _code_block(text: str) -> str:
@@ -345,7 +428,7 @@ class RemediationAgent:
                 f"{permit.reason}. Recommendation: {diagnosis}"))
 
         evidence = list(incident.get("evidence") or [])
-        locations = self._locate_via_code(evidence) or self.mapper.locate(evidence)
+        locations = self._locate(evidence)
         # The traceback named a source tree, and NONE of it is under the repo
         # path given - so every frame was discarded and whatever mapped did so
         # by text search, which lands on the file that happens to contain the
@@ -413,17 +496,40 @@ class RemediationAgent:
                 locations=[l.__dict__ for l in locations]))
 
         # 1. Reproducer - a NEW file, and it must FAIL.
-        raw = self.router.chat("write_reproducer", [{"role": "user", "content":
-            _REPRODUCER_PROMPT.format(
-                diagnosis=diagnosis,
-                evidence="\n".join(evidence[:6]),
-                locations=loc_text, excerpts=excerpts,
-                **self._import_help(locations))}],
-            purpose=f"reproducer for {incident_id}")
+        latency = _latency_terms(incident)
+        asked = _REPRODUCER_PROMPT.format(
+            diagnosis=diagnosis,
+            evidence="\n".join(evidence[:6]),
+            locations=loc_text, excerpts=excerpts,
+            latency_rules=_LATENCY_REPRODUCER.format(**latency) if latency else "",
+            **self._import_help(locations))
+        raw = self.router.chat("write_reproducer", [{"role": "user", "content": asked}],
+                               purpose=f"reproducer for {incident_id}")
         if raw is None:
             return self._bundle(Proposal(incident_id, "unavailable",
                                          "model unavailable or budget spent"))
         reproducer = _code_block(raw)
+        # A reply with no code at all is the model declining - usually because
+        # the excerpts did not show enough. Running it "passes" (it does
+        # nothing) and read as "the diagnosis is wrong", which it is not.
+        declined = _declined(reproducer)
+        if declined:
+            return self._bundle(Proposal(
+                incident_id, "advise",
+                "the model would not write a reproducer from what it was shown: "
+                + declined, reproducer=reproducer,
+                locations=[l.__dict__ for l in locations]))
+        # A script that does not even compile "fails before the patch" for a
+        # reason unrelated to the bug and can never pass after it. Checking
+        # costs nothing; one corrected attempt costs one call.
+        broken = _syntax_error(reproducer)
+        if broken:
+            again = self.router.chat("write_reproducer", [{"role": "user", "content":
+                asked + f"\n\nYour previous script does not compile: {broken}. "
+                        "Return the corrected script."}],
+                purpose=f"corrected reproducer for {incident_id}")
+            if again:
+                reproducer = _code_block(again)
         existing = {str(p.relative_to(self.repo)) for p in self.repo.rglob("*")
                     if p.is_file()}
         check = self.gate.validate_reproducer(self.TEST_FILENAME, existing)
@@ -453,6 +559,36 @@ class RemediationAgent:
                 locations=[l.__dict__ for l in locations]))
 
         before = self.runner.run(self.TEST_FILENAME, reproducer)
+        if not self.runner.network_isolation:
+            self.isolation_warning = ("the reproducer ran WITH network access - no "
+                                      "sandbox-exec or unshare was available")
+        # A slowdown reproducer that never reached its stand-in fails for a
+        # reason that is not the bug - some guard earlier in the code skipped
+        # the slow call. The model can read those guards in the excerpts; one
+        # corrected attempt with the output costs a call, a patch against a
+        # test that never reaches the call can never pass.
+        if latency and before.executed and before.exit_code \
+                and "stand-in not reached" in (before.output or ""):
+            again = self.router.chat("write_reproducer", [{"role": "user", "content":
+                asked + "\n\nYour previous script never reached the stand-in "
+                        "(output below). Find the condition in the excerpts that "
+                        "skipped the slow call - an early return, a feature flag, a "
+                        "field the code checks - and set it so the call happens. "
+                        "Return the corrected script.\n\nSCRIPT:\n" + reproducer
+                        + "\n\nOUTPUT:\n" + (before.output or "")[-1500:]}],
+                purpose=f"reproducer that reaches the slow call for {incident_id}")
+            if again and not _syntax_error(_code_block(again)):
+                reproducer = _code_block(again)
+                before = self.runner.run(self.TEST_FILENAME, reproducer)
+            if before.executed and "stand-in not reached" in (before.output or ""):
+                return self._bundle(Proposal(
+                    incident_id, "advise",
+                    "the reproducer could not reach the slow call in the sandbox, so "
+                    "nothing can be proven there - something in the code skipped it "
+                    "(a flag or a check the sandbox does not satisfy). The suspected "
+                    "call and the reproducer are in the bundle.",
+                    reproducer=reproducer, test_before=before.__dict__,
+                    locations=[l.__dict__ for l in locations]))
         if not before.executed:
             return self._bundle(Proposal(
                 incident_id, "blocked",
@@ -472,13 +608,20 @@ class RemediationAgent:
                 name = match.group(1).split(".")[0]
                 own = (self.repo / name).exists() or (
                     self.repo / f"{name}.py").exists()
+                from aegis.l8_action.runner import _interpreter_for
+                found_env = _interpreter_for(self.repo, self.runner.hint) != "python3"
                 missing = (
                     f" '{name}' is one of this project's own packages, so the "
                     "reproducer imported it by the wrong name."
                     if own else
-                    f" '{name}' is a dependency this project needs and this "
-                    "machine does not have - create the project's virtualenv "
-                    "(.venv) and install into it, and the sandbox will use it.")
+                    f" '{name}' is not installed in the Python environment used "
+                    f"({_interpreter_for(self.repo, self.runner.hint)}) - install it there."
+                    if found_env else
+                    f" No Python environment was found in this repository, so a bare "
+                    f"python3 without '{name}' ran it. A git clone never includes one "
+                    "(virtualenvs are not committed): set this repository's Python "
+                    "environment in Sources -> Repositories -> Settings, e.g. an "
+                    "existing venv of the project.")
             return self._bundle(Proposal(
                 incident_id, "blocked",
                 "the reproducer could not import this project, so it never "
@@ -522,7 +665,8 @@ class RemediationAgent:
             _PATCH_PROMPT.format(diagnosis=diagnosis,
                                  locations=loc_text + self._code_context(locations),
                                  excerpts=excerpts, reproducer=reproducer,
-                                 max_lines=MAX_CHANGED_LINES)}],
+                                 max_lines=MAX_CHANGED_LINES,
+                                 latency_rules=_LATENCY_PATCH.format(**latency) if latency else "")}],
             purpose=f"patch for {incident_id}")
         if raw is None:
             return self._bundle(Proposal(incident_id, "unavailable",
@@ -542,7 +686,8 @@ class RemediationAgent:
                     diagnosis=diagnosis,
                     locations=loc_text + self._code_context(locations),
                     excerpts=excerpts, reproducer=reproducer,
-                    max_lines=MAX_CHANGED_LINES)
+                    max_lines=MAX_CHANGED_LINES,
+                    latency_rules=_LATENCY_PATCH.format(**latency) if latency else "")
                 + f"\n\nYour previous attempt changed too much: "
                   f"{verdict.reason}. Make the SAME fix in fewer lines - "
                   f"the smallest edit that makes the reproducer pass."}],
@@ -624,6 +769,15 @@ class RemediationAgent:
         return answer[:1200]
 
 
+    def _locate(self, evidence: list[str]) -> list:
+        """Where in the code an incident's evidence comes from, best source first:
+        a logging call the analysis knows, a traceback frame or matching text,
+        then the operation a trace names. That last step existed but was never
+        called, so every connector-sourced incident ended in "no evidence line
+        maps to source" even when the function was in the code map by name."""
+        return (self._locate_via_code(evidence) or self.mapper.locate(evidence)
+                or self._locate_via_operation(evidence))
+
     def _locate_via_operation(self, evidence: list[str]) -> list:
         """Map an evidence line to source by the OPERATION it names.
 
@@ -642,6 +796,14 @@ class RemediationAgent:
             function = str(entry.get("function") or "")
             if function and entry.get("file"):
                 named.setdefault(function, entry)
+        # Then any function, or registered step, the analysis found: a slow
+        # LangGraph step ("generate") or helper is not an entrypoint, and
+        # matching entrypoints alone left every such incident unmappable.
+        for step, where in (self.code.get("definitions") or {}).items():
+            if where.get("file"):
+                named.setdefault(step, {"file": where["file"], "line": where.get("line", 0),
+                                        "kind": "function", "method": "",
+                                        "path": where.get("function", step)})
 
         found: list[Location] = []
         seen: set[str] = set()
@@ -748,28 +910,70 @@ class RemediationAgent:
     # for a reason unrelated to the bug. Enough lines to carry a whole small
     # function, which is the unit the assertion is actually about.
     def _excerpts(self, locations, context: int = 14) -> str:
-        chunks = []
+        chunks, shown = [], set()
         for location in locations[:4]:
-            path = self.repo / location.file
-            try:
-                lines = path.read_text(errors="replace").splitlines()
-            except OSError:
-                continue
-            start = max(0, location.line - 1 - context)
-            end = min(len(lines), location.line + context)
-            # Always reach back to the enclosing def/class, however far it is.
-            # The reproducer has to IMPORT this thing by name, and a fixed
-            # window can cut the signature off: a mapped line 16 below its own
-            # `def` left the model with the docstring and body but no name, so
-            # it invented `_routing_grade` for `_route_after_in_scope_check`
-            # and the run died on ImportError before reaching the bug.
-            for n in range(location.line - 1, max(-1, location.line - 401), -1):
-                if _DEF_LINE.match(lines[n]):
-                    start = min(start, n)
-                    break
-            body = "\n".join(f"{n + 1:4} {lines[n]}" for n in range(start, end))
-            chunks.append(f"# {location.file}\n{body}")
+            excerpt = self._excerpt_at(location.file, location.line, context)
+            if excerpt:
+                chunks.append(excerpt[1])
+                shown.add(excerpt[0])
+        # The functions the mapped one calls, from this project, whole. A
+        # handler often only hands the work on - process_event schedules
+        # _run_process_event(req) with create_task() and returns - so the
+        # slow or failing call lives one level down, and a model shown only
+        # the handler rightly refused to guess it.
+        code = getattr(self, "code", None) or {}
+        defined = code.get("definitions") or {}
+        added = 0
+        for name in list(shown):
+            for callee in dict.fromkeys((code.get("calls") or {}).get(name, [])):
+                where = defined.get(callee)
+                if added >= 2 or not where or callee in shown:
+                    continue
+                excerpt = self._excerpt_at(where["file"], int(where.get("line") or 0), context)
+                if excerpt:
+                    chunks.append(f"# called by {name}():\n" + excerpt[1])
+                    shown.add(callee)
+                    added += 1
         return "\n\n".join(chunks)
+
+    def _excerpt_at(self, file: str, line: int, context: int = 14) -> tuple[str, str] | None:
+        """(enclosing function name, numbered excerpt of the whole function)."""
+        path = self.repo / file
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+        except OSError:
+            return None
+        if not lines or line < 1:
+            return None
+        start = max(0, line - 1 - context)
+        end = min(len(lines), line + context)
+        name = ""
+        # Always reach back to the enclosing def/class, however far it is.
+        # The reproducer has to IMPORT this thing by name, and a fixed
+        # window can cut the signature off: a mapped line 16 below its own
+        # `def` left the model with the docstring and body but no name, so
+        # it invented `_routing_grade` for `_route_after_in_scope_check`
+        # and the run died on ImportError before reaching the bug.
+        for n in range(min(line - 1, len(lines) - 1), max(-1, line - 401), -1):
+            if _DEF_LINE.match(lines[n]):
+                start = min(start, n)
+                found = re.search(r"(?:def|class)\s+(\w+)", lines[n])
+                name = found.group(1) if found else ""
+                # ...and forward to its END. A window around the def line
+                # showed process_event's signature and docstring but not
+                # what it calls, 30 lines down.
+                indent = len(lines[n]) - len(lines[n].lstrip())
+                stop = n + 1
+                while stop < min(len(lines), n + 200):
+                    text = lines[stop]
+                    if text.strip() and not text.lstrip().startswith(("#", ")", "]", "}")) \
+                            and len(text) - len(text.lstrip()) <= indent:
+                        break
+                    stop += 1
+                end = max(end, stop)
+                break
+        body = "\n".join(f"{n + 1:4} {lines[n]}" for n in range(start, end))
+        return name, f"# {file}\n{body}"
 
     def _diagnosis_mismatch(self, output: str, locations) -> str:
         """Where the diagnosis pointed vs. where the reproducer actually
@@ -817,6 +1021,9 @@ class RemediationAgent:
         return ""
 
     def _bundle(self, proposal: Proposal) -> Proposal:
+        isolation = getattr(self, "isolation_warning", "")
+        if isolation and isolation not in proposal.warnings:
+            proposal.warnings.append(isolation)
         directory = (AEGIS_HOME / "projects" / self.project / "proposals"
                      / proposal.incident_id)
         directory.mkdir(parents=True, exist_ok=True)

@@ -25,6 +25,29 @@ The workspace opens on **Ask Aegis**, a single question bar. Type or say a quest
 
 Every dashboard view still works by hand. On Runs, Incidents and their detail pages, **Ask Aegis** answers beside the view, about the run or incident you have open. **Add to report** works from both the case file and the dashboard, and **Report** collects everything added for export as PDF or Markdown. An action proposed in an answer opens the same review dialog as the dashboard control. The planner answers common questions from the logs without a model key. Model-backed explanation, investigation and fix drafting use the existing Aegis model configuration. See [the case file architecture](../docs/case-file-architecture.md) for how the pieces connect.
 
+### Connectors
+
+Connect a project's telemetry from **Manage → Connectors → Add connector**, without editing `.env` or restarting. Each connector is its own Aegis project with its own credentials, so several projects can be connected side by side.
+
+- **Opik**: enter the workspace and API key, and a project, or leave the project blank to read every project in the workspace. Leave the URL blank for Opik Cloud, or enter a self-hosted URL such as `http://localhost:5173/api`, which needs no key. Each finished trace becomes one run, one line per step, with model, tokens, cost and errors. Each kind of run is its own service. With every project, a service is named `<project>.<run type>`, for example `paideia-chatbot.chatbot`, so **Discover services** lists every service of every project from the last week. Use *Rename services* to give trace names readable service names, for example `LangGraph=chatbot`. Trace inputs and outputs are never copied, because they hold what end users typed.
+- **SigNoz**: enter the URL and API key.
+- **MCP**: any MCP server that returns logs. Pick a preset or enter the command and the tool that returns log records. The secret goes into the environment variable you name, for that connector only, and other settings go in *Environment*.
+  - **Opik (MCP server)** preset: enter the workspace and API key, and a project or blank for every project. Aegis runs `uvx opik-mcp` and reads the same projects, runs, steps and services as the **opik** type, through Comet's own server. The server reports times to the second, so step times are less precise than the **opik** type's.
+  - **SigNoz (MCP server)** preset: needs the `signoz-mcp-server` program on the server's PATH.
+
+The review shows every parameter, and for an MCP connector, the exact command it will run. The secret is never part of the review. It stays in memory until you decide, and approving saves it to `~/.aegis/providers.json`, which only your user can read. Rejecting, expiring or restarting discards it. The chat can't add connectors.
+
+After approval, use **Check**, **Discover services** and **Watch** on the connector.
+
+### Repositories
+
+Add code from **Sources → Repositories → Add repository**, without editing `.env` or restarting:
+
+- **local**: the full path of a folder on the server. Aegis reads it where it is.
+- **git**: a URL (https, ssh or file) and an optional branch. Aegis clones it into `~/.aegis/repos/<name>`, so your own copies are never touched, and **Update** pulls new commits into that clone. A private repository takes an access token. Like a connector's key, it never appears in the review, is passed to git only through its environment, and is stored owner-only.
+
+Repositories are **read-only by default**: Analyze, Generate brief and Draft a fix only read. **Apply patch** is refused unless the repository was added with *Allow Apply patch to write*. For a local folder, the review says whether it has uncommitted changes. **Remove** deletes only Aegis's own clone, never a folder you added. Repositories set in `AEGIS_AGENT_REPOS` still work and are managed there.
+
 ### White-label branding
 
 Each deployment's look comes from [`public/brand.json`](public/brand.json). Atandra is the default brand:

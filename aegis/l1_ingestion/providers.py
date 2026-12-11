@@ -7,7 +7,8 @@ narrow interface and returns the same canonical shapes; nothing above knows
 which vendor answered.
 
 Two transports, and they are different things:
-  HTTP     SigNozProvider speaks SigNoz's own query API directly.
+  HTTP     SigNozProvider speaks SigNoz's own query API directly, and
+           OpikProvider (opik.py) Opik's REST API.
   MCP      McpProvider adapts ANY vendor that ships an MCP server (SigNoz,
            Opik, Grafana all do) - Direction A of C12: MCP as the transport
            UNDER this interface, never exposed to agents raw.
@@ -396,11 +397,21 @@ class McpClient:
             message["params"] = params
         self._proc.stdin.write(json.dumps(message) + "\n")
         self._proc.stdin.flush()
-        line = self._proc.stdout.readline()
-        response = json.loads(line)
-        if "error" in response:
-            raise RuntimeError(response["error"].get("message", "mcp error"))
-        return response.get("result") or {}
+        # A server may send notifications (log messages, progress) before its
+        # answer. Taking the first line as the answer read opik-mcp's
+        # "notifications/message" as an empty reply, so every call looked like
+        # zero records. Read until the message that answers THIS request.
+        for _ in range(1000):
+            line = self._proc.stdout.readline()
+            if not line:
+                raise RuntimeError("mcp server closed the connection" + self._why_it_died())
+            response = json.loads(line)
+            if response.get("id") != self._next_id or "method" in response:
+                continue
+            if "error" in response:
+                raise RuntimeError(response["error"].get("message", "mcp error"))
+            return response.get("result") or {}
+        raise RuntimeError("mcp server sent no answer")
 
     def list_tools(self) -> list[dict[str, Any]]:
         return self._request("tools/list").get("tools", [])
@@ -411,6 +422,9 @@ class McpClient:
         texts = [c.get("text", "") for c in result.get("content", [])
                  if c.get("type") == "text"]
         joined = "\n".join(texts)
+        if result.get("isError"):
+            # A tool failure is an error, not a page of data to parse.
+            raise RuntimeError(f"{name} failed: {joined[:300] or 'no detail'}")
         try:
             return json.loads(joined)
         except ValueError:
@@ -447,6 +461,9 @@ class McpToolMap:
     be fabrication wearing an adapter's name."""
     logs_tool: str
     arguments: dict[str, Any] = field(default_factory=dict)
+    # How THIS vendor names a time window, if it takes one ("since": "30m").
+    # Without it every poll re-reads the newest pages whatever the window.
+    since_argument: str = ""
     # Dotted path to the list of log lines inside the tool's reply.
     lines_path: str = ""
     line_key: str = ""     # key holding the text when items are objects
@@ -512,6 +529,9 @@ class McpProvider:
             arguments = dict(self.tool_map.arguments)
             if query.service:
                 arguments.setdefault("service", query.service)
+            if self.tool_map.since_argument:
+                arguments.setdefault(self.tool_map.since_argument,
+                                     f"{max(1, query.since_minutes)}m")
             if self.tool_map.page_argument:
                 arguments[self.tool_map.page_argument] = page
             if self.tool_map.size_argument:
@@ -680,12 +700,28 @@ MCP_PRESETS: dict[str, dict[str, Any]] = {
         "env_hint": "SIGNOZ_URL / SIGNOZ_API_KEY (same key as the HTTP API)",
     },
     "opik-mcp": {
-        "label": "Opik / Comet (MCP server)",
-        # https://github.com/comet-ml/opik-mcp - python package, run via uvx
+        "label": "Opik (MCP server)",
+        # github.com/comet-ml/opik-mcp, the Python server run via uvx. Checked
+        # against a live Comet workspace, Dec 2026: the server exposes generic
+        # `list` / `read` tools (the old list-traces / get-trace-by-id names
+        # belong to the retired npx server). Listing SPANS, not traces, gives
+        # one line per step with its trace_id, so a run shows its flow.
         "command": ["uvx", "opik-mcp"],
-        "logs_tool": "get_trace_by_id",
-        "arguments": {},
-        "probe_tool": "list_projects",
+        # Read through the Opik adapter: projects, traces and spans, as runs.
+        "adapter": "opik",
+        "logs_tool": "list",
+        "arguments": {"entity_type": "span", "fields": [
+            "id", "trace_id", "name", "type", "start_time", "duration",
+            "model", "usage", "error_info"]},
+        "page_argument": "page",
+        "size_argument": "size",
+        "max_pages": 5,
+        "since_argument": "since",
+        "probe_tool": "list",
+        # Where the connector form's fields go for this server.
+        "project_argument": "project_name",
+        "workspace_env": "OPIK_WORKSPACE",
+        "secret_env": "OPIK_API_KEY",
         "env_hint": "OPIK_API_KEY / OPIK_WORKSPACE",
     },
 }
@@ -723,11 +759,14 @@ class ProviderRegistry:
 
     def _save(self, entries: list[dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(entries, indent=1))
-        try:
-            os.chmod(self.path, 0o600)   # it holds API keys
-        except OSError:
-            pass
+        # It holds API keys: written owner-only from the first byte, then
+        # swapped in, so there is no moment where another user can read it.
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w") as handle:
+            handle.write(json.dumps(entries, indent=1))
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, self.path)
 
     # -- api -----------------------------------------------------------------
 
@@ -735,11 +774,18 @@ class ProviderRegistry:
         """Configured providers, WITHOUT their secrets."""
         out = []
         for entry in self._load():
+            if entry.get("kind") == "opik":
+                target = (f"{entry.get('base_url') or 'Opik Cloud'} · "
+                          f"{entry.get('workspace') or 'default'}/{entry.get('project', '')}")
+            else:
+                target = entry.get("base_url") or " ".join(entry.get("command", []))
             out.append({
                 "name": entry.get("name", ""),
                 "kind": entry.get("kind", ""),
-                "target": entry.get("base_url") or " ".join(entry.get("command", [])),
-                "has_key": bool(entry.get("api_key")),
+                "target": target,
+                # MCP credentials live in the connector's own environment block,
+                # which is never listed: only whether one is held.
+                "has_key": bool(entry.get("api_key") or entry.get("secret_env")),
                 "status": self._live.get(entry.get("name", ""), {}).get("status", "unchecked"),
                 "detail": self._live.get(entry.get("name", ""), {}).get("detail", ""),
             })
@@ -750,10 +796,15 @@ class ProviderRegistry:
         kind = str(entry.get("kind", "")).strip().lower()
         if not name:
             return {"ok": False, "detail": "a provider needs a name"}
-        if kind not in ("signoz", "mcp"):
-            return {"ok": False, "detail": "kind must be 'signoz' or 'mcp'"}
+        if kind not in ("signoz", "mcp", "opik"):
+            return {"ok": False, "detail": "kind must be 'signoz', 'opik' or 'mcp'"}
         if kind == "signoz" and not str(entry.get("base_url", "")).startswith("http"):
             return {"ok": False, "detail": "signoz needs a base_url (http…)"}
+        if kind == "opik":
+            # No project means every project in the workspace.
+            url = str(entry.get("base_url", "")).strip()
+            if url and not url.startswith(("http://", "https://")):
+                return {"ok": False, "detail": "the Opik URL must start with http:// or https://"}
         # A preset is the whole point of presets: the user picks "SigNoz (MCP
         # server)" and does not have to know that its logs tool is called
         # fetch_traces_or_logs. Filling it in here means a wrong tool name
@@ -761,7 +812,10 @@ class ProviderRegistry:
         # one place. Anything the user set explicitly wins.
         preset = MCP_PRESETS.get(str(entry.get("preset", "")).strip())
         if kind == "mcp" and preset:
-            entry = {**{k: v for k, v in preset.items() if k != "label"}, **entry}
+            # Only what the user actually filled in wins: a blank form field
+            # used to replace the preset's logs_tool with "" and fail.
+            entry = {**{k: v for k, v in preset.items() if k != "label"},
+                     **{k: v for k, v in entry.items() if v not in (None, "", [], {})}}
         if kind == "mcp" and not entry.get("command"):
             return {"ok": False, "detail": "an mcp provider needs a command to run"}
         if kind == "mcp" and not entry.get("logs_tool"):
@@ -791,12 +845,36 @@ class ProviderRegistry:
         try:
             if entry.get("kind") == "signoz":
                 return SigNozProvider(entry["base_url"], entry.get("api_key", ""))
-            client = McpClient(list(entry["command"]))
+            if entry.get("kind") == "opik":
+                from aegis.l1_ingestion.opik import OpikProvider
+                return OpikProvider(
+                    entry.get("project", ""), workspace=entry.get("workspace", ""),
+                    api_key=entry.get("api_key", ""), base_url=entry.get("base_url", ""),
+                    service_names=entry.get("service_names") or {}, provider_name=name)
+            # The connector's own environment carries its credentials, so two
+            # MCP connectors can use two different accounts of the same vendor.
+            client = McpClient(list(entry["command"]), env=entry.get("env") or None)
+            if entry.get("adapter") == "opik":
+                # Comet's server answers in tables; read them as Opik records so
+                # the MCP route gives the same runs, steps and services as HTTP.
+                from aegis.l1_ingestion.opik import McpSource, OpikProvider
+                project = (entry.get("arguments") or {}).get(entry.get("project_argument", ""), "")
+                workspace = (entry.get("env") or {}).get(entry.get("workspace_env", ""), "")
+                return OpikProvider(project, service_names=entry.get("service_names") or {},
+                                    provider_name=name,
+                                    source=McpSource(client, (name, workspace)))
             return McpProvider(client, McpToolMap(
                 logs_tool=entry.get("logs_tool", "query_logs"),
                 arguments=entry.get("arguments") or {},
                 lines_path=entry.get("lines_path", ""),
                 line_key=entry.get("line_key", "body"),
+                detail_tool=entry.get("detail_tool", ""),
+                detail_arguments=entry.get("detail_arguments") or {},
+                detail_fields=tuple(entry.get("detail_fields") or ()),
+                page_argument=entry.get("page_argument", ""),
+                size_argument=entry.get("size_argument", ""),
+                max_pages=int(entry.get("max_pages") or 1),
+                since_argument=entry.get("since_argument", ""),
             ), provider_name=name)
         except Exception as exc:
             self._live[name] = {"status": "error",
@@ -825,6 +903,12 @@ class ProviderRegistry:
             asked = getattr(provider, "list_services", None)
             if asked is not None:
                 listed = asked()
+                if listed and all("env" in entry for entry in listed):
+                    # The provider already states each service's environment.
+                    for entry in listed:
+                        entry["env"] = entry["env"] or _environment_of(
+                            {"service.name": entry["name"]})
+                    return {"ok": True, "services": listed, "asked": True}
                 if listed:
                     # The grouped count carries no resource attributes, so a
                     # name-inferred "PROD?" would replace a DECLARED "PROD" -

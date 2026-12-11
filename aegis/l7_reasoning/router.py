@@ -82,6 +82,10 @@ def _route_for(task: str) -> tuple[str, str]:
     return "groq", PROVIDERS["groq"]["default_model"]
 
 
+# Models that reject any temperature but their default, learnt from their 400.
+_DEFAULT_TEMPERATURE_ONLY: set[str] = set()
+
+
 def _http_transport(url: str, headers: dict[str, str], body: dict[str, Any],
                     timeout: float) -> dict[str, Any]:
     # Groq sits behind Cloudflare, which refuses urllib's default
@@ -167,10 +171,12 @@ class ModelRouter:
         # failure into a pause, which is what the user actually wants.
         for attempt in range(3):
             try:
+                body_out = {"model": model, "messages": messages}
+                if model not in _DEFAULT_TEMPERATURE_ONLY:
+                    body_out["temperature"] = 0.2
                 response = self._transport(
                     spec["url"], {"Authorization": f"Bearer {key}"},
-                    {"model": model, "messages": messages, "temperature": 0.2},
-                    self.timeout_s,
+                    body_out, self.timeout_s,
                 )
                 return response["choices"][0]["message"]["content"]
             except Exception as exc:
@@ -189,6 +195,13 @@ class ModelRouter:
                 # governed calls in quick succession killed the request
                 # instead of waiting.
                 status = getattr(exc, "code", None)
+                # Some models (OpenAI's gpt-6-luna) accept only their default
+                # temperature and answer anything else with a 400. Drop it,
+                # remember that for this model, and ask again.
+                if status == 400 and "temperature" in body.lower() \
+                        and model not in _DEFAULT_TEMPERATURE_ONLY:
+                    _DEFAULT_TEMPERATURE_ONLY.add(model)
+                    continue
                 limited = status == 429 or "rate limit" in body.lower() \
                     or "too many requests" in str(exc).lower()
                 if attempt < 2 and limited:

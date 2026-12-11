@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from typing import get_type_hints
+from typing import Literal, get_type_hints
 
 from fastapi import HTTPException
 from pydantic import ConfigDict, ValidationError, create_model, validate_call
@@ -28,6 +28,24 @@ from aegis.server import AegisApp
 from app.core.audit import AuditReport, render_html
 from app.core.discovery import discover_listening_ports
 from app.core.state import RuntimeState
+
+CONNECTOR_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,59}", re.ASCII)
+ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,99}", re.ASCII)
+MAX_SECRET = 8192
+# Actions whose request may carry a secret (an API key, an access token): it is
+# taken out before anything is validated, stored or shown.
+SECRET_ACTIONS = ("connector_add", "repo_add")
+
+
+def parse_environment(text: str) -> dict[str, str]:
+    """"OPIK_WORKSPACE=team, OPIK_URL_OVERRIDE=https://..." -> a mapping."""
+    values = {}
+    for part in filter(None, (piece.strip() for piece in str(text or "").split(","))):
+        key, sep, value = part.partition("=")
+        if not sep or not ENV_NAME.fullmatch(key.strip()):
+            raise HTTPException(422, "Environment must be NAME=value pairs separated by commas")
+        values[key.strip()] = value.strip()
+    return values
 
 
 def configured_paths(variable: str, *, directories: bool = False) -> dict[str, Path]:
@@ -63,7 +81,11 @@ class LocalOperations:
         self.runtime = RuntimeState(state_dir=directory, sanitize_line=redact)
         self.runtime.dev_mode = False
         self.sources = sources
-        self.repos = repos
+        # Repositories from the environment, plus those added from the dashboard.
+        self.env_repos = repos
+        from aegis.repos import RepoRegistry
+        self.repo_store = RepoRegistry()
+        self._sync_interpreters()
         self.provider_profiles = json.loads(os.environ.get("AEGIS_AGENT_PROVIDER_PROFILES", "{}"))
         if not isinstance(self.provider_profiles, dict):
             raise ValueError("AEGIS_AGENT_PROVIDER_PROFILES must be a JSON object")
@@ -79,6 +101,9 @@ class LocalOperations:
             self.lease.close()
             raise RuntimeError("An Aegis integration worker already owns this state directory") from None
         self.db = directory / "operations.db"
+        # What the operator chose to watch, so a restart resumes it instead of
+        # coming back blind until someone notices and clicks Watch again.
+        self.watching_file = directory / "watching.json"
         self.backups = (directory / "backups").resolve()
         with self.database() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS approvals (
@@ -108,6 +133,9 @@ class LocalOperations:
             "suppress": engine.suppress, "record_outcome": engine.record_outcome,
             "draft_fix": self.draft_fix, "retry_fix": engine.retry_fix,
             "apply_fix": self.apply_fix, "revert_fix": self.revert_fix,
+            "connector_add": self.connector_add,
+            "repo_add": self.repo_add, "repo_update": self.repo_update,
+            "repo_remove": self.repo_remove, "repo_settings": self.repo_settings,
             "provider_add": self.provider_add, "provider_check": engine.check_provider,
             "provider_services": engine.provider_services,
             "provider_stream": self.provider_stream, "provider_remove": engine.remove_provider,
@@ -123,6 +151,12 @@ class LocalOperations:
                 if not key.startswith("_")
             })
         self.action_schemas = {name: form.model_json_schema() for name, form in self.forms.items()}
+        # Not a form field: it is taken out of the request before anything is
+        # validated, stored or shown, and kept in memory until the review is decided.
+        for action in SECRET_ACTIONS:
+            self.action_schemas[action]["properties"]["secret"] = {
+                "type": "string", "title": "Secret", "format": "password", "writeOnly": True}
+        self.secrets: dict[str, tuple[str, float]] = {}
         self.reads = {name: validate_call(fn, config=config) for name, fn in self.reads.items()}
 
     @contextmanager
@@ -171,10 +205,20 @@ class LocalOperations:
         # The operator supplies only public parameters. File paths, patches,
         # provider credentials and restore records are resolved by this service.
         with self.operation():
+            secret = ""
+            if name in SECRET_ACTIONS:
+                args = dict(args)
+                secret = args.pop("secret", "") or ""
+                if not isinstance(secret, str) or len(secret) > MAX_SECRET:
+                    raise HTTPException(422, "The secret must be text of at most 8192 characters")
+                now = time.time()
+                self.secrets = {k: v for k, v in self.secrets.items() if v[1] > now}
             try:
                 args = self.forms[name].model_validate(args).model_dump()
             except ValidationError as exc:
                 raise HTTPException(422, self.validation_errors(exc)) from None
+            if name in SECRET_ACTIONS:
+                args["_credential"] = bool(secret)
             if name == "ingest":
                 if len(args["line"]) > 65536:
                     raise HTTPException(422, "Log line is too large")
@@ -193,6 +237,8 @@ class LocalOperations:
                     VALUES (?,?,?,?,?,?,?,?,'pending')""",
                     (key, name, json.dumps(args), json.dumps(preview), self.engine.project,
                      self.boot, self.revision, time.time() + 300))
+            if secret:
+                self.secrets[key] = (secret, time.time() + 300)
             return self.review(key)
 
     def preview(self, name: str, args: dict) -> dict:
@@ -210,11 +256,30 @@ class LocalOperations:
                 if value in {".", ".."} or any(part in value for part in ("/", "\\", "\x00")):
                     raise HTTPException(422, "Invalid provider or service name")
         if name == "apply_fix":
+            self.require_writable(args["repo_id"])
             extra.update(self.patch_preview(args["incident_id"], args["repo_id"]))
         if name == "revert_fix":
             extra.update(self.restore_record(args["applied_action_id"]))
+            self.require_writable(extra["repo_id"])
+        if name == "repo_add":
+            extra.update(self.repo_preview(args))
+        if name == "repo_settings":
+            from aegis.repos import RepoError
+            try:
+                extra["python"] = self.repo_store.python(args["python"].strip()) or "found automatically"
+            except RepoError as exc:
+                raise HTTPException(422, str(exc)) from None
+            extra["writes"] = bool(args["writable"])
+        if name in {"repo_update", "repo_remove", "repo_settings"}:
+            entry = self.repo_store.get(args["name"])
+            if entry is None:
+                raise HTTPException(422, "Choose a repository added from the dashboard"
+                                         " (ones set in the environment are managed there)")
+            extra["target"] = entry.get("url") or entry.get("path")
         if name == "save_purpose":
             extra.update(self.purpose_draft(args["draft_action_id"]))
+        if name == "connector_add":
+            extra.update(self.connector_preview(args))
         if name == "wipe_project":
             if args["project"] != args["confirm_name"]:
                 raise HTTPException(422, "Confirm the exact project name")
@@ -224,7 +289,7 @@ class LocalOperations:
                 raise HTTPException(422, "Choose an existing project")
             st = path.stat()
             extra["directory_identity"] = [st.st_dev, st.st_ino]
-        return {"parameters": args, **extra}
+        return {"parameters": {k: v for k, v in args.items() if not k.startswith("_")}, **extra}
 
     def review(self, key: str) -> dict:
         with self.database() as db:
@@ -273,6 +338,8 @@ class LocalOperations:
                         status = "stale"
                 db.execute("UPDATE approvals SET status=?, decision=?, decided_at=? WHERE id=?",
                            (status, decision, time.time(), key))
+            if status != "executing":
+                self.secrets.pop(key, None)
             if status == "executing":
                 self.revision += 1
                 self.executor.submit(self.execute, key, row["operation"], args, json.loads(row["preview"]))
@@ -287,8 +354,16 @@ class LocalOperations:
             try:
                 if self.preview(name, args) != preview:
                     raise HTTPException(409, "The reviewed target changed")
-                result = (self.apply_fix(**args, _proposal_digest=preview["proposal_digest"])
-                          if name == "apply_fix" else self.actions[name](**args))
+                if name in SECRET_ACTIONS:
+                    held = self.secrets.pop(key, ("", 0.0))[0]
+                    if args.get("_credential") and not held:
+                        raise HTTPException(409, "The secret was not kept (Aegis restarted). Add it again.")
+                    result = self.actions[name](
+                        **{k: v for k, v in args.items() if not k.startswith("_")}, _secret=held)
+                elif name == "apply_fix":
+                    result = self.apply_fix(**args, _proposal_digest=preview["proposal_digest"])
+                else:
+                    result = self.actions[name](**args)
                 if name in {"live_brief", "reset"}:
                     result = {"ok": True}
                 status = "failed" if isinstance(result, dict) and result.get("ok") is False else "succeeded"
@@ -327,6 +402,7 @@ class LocalOperations:
         raise HTTPException(422, "The port is no longer listening")
 
     def detach(self) -> dict:
+        self._remember_watching("", "")
         self.runtime.detach_source()
         self.runtime.reset()
         self.engine.stream_provider("")
@@ -405,7 +481,16 @@ class LocalOperations:
         return {"ok": True, "spec": draft.to_dict()}
 
     def draft_fix(self, incident_id: str, repo_id: str) -> dict:
-        return self.engine.remediate(incident_id, str(self.path(self.repos, repo_id)))
+        repo = str(self.path(self.repos, repo_id))
+        # No code map (never analysed, or deleted with the project's data):
+        # read the repo first instead of answering "Analyze this project
+        # first" - the operator already said which repository to use.
+        if self.engine._load_code() is None:
+            analysed = self.engine.analyze_project(repo)
+            if not analysed.get("ok"):
+                return {"ok": False, "detail": "Could not analyze the repository first: "
+                                               + str(analysed.get("detail", ""))}
+        return self.engine.remediate(incident_id, repo)
 
     def patch_preview(self, incident_id: str, repo_id: str) -> dict:
         import subprocess
@@ -477,6 +562,169 @@ class LocalOperations:
         return self.engine.revert_fix(target["incident_id"], str(self.path(self.repos, target["repo_id"])),
                                       backup, target["files"])
 
+    # -- repositories ----------------------------------------------------------
+
+    @property
+    def repos(self) -> dict[str, Path]:
+        """Every repository Aegis may read: environment ones, then dashboard ones."""
+        return {**self.env_repos, **self.repo_store.paths()}
+
+    def repository_details(self) -> list[dict]:
+        rows = [{"name": name, "kind": "environment", "target": str(path),
+                 "branch": "", "writable": True, "has_token": False, "present": path.is_dir()}
+                for name, path in self.env_repos.items()]
+        return rows + self.repo_store.list()
+
+    def require_writable(self, repo_id: str) -> None:
+        if repo_id in self.env_repos:
+            return
+        if not self.repo_store.writable(repo_id):
+            raise HTTPException(422, "This repository is read-only in Aegis. Apply the drafted"
+                                     " patch yourself, or add the repository again with writing allowed.")
+
+    def repo_preview(self, args: dict) -> dict:
+        from aegis.repos import RepoError, git_dirty
+        try:
+            self.repo_store.check_name(args["name"], set(self.repos))
+            chosen = self.repo_store.python(args["python"].strip())
+            if args["kind"] == "local":
+                if not args["path"].strip():
+                    raise RepoError("Enter the folder's full path")
+                folder = self.repo_store.local_folder(args["path"].strip())
+                dirty = git_dirty(folder)
+                return {"folder": str(folder), "writes": bool(args["writable"]),
+                        "git": dirty is not None, "uncommitted_changes": bool(dirty),
+                        "python": chosen or "found automatically"}
+            if not args["url"].strip():
+                raise RepoError("Enter the git URL")
+            self.repo_store.remote(args["url"].strip(), args["branch"].strip())
+            return {"clones_into": str(self.repo_store.clones / args["name"]),
+                    "writes": bool(args["writable"]),
+                    "python": chosen or "none yet: a clone has no virtualenv, set one in Settings",
+                    "credential": "provided" if args.get("_credential") else "none"}
+        except RepoError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    def repo_add(self, name: str, kind: Literal["local", "git"], path: str = "", url: str = "",
+                 branch: str = "", python: str = "", writable: bool = False,
+                 _secret: str = "") -> dict:
+        """Add a repository from the dashboard. Read-only unless `writable`."""
+        from aegis.repos import RepoError
+        try:
+            if kind == "local":
+                result = self.repo_store.add_local(name, path.strip(), writable, python.strip())
+            else:
+                result = self.repo_store.add_git(name, url.strip(), branch.strip(), writable,
+                                                 _secret, python.strip())
+        except RepoError as exc:
+            return {"ok": False, "detail": str(exc)}
+        self._sync_interpreters()
+        return result
+
+    def repo_settings(self, name: str, python: str = "", writable: bool = False) -> dict:
+        """Which Python runs this repository's code, and whether Apply may write."""
+        from aegis.repos import RepoError
+        try:
+            result = self.repo_store.configure(name, python.strip(), writable)
+        except RepoError as exc:
+            return {"ok": False, "detail": str(exc)}
+        self._sync_interpreters()
+        return result
+
+    def _sync_interpreters(self) -> None:
+        from aegis.l8_action import runner
+        runner.INTERPRETERS.clear()
+        runner.INTERPRETERS.update(self.repo_store.interpreters())
+
+    def repo_update(self, name: str) -> dict:
+        from aegis.repos import RepoError
+        try:
+            return self.repo_store.update(name)
+        except RepoError as exc:
+            return {"ok": False, "detail": str(exc)}
+
+    def repo_remove(self, name: str) -> dict:
+        from aegis.repos import RepoError
+        try:
+            result = self.repo_store.remove(name)
+        except RepoError as exc:
+            return {"ok": False, "detail": str(exc)}
+        self._sync_interpreters()
+        return result
+
+    def connector_add(self, name: str, kind: Literal["opik", "signoz", "mcp"], url: str = "",
+                      workspace: str = "", project: str = "", service_names: str = "",
+                      preset: str = "", command: str = "", logs_tool: str = "",
+                      environment: str = "", secret_env: str = "", _secret: str = "") -> dict:
+        """Register a connector from the dashboard. The secret arrives separately
+        from the reviewed parameters and goes only into the connector store."""
+        entry: dict = {"name": name, "kind": kind}
+        if kind == "opik":
+            from aegis.l1_ingestion.opik import parse_service_names
+            entry.update(base_url=url, workspace=workspace, project=project,
+                         service_names=parse_service_names(service_names), api_key=_secret)
+        elif kind == "signoz":
+            entry.update(base_url=url, api_key=_secret)
+        else:
+            import shlex
+            from aegis.l1_ingestion.providers import MCP_PRESETS
+            spec = MCP_PRESETS.get(preset) or {}
+            env = parse_environment(environment)
+            # A preset says where this server expects the form's fields:
+            # opik-mcp reads the workspace from OPIK_WORKSPACE and takes the
+            # project as a project_name argument on every call.
+            if workspace and spec.get("workspace_env"):
+                env.setdefault(spec["workspace_env"], workspace)
+            secret_env = secret_env or spec.get("secret_env", "")
+            if _secret:
+                env[secret_env] = _secret
+            arguments = None
+            if project and spec.get("project_argument"):
+                arguments = {**spec.get("arguments", {}), spec["project_argument"]: project}
+            if spec.get("adapter") == "opik":
+                from aegis.l1_ingestion.opik import parse_service_names
+                entry["service_names"] = parse_service_names(service_names) or None
+            entry.update(preset=preset, command=shlex.split(command) if command else None,
+                         logs_tool=logs_tool, env=env or None, arguments=arguments,
+                         secret_env=secret_env if _secret else "")
+        return self.engine.add_provider(entry)
+
+    def connector_preview(self, args: dict) -> dict:
+        name, kind = args["name"], args["kind"]
+        if not CONNECTOR_NAME.fullmatch(name):
+            raise HTTPException(422, "Use a lowercase name of letters, digits, - or _ (it names the project)")
+        url = args["url"].strip()
+        if url and not url.startswith(("http://", "https://")):
+            raise HTTPException(422, "The URL must start with http:// or https://")
+        extra: dict = {"credential": "provided" if args.get("_credential") else "none"}
+        if kind == "signoz" and not url:
+            raise HTTPException(422, "Enter the SigNoz URL")
+        if kind == "mcp":
+            import shlex
+            from aegis.l1_ingestion.providers import MCP_PRESETS, McpClient
+            preset = MCP_PRESETS.get(args["preset"]) if args["preset"] else None
+            if args["preset"] and preset is None:
+                raise HTTPException(422, "Unknown MCP preset")
+            try:
+                command = shlex.split(args["command"]) if args["command"] else list(
+                    (preset or {}).get("command", []))
+            except ValueError:
+                raise HTTPException(422, "The command could not be parsed") from None
+            if not command:
+                raise HTTPException(422, "Enter the command that starts the MCP server")
+            if not (args["logs_tool"] or (preset or {}).get("logs_tool")):
+                raise HTTPException(422, "Enter the MCP tool that returns log records")
+            secret_env = args["secret_env"] or (preset or {}).get("secret_env", "")
+            if args.get("_credential") and not ENV_NAME.fullmatch(secret_env):
+                raise HTTPException(422, "Name the environment variable the secret goes in, e.g. OPIK_API_KEY")
+            parse_environment(args["environment"])
+            # What will run on this server, exactly, is what the reviewer approves.
+            extra["runs"] = command
+            extra["installed"] = McpClient.resolve(command[0]) is not None
+        if any(row["name"] == name for row in self.engine.providers()["providers"]):
+            extra["replaces"] = name
+        return extra
+
     def provider_add(self, profile_id: str) -> dict:
         # Profiles are operator configuration, never agent or browser inputs.
         profile = self.provider_profiles.get(profile_id)
@@ -492,7 +740,38 @@ class LocalOperations:
             self.engine.hypotheses = {}
             self.engine.outcomes = {}
             self.engine._spec = None
+            self._remember_watching(name, service)
         return result
+
+    def _remember_watching(self, name: str, service: str) -> None:
+        try:
+            if name:
+                self.watching_file.write_text(json.dumps({"name": name, "service": service}))
+            else:
+                self.watching_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def resume_watching(self) -> dict:
+        """Start watching again what was being watched before a restart.
+
+        Reaching the connector takes a network call, so the caller runs this
+        off the startup path. A connector removed meanwhile is forgotten."""
+        try:
+            saved = json.loads(self.watching_file.read_text())
+        except (OSError, ValueError):
+            return {"ok": False, "detail": "nothing was being watched"}
+        name = str(saved.get("name") or "")
+        if not any(row["name"] == name for row in self.engine.providers()["providers"]):
+            self._remember_watching("", "")
+            return {"ok": False, "detail": f"connector {name} no longer exists"}
+        for _ in range(15):
+            try:
+                with self.operation():
+                    return self.provider_stream(name, str(saved.get("service") or ""))
+            except HTTPException:
+                time.sleep(2)          # the dashboard is mid-request; try again
+        return {"ok": False, "detail": "Aegis stayed busy; watch the connector again"}
 
     def wipe_project(self, project: str, confirm_name: str) -> dict:
         if project != confirm_name:
@@ -509,11 +788,12 @@ class LocalOperations:
             engine["run_strips"] = {run["trace_id"]: strip(run) for run in Workspace(engine).runs}
         providers = self.engine.providers()
         providers["providers"] = [
-            {key: row[key] for key in ("name", "kind", "has_key", "status")}
+            {key: row[key] for key in ("name", "kind", "target", "has_key", "status")}
             for row in providers["providers"]
         ]
         return {"aegis": engine, "runtime": redact_runtime(self.runtime.wire_snapshot()),
                 "sources": list(self.sources), "repositories": list(self.repos),
+                "repository_details": self.repository_details(),
                 "providers": providers,
                 "provider_profiles": list(self.provider_profiles),
                 "actions": self.action_schemas,

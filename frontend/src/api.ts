@@ -1,7 +1,7 @@
 export type Data = Record<string, unknown>;
 
 export interface ActionSchema {
-  properties?: Record<string, { type?: string; default?: unknown }>;
+  properties?: Record<string, { type?: string; default?: unknown; enum?: string[]; format?: string; writeOnly?: boolean }>;
   required?: string[];
 }
 
@@ -94,8 +94,10 @@ export interface Snapshot {
   };
   sources: string[];
   repositories: string[];
+  repository_details?: { name: string; kind: string; target: string; branch?: string; writable: boolean; has_token: boolean; present: boolean; python?: string }[];
   providers: {
-    providers: { name: string; kind: string; status: string }[];
+    providers: { name: string; kind: string; status: string; target?: string; has_key?: boolean }[];
+    presets?: { id: string; label: string; env_hint: string }[];
     streaming_from?: string;
   };
   provider_profiles: string[];

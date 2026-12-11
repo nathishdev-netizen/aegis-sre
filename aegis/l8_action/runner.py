@@ -92,6 +92,94 @@ class RunResult:
     detail: str = ""
 
 
+def repair_hunks(work: Path, patch_text: str) -> str:
+    """Rewrite each hunk's @@ header from where its OLD side actually is.
+
+    Model diffs get the hunk body right and the header wrong - no numbers at
+    all ("@@"), or counts that do not add up - and patch(1) then refuses the
+    whole thing as malformed. A hunk's old side (its context and removed
+    lines, in order) is a block of the file; when that block occurs exactly
+    once, the correct header follows from where it is, and the file's own
+    text replaces the model's copy of those lines so whitespace cannot stop
+    it. Returns "" when any hunk cannot be placed exactly once - nothing is
+    guessed.
+    """
+    out: list[str] = []
+    file_lines: list[str] = []
+    hunk: list[str] = []
+
+    def place() -> bool:
+        if not hunk:
+            return True
+        old = [(i, line) for i, line in enumerate(hunk) if line[:1] in (" ", "-")]
+        wanted = [line[1:].strip() for _, line in old]
+        starts = [s for s in range(len(file_lines) - len(wanted) + 1)
+                  if all(file_lines[s + k].strip() == wanted[k] for k in range(len(wanted)))]
+        if len(wanted) == 0 or len(starts) != 1:
+            return False
+        start = starts[0]
+        body, k = [], 0
+        for line in hunk:
+            if line[:1] in (" ", "-"):
+                body.append(line[0] + file_lines[start + k])
+                k += 1
+            else:
+                body.append(line)
+        # Real context on both sides, as diff -u writes it: a hunk with no
+        # leading context is taken by patch(1) as anchored at the top of the
+        # file, and fails anywhere else.
+        before = file_lines[max(0, start - 3):start]
+        after = file_lines[start + len(wanted):start + len(wanted) + 3]
+        body = [" " + line for line in before] + body + [" " + line for line in after]
+        old_count = len(before) + len(wanted) + len(after)
+        new_count = len(before) + sum(1 for line in hunk if line[:1] in (" ", "+")) + len(after)
+        first = start - len(before) + 1
+        out.append(f"@@ -{first},{old_count} +{first},{new_count} @@")
+        out.extend(body)
+        return True
+
+    for raw in (patch_text or "").splitlines():
+        if raw.startswith("--- "):
+            if not place():
+                return ""
+            hunk = []
+            out.append(raw)
+        elif raw.startswith("+++ "):
+            out.append(raw)
+            name = raw[4:].strip()
+            name = name[2:] if name.startswith("b/") else name
+            try:
+                file_lines = (work / name).read_text(errors="replace").splitlines()
+            except OSError:
+                return ""
+        elif raw.startswith("@@"):
+            if not place():
+                return ""
+            hunk = []
+        elif raw[:1] in (" ", "-", "+") or raw == "":
+            hunk.append(raw if raw else " ")
+    if not place():
+        return ""
+    return "\n".join(out) + "\n"
+
+
+def _by_hunk_line(candidates: list[int], hunk_line: int | None) -> list[int]:
+    """A tie narrowed by the line the hunk header states, when exactly one
+    candidate sits within a few lines of it. A model reads its line numbers
+    off the numbered excerpts, so the header is usually right even when its
+    counts are not: "except Exception:" occurs seven times in Paideia's
+    main.py and the header said 589 for the one at 592. Only ever narrows a
+    tie of exact text matches; the patched code must still compile and turn
+    the reproducer from failing to passing."""
+    if len(candidates) <= 1 or not hunk_line:
+        return candidates
+    near = [i for i in candidates if abs((i + 1) - hunk_line) <= HUNK_HEADER_SLACK]
+    return near if len(near) == 1 else candidates
+
+
+HUNK_HEADER_SLACK = 4
+
+
 def _tolerant_apply(work: Path, patch_text: str, *,
                     near_line: int | None = None,
                     near_file: str = "") -> tuple[bool, str]:
@@ -127,6 +215,8 @@ def _tolerant_apply(work: Path, patch_text: str, *,
     minus: list[str] = []
     plus: list[str] = []
 
+    hunk_line = None
+
     def flush() -> str | None:
         nonlocal minus, plus
         if current_file is None or not minus:
@@ -158,6 +248,7 @@ def _tolerant_apply(work: Path, patch_text: str, *,
                         if abs((i + 1) - near_line) <= PROXIMITY_LINES]
                 if len(near) == 1:
                     starts = near
+            starts = _by_hunk_line(starts, hunk_line)
             if len(starts) == 1:
                 targets = list(range(starts[0], starts[0] + len(minus)))
 
@@ -170,6 +261,7 @@ def _tolerant_apply(work: Path, patch_text: str, *,
                         if abs((i + 1) - near_line) <= PROXIMITY_LINES]
                 if len(near) == 1:
                     hits = near
+            hits = _by_hunk_line(hits, hunk_line)
             if len(hits) != 1:
                 return f"{len(hits)} matches for {wanted[:40]!r} - not unique"
             targets.append(hits[0])
@@ -236,6 +328,8 @@ def _tolerant_apply(work: Path, patch_text: str, *,
             error = flush()
             if error:
                 return False, error
+            stated = re.match(r"@@ -(\d+)", raw)
+            hunk_line = int(stated.group(1)) if stated else None
     error = flush()
     if error:
         return False, error
@@ -243,8 +337,109 @@ def _tolerant_apply(work: Path, patch_text: str, *,
 
 
 _VENV_NAMES = (".venv", "venv", "env", ".virtualenv")
+# Interpreters chosen by the operator per repository (resolved repo path ->
+# python). A git clone carries no virtualenv - they are never committed - so
+# the search below finds nothing in it and falls back to a bare python3 that
+# cannot import the project. Set from the dashboard's repository settings.
+INTERPRETERS: dict[str, str] = {}
 # Directories the last venv search walked, nearest-first.
 _SEARCH: list = []
+
+
+# Code a model wrote runs with NO network. Without this a reproducer reached a
+# real Redis on the operator's machine (127.0.0.1:6379) through the project's
+# graph client and sent it commands. Reproducers stand in for every outside
+# call anyway, so a blocked connection is the correct outcome: it fails loudly
+# ("Operation not permitted") instead of touching a database.
+_MACOS_PROFILE = ("(version 1)(allow default)"
+                  "(deny network-outbound (remote ip))"
+                  "(deny network-inbound (local ip))"
+                  "(deny network-bind (local ip))")
+
+
+def isolated(command: list[str]) -> tuple[list[str], str]:
+    """`command` wrapped so it has no network, and how ("" when it could not be).
+
+    AEGIS_SANDBOX_NETWORK=allow turns this off, for a project whose tests are
+    known to need a local service.
+    """
+    import shutil
+    import sys as _sys
+    if os.environ.get("AEGIS_SANDBOX_NETWORK", "").lower() == "allow":
+        return command, ""
+    if _sys.platform == "darwin" and shutil.which("sandbox-exec"):
+        return ["sandbox-exec", "-p", _MACOS_PROFILE, *command], "sandbox-exec"
+    if _sys.platform.startswith("linux") and shutil.which("unshare"):
+        probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True)
+        if probe.returncode == 0:
+            return ["unshare", "-rn", *command], "unshare"
+    return command, ""
+
+
+_ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+PLACEHOLDER = "aegis-sandbox-placeholder"
+# How code says a setting is missing: "X is not set", os.environ["X"], pydantic.
+# One name or a list ("FRAPPE_API_KEY / FRAPPE_API_SECRET are not set").
+_SETTING_NAME = r"[A-Z][A-Z0-9_]{2,}"
+_MISSING_SETTING = re.compile(
+    rf"((?:{_SETTING_NAME}(?:\s*[/,&]\s*|\s+(?:and|or)\s+)?)+)\s+"
+    r"(?:is|are) (?:not set|required|missing|not configured)|must be set"
+    rf"|KeyError: '({_SETTING_NAME})'"
+    rf"|(?:environment variable|env var)[^A-Z]{{0,20}}({_SETTING_NAME})")
+
+
+def placeholder_settings(repo: Path, hint: str = "",
+                         only: set[str] | None = None) -> dict[str, str]:
+    """The settings a project's code expects, with placeholder values.
+
+    `only` limits them to the names the code has actually demanded: filling
+    every setting also filled telemetry keys (OPIK_API_KEY), and the project
+    then tried to send traces from the sandbox. A setting is only given a
+    placeholder once the code refuses to run without it.
+
+    A project often refuses to import without its configuration -
+    Paideia's config.py raises "AGENT_PLATFORM_SECRET is not set" - and a
+    sandbox, by design, carries none of the operator's environment. The
+    project's own .env.example names every setting; filling the empty ones
+    with a placeholder lets the code load while no real secret ever reaches
+    code a model wrote. The real .env is never read. Values the example
+    states itself (a localhost URL, a flag) are kept: they are already
+    committed to the repository.
+    """
+    folders = []
+    if hint:
+        here = (repo / hint).parent
+        while str(here).startswith(str(repo)) and here != here.parent:
+            folders.append(here)
+            if here == repo:
+                break
+            here = here.parent
+    folders.append(repo)
+    settings: dict[str, str] = {}
+    for folder in reversed(dict.fromkeys(folders)):      # root first, nearest wins
+        example = folder / ".env.example"
+        try:
+            lines = example.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            match = _ENV_LINE.match(line)
+            if not match or line.lstrip().startswith("#"):
+                continue
+            value = match.group(2).split(" #")[0].strip().strip("'\"")
+            settings[match.group(1)] = value or PLACEHOLDER
+    if only is not None:
+        return {name: settings.get(name, PLACEHOLDER) for name in only}
+    return settings
+
+
+def missing_settings(output: str) -> list[str]:
+    """The settings a failed run said it needs (possibly several), or []."""
+    found = _MISSING_SETTING.search(output or "")
+    if not found:
+        return []
+    text = next((g for g in found.groups() if g), "")
+    return re.findall(_SETTING_NAME, text)
 
 
 def _interpreter_for(repo: Path, hint: str = "") -> str:
@@ -262,6 +457,9 @@ def _interpreter_for(repo: Path, hint: str = "") -> str:
     evidence mapped to, so the search starts where the code being fixed
     actually lives and walks up from there.
     """
+    chosen = INTERPRETERS.get(str(Path(repo).resolve()))
+    if chosen and Path(chosen).is_file():
+        return chosen
     starts = []
     if hint:
         here = (repo / hint).parent if not hint.startswith("/") else Path(hint).parent
@@ -339,6 +537,11 @@ class TestRunner:
         # break a textual tie the model itself cannot reliably avoid
         # creating (see PROXIMITY_LINES).
         self.hint_line = hint_line
+        # Settings the project's code demanded, given placeholders; learnt by
+        # smoke_test so later runs - reproducer, patched code - load too.
+        self.settings: set[str] = set()
+        # How the last run was cut off from the network ("" = it was not).
+        self.network_isolation = ""
 
     def _repo_size(self) -> int:
         # os.walk (not Path.rglob) because dirnames can be pruned IN PLACE -
@@ -371,7 +574,18 @@ class TestRunner:
         module = _dotted_module(self.repo, self.hint)
         probe = (f"import {module}\nprint('ok')\n" if module
                  else "print('ok')\n")
-        return self.run("aegis_smoke.py", probe)
+        result = self.run("aegis_smoke.py", probe)
+        # A project that will not import without a setting says which one;
+        # give exactly that one a placeholder and try again.
+        for _ in range(12):
+            if not result.executed or result.exit_code == 0:
+                break
+            names = set(missing_settings(result.output)) - self.settings
+            if not names:
+                break
+            self.settings |= names
+            result = self.run("aegis_smoke.py", probe)
+        return result
 
     def run(self, test_filename: str, test_content: str,
             patch_text: str = "") -> RunResult:
@@ -406,6 +620,15 @@ class TestRunner:
                     ["/usr/bin/patch", "-p1", "--forward", "--silent"],
                     input=patch_text, text=True, cwd=work,
                     capture_output=True, timeout=TIMEOUT_S)
+                if patched.returncode != 0:
+                    # Right body, wrong header: rebuild the headers from where
+                    # each hunk's old side really is and let patch(1) try again.
+                    repaired = repair_hunks(work, patch_text)
+                    if repaired:
+                        patched = subprocess.run(
+                            ["/usr/bin/patch", "-p1", "--forward", "--silent"],
+                            input=repaired, text=True, cwd=work,
+                            capture_output=True, timeout=TIMEOUT_S)
                 if patched.returncode != 0:
                     # Model diffs are notoriously loose with context: the
                     # first live run's hunk omitted a trailing comment on the
@@ -447,11 +670,14 @@ class TestRunner:
             # unpatched code (proving nothing) or fails to find it at all.
             # Pointing it at the copy is what makes before/after mean
             # anything.
+            command, how = isolated([_interpreter_for(self.repo, self.hint), test_filename])
+            self.network_isolation = how
             completed = subprocess.run(
-                [_interpreter_for(self.repo, self.hint), test_filename],
+                command,
                 cwd=root, text=True,
                 capture_output=True, timeout=TIMEOUT_S,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                env={**placeholder_settings(self.repo, self.hint, self.settings),
+                     "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                      # ONLY the import root. Adding the repo root as well
                      # looks harmless and is not: paideia has a top-level
                      # agents/ that shadows services/chatbot/agents/, so

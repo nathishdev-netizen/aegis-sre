@@ -359,13 +359,18 @@ def test_the_prompts_carry_no_stray_format_placeholders():
     placeholder. Writing an f-string example into the guidance - `f"lead:{x}"`
     - turned every real propose() call into KeyError: 'x'. The prompts are only
     formatted at call time, so nothing catches this until a live run fails."""
-    from aegis.l8_action.remediate import _PATCH_PROMPT, _REPRODUCER_PROMPT
+    from aegis.l8_action.remediate import (
+        _LATENCY_PATCH, _LATENCY_REPRODUCER, _PATCH_PROMPT, _REPRODUCER_PROMPT)
 
     _REPRODUCER_PROMPT.format(
         diagnosis="d", evidence="e", locations="l", excerpts="x",
-        import_root="r", import_file="f", import_stmt="s")
+        import_root="r", import_file="f", import_stmt="s", latency_rules="")
     _PATCH_PROMPT.format(
-        diagnosis="d", locations="l", excerpts="e", reproducer="r", max_lines=12)
+        diagnosis="d", locations="l", excerpts="e", reproducer="r", max_lines=12,
+        latency_rules="")
+    terms = {"measured": "m", "delay_s": 20, "budget_s": 3.0, "patch_timeout_s": 1.5}
+    _LATENCY_REPRODUCER.format(**terms)
+    _LATENCY_PATCH.format(**terms)
 
 
 def test_overlap_walks_a_logged_line_back_to_its_format_string():

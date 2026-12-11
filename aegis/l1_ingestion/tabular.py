@@ -26,9 +26,14 @@ from typing import Any
 _TIME = ("start_time", "timestamp", "time", "created_at", "start")
 _NAME = ("name", "operation", "span_name", "endpoint", "tool")
 _DURATION = ("duration_ms", "duration", "latency_ms", "elapsed_ms", "took_ms")
-_ERROR = ("error_type", "error", "status_code", "level", "exception")
+_ERROR = ("error_type", "error", "error_info", "status_code", "level", "exception")
 _COST = ("total_estimated_cost", "cost", "total_cost", "estimated_cost")
-_ID = ("id", "trace_id", "span_id", "request_id")
+# trace_id first: in a table of SPANS, `id` is the span's own id, and joining
+# on it made every span a run of one. A table of traces has no trace_id
+# column, so it still falls back to `id`.
+_ID = ("trace_id", "id", "span_id", "request_id")
+# Facts a row may carry that detection and questions use, kept as key=value.
+_EXTRA = ("model", "provider", "type", "environment")
 
 _SEPARATOR = re.compile(r"\s*\|\s*")
 
@@ -121,6 +126,28 @@ def flatten_fields(record: dict, prefix: str = "") -> list[str]:
     return pairs
 
 
+def _error_summary(value: str) -> str:
+    """The cause, not the whole traceback: a JSON error_info cell carries a
+    multi-kilobyte traceback whose first line names what went wrong."""
+    text = value
+    if value.startswith("{"):
+        try:
+            import json
+            data = json.loads(value)
+            text = (data.get("message") or str(data.get("traceback", "")).split("Traceback")[0]
+                    or data.get("exception_type") or value)
+        except (ValueError, AttributeError):
+            pass
+    text = re.sub(r"\s+", " ", str(text)).strip().replace('"', "'")
+    return text[:200] + ("…" if len(text) > 200 else "")
+
+
+def _tokens(value: str) -> str:
+    """total_tokens out of a usage cell such as {"total_tokens": 3500, ...}."""
+    found = re.search(r'"?total_tokens"?\s*[:=]\s*(\d+)', value)
+    return found.group(1) if found else ""
+
+
 def to_log_lines(text: str) -> list[str]:
     """Re-emit a vendor's table as conventional log lines.
 
@@ -137,6 +164,8 @@ def to_log_lines(text: str) -> list[str]:
     error_at = _index_of(headers, _ERROR)
     cost_at = _index_of(headers, _COST)
     id_at = _index_of(headers, _ID)
+    usage_at = _index_of(headers, ("usage",))
+    extras = [(name, headers.index(name)) for name in _EXTRA if name in headers]
 
     lines: list[str] = []
     seen_header = False
@@ -169,7 +198,15 @@ def to_log_lines(text: str) -> list[str]:
             unit = "ms" if "ms" in headers[duration_at] else "s"
             parts.append(f"in {duration}{unit}")
         if error and level == "ERROR":
-            parts.append(f"error={error}")
+            summary = _error_summary(error)
+            parts.append(f'error="{summary}"' if " " in summary else f"error={summary}")
+        for key, index in extras:
+            value = cell(index)
+            if value and " " not in value and value.lower() not in ("none", "null"):
+                parts.append(f"{key}={value}")
+        tokens = _tokens(cell(usage_at))
+        if tokens:
+            parts.append(f"tokens={tokens}")
         cost = cell(cost_at)
         if cost:
             parts.append(f"cost={cost}")

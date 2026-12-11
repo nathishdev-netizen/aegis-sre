@@ -159,6 +159,15 @@ class Fingerprinter:
         return node["__leaf__"]
 
     _STATUS_CLASS = re.compile(r"^sc[1-5]xx$")
+    # In a STRUCTURED line (one carrying key=value fields) the bare words
+    # before the fields are names - level, service, operation - and two
+    # different names are never one template. Ten LangGraph steps sharing a
+    # line shape ("INFO langgraph <step> trace_id=… step=… in …ms") became
+    # one template named after the first, so a run's flow collapsed to a
+    # single step. Free text ("User alice logged in") has no fields and
+    # still merges, so names of people and things do not explode templates.
+    _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
+    _NAME_POSITIONS = 4
 
     @classmethod
     def _similarity(cls, tokens: list[str], template: list[str]) -> float:
@@ -170,11 +179,15 @@ class Fingerprinter:
         a 502 storm was statistically invisible."""
         if not template:
             return 0.0
+        structured = any("=" in token for token in tokens)
         agreed = 0
-        for token, slot in zip(tokens, template):
+        for position, (token, slot) in enumerate(zip(tokens, template)):
             if token == slot or slot == WILDCARD:
                 agreed += 1
             elif cls._STATUS_CLASS.match(token) and cls._STATUS_CLASS.match(slot):
+                return 0.0
+            elif (structured and position < cls._NAME_POSITIONS
+                  and cls._NAME.match(token) and cls._NAME.match(slot)):
                 return 0.0
         return agreed / len(template)
 

@@ -31,7 +31,8 @@ from typing import Any
 
 from aegis.l8_action import fasttests
 from aegis.l8_action.runner import (
-    _import_root, _interpreter_for, _tolerant_apply)
+    _import_root, _interpreter_for, _tolerant_apply, isolated, missing_settings,
+    placeholder_settings)
 
 TEST_TIMEOUT_S = 900
 
@@ -220,20 +221,29 @@ def verify_with_reproducer(repo: Path, reproducer: str,
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(reproducer)
-        try:
-            completed = subprocess.run(
-                [_interpreter_for(repo, hint), target.name],
-                cwd=root, text=True, capture_output=True, timeout=120,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                     "HOME": os.environ.get("HOME", str(repo)),
-                     "PYTHONPATH": str(root),
-                     "PYTHONDONTWRITEBYTECODE": "1"},
-            )
-        except subprocess.TimeoutExpired:
-            return False, "the reproducer did not finish within 120s"
-        except (OSError, subprocess.SubprocessError) as exc:
-            return False, f"could not run the reproducer: {exc}"
-        output = (completed.stdout + completed.stderr)[-2000:]
+        # Settings the code demands get placeholders, one at a time, exactly
+        # as in the sandbox (TestRunner.smoke_test).
+        demanded: set[str] = set()
+        for _ in range(12):
+            try:
+                completed = subprocess.run(
+                    isolated([_interpreter_for(repo, hint), target.name])[0],
+                    cwd=root, text=True, capture_output=True, timeout=120,
+                    env={**placeholder_settings(repo, hint, demanded),
+                         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                         "HOME": os.environ.get("HOME", str(repo)),
+                         "PYTHONPATH": str(root),
+                         "PYTHONDONTWRITEBYTECODE": "1"},
+                )
+            except subprocess.TimeoutExpired:
+                return False, "the reproducer did not finish within 120s"
+            except (OSError, subprocess.SubprocessError) as exc:
+                return False, f"could not run the reproducer: {exc}"
+            output = (completed.stdout + completed.stderr)[-2000:]
+            names = set(missing_settings(output) if completed.returncode else []) - demanded
+            if not names:
+                break
+            demanded |= names
         return completed.returncode == 0, output
     finally:
         # Never leave our own test file behind in the user's repo.

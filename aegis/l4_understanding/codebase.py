@@ -121,6 +121,21 @@ class CodeAnalysis:
     # len()/log.info() noise never pollutes a flow
     defined: set[str] = field(default_factory=set)
     skipped: list[str] = field(default_factory=list)
+    # function -> where it is defined (first definition seen), so a step that
+    # telemetry names can be traced to a file and a line
+    locations: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # step name -> function, from registrations such as LangGraph's
+    # add_node("generate", _generate_node_factory(writer)): the name a trace
+    # reports is the registered one, not the function's
+    registered: dict[str, str] = field(default_factory=dict)
+
+    def definitions(self) -> dict[str, dict[str, Any]]:
+        """Every name telemetry may use for code here -> {file, line, function}."""
+        found = {name: {**where, "function": name} for name, where in self.locations.items()}
+        for step, function in self.registered.items():
+            if function in self.locations and step not in found:
+                found[step] = {**self.locations[function], "function": function}
+        return found
 
     # -- derived -------------------------------------------------------------
 
@@ -171,6 +186,7 @@ class CodeAnalysis:
             "external_calls": [c.to_dict() for c in self.external_calls],
             "log_statements": [l.to_dict() for l in self.log_statements],
             "calls": self.calls, "defined": sorted(self.defined),
+            "definitions": self.definitions(),
             "skipped": self.skipped,
             "dependencies": self.dependencies(),
         }
@@ -199,6 +215,7 @@ class _PyVisitor(ast.NodeVisitor):
     def _visit_func(self, node) -> None:
         name = node.name
         self.analysis.defined.add(name)
+        self.analysis.locations.setdefault(name, {"file": self.rel, "line": node.lineno})
         for deco in node.decorator_list:
             self._maybe_route(deco, name, node.lineno)
         self.func_stack.append(name)
@@ -248,6 +265,13 @@ class _PyVisitor(ast.NodeVisitor):
 
         if callee:
             self.analysis.calls.setdefault(current, []).append(callee)
+        if callee == "add_node" and len(node.args) >= 2 \
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            target = node.args[1]
+            if isinstance(target, ast.Call):       # add_node("x", factory(...))
+                target = target.func
+            if isinstance(target, ast.Name):
+                self.analysis.registered.setdefault(node.args[0].value, target.id)
 
         has_timeout = any(k.arg == "timeout" for k in node.keywords)
         url = self._url_in(node)

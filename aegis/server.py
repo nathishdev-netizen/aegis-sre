@@ -182,6 +182,7 @@ class AegisApp:
         self.provider_source = ""
         self.provider_recent: list[dict] = []
         self._provider_seen: set[str] = set()
+        self._provider_high_water = ""
         self._lock = threading.Lock()
         self._spec: FlowSpec | None = None
         self.code_analysis: dict | None = None
@@ -287,13 +288,18 @@ class AegisApp:
                 self.project = ""
                 self.provider_recent = []
                 self._provider_seen = set()
+                self._provider_high_water = ""
             self.provider_source = ""
             self.provider_service = ""
             return {"ok": True, "streaming_from": ""}
         check = self.registry.check(name)
         if not check.get("ok"):
             return {"ok": False, "detail": check.get("detail", "provider unreachable")}
-        project = f"{name}:{service}" if service else name
+        # "" is every service; "a" one; "a,b" a chosen few. Sorted and
+        # de-duplicated so the same choice always lands in the same project.
+        chosen = sorted({part.strip() for part in str(service or "").split(",") if part.strip()})
+        service = ",".join(chosen)
+        project = f"{name}:{'+'.join(chosen)}" if chosen else name
         with self._lock:
             if self.pipeline is not None:
                 try:
@@ -309,13 +315,15 @@ class AegisApp:
             self.hypotheses = {}
             self._spec = None
             self._provider_seen = set()
+            self._provider_high_water = ""
             self.provider_recent = []
         self.provider_source = name
         self.provider_service = service
         self.pull_provider()
         return {"ok": True, "streaming_from": name, "project": project}
 
-    def _pull_every_service(self, provider, window: int, budget: int) -> list:
+    def _pull_every_service(self, provider, window: int, budget: int,
+                            only: list[str] | None = None) -> list:
         """One query PER SERVICE, so a quiet service is not drowned out.
 
         A single unfiltered query returns the newest N records, and the busy
@@ -328,8 +336,13 @@ class AegisApp:
         query per service per poll, which is why connectors are polled every
         twenty ticks rather than every one.
         """
-        listed = self.registry.services(self.provider_source)
-        names = [s["name"] for s in (listed.get("services") or []) if s.get("name")]
+        if only:
+            # A chosen few: asked by name, so one that is quiet this week is
+            # still read rather than dropped for missing from the listing.
+            names = list(only)
+        else:
+            listed = self.registry.services(self.provider_source)
+            names = [s["name"] for s in (listed.get("services") or []) if s.get("name")]
         if not names:
             # Cannot enumerate - fall back to the old single query rather than
             # return nothing.
@@ -362,24 +375,37 @@ class AegisApp:
             # new arrivals. A backend with no history simply returns less.
             first = not self._provider_seen
             service = getattr(self, "provider_service", "")
-            window = 1440 if first else 30
+            # Later polls reach back to the newest record already read, not a
+            # fixed half hour: a laptop that slept for ninety minutes, or a
+            # poll that stalled, used to lose every run older than thirty
+            # minutes for good. A gap now only delays them.
+            window = 1440 if first else self._provider_window()
             budget = 500 if first else 200
-            if service:
+            if service and "," not in service:
                 records = provider.query_logs(LogFilter(
                     service=service, since_minutes=window, limit=budget))
             else:
-                records = self._pull_every_service(provider, window, budget)
+                records = self._pull_every_service(
+                    provider, window, budget,
+                    only=[part for part in service.split(",") if part] if service else None)
         finally:
             close = getattr(getattr(provider, "client", None), "close", None)
             if close:
                 close()
         fresh = 0
+        # In time order. Pulled service by service, a day of one service used
+        # to arrive after a day of another, so the engine - which keeps the
+        # most RECENTLY ARRIVED runs - evicted one service's newest runs for
+        # another's oldest, and detectors saw time run backwards.
+        records = sorted(records, key=lambda r: r.collected_at or "")
         with self._lock:
             for record in records:
                 key = f"{record.collected_at}|{record.payload}"
                 if key in self._provider_seen:
                     continue
                 self._provider_seen.add(key)
+                if record.collected_at and record.collected_at > self._provider_high_water:
+                    self._provider_high_water = record.collected_at
                 # The newest arrivals, kept verbatim. A connector has no Live
                 # Brief (that is written by v1's runtime, which never sees these
                 # records), so without this the page could say a connector was
@@ -417,20 +443,24 @@ class AegisApp:
             if final is not None:
                 self.pipeline._commit(final)
                 fresh += 1
-                fresh += 1
-            # The normalizer holds the last line pending, waiting to see
-            # whether the next one continues it (a traceback, a folded dump).
-            # A file keeps arriving so that resolves itself; a provider poll
-            # ENDS, so without this the newest record of every poll sat
-            # invisible until the following poll twenty ticks later - and a
-            # single-record answer never appeared at all.
-            final = self.pipeline.normalizer.flush()
-            if final is not None:
-                self.pipeline._commit(final)
-                fresh += 1
             if len(self._provider_seen) > 5000:
-                self._provider_seen = set(list(self._provider_seen)[-2500:])
+                # Keys start with the record's time, so sorting keeps the
+                # NEWEST half. Slicing a set kept an arbitrary half, and a
+                # forgotten record came back as a duplicate on the next poll.
+                self._provider_seen = set(sorted(self._provider_seen)[-2500:])
         return {"ok": True, "new_records": fresh, "returned": len(records)}
+
+    def _provider_window(self) -> int:
+        """Minutes since the newest record read, plus a margin; 30 to 1440."""
+        from datetime import datetime, timezone
+        try:
+            newest = datetime.fromisoformat(self._provider_high_water.replace("Z", "+00:00"))
+            if newest.tzinfo is None:
+                newest = newest.replace(tzinfo=timezone.utc)
+            behind = (datetime.now(timezone.utc) - newest).total_seconds() / 60
+        except (ValueError, AttributeError):
+            return 30
+        return int(min(1440, max(30, behind + 10)))
 
     # -- sources -------------------------------------------------------------
 
@@ -723,8 +753,8 @@ class AegisApp:
             return {"kind": "connector", "name": name, "service": service,
                     # Name the SERVICE when one was chosen: "signoz" alone does
                     # not say which of its eight systems is being read.
-                    "label": ("streaming " + service + " via " + name) if service
-                             else ("streaming all of " + name),
+                    "label": ("streaming " + service.replace(",", ", ") + " via " + name)
+                             if service else ("streaming all of " + name),
                     "detail": service, "healthy": True}
         if path:
             # healthy was hardcoded True, so a log that could no longer be
