@@ -402,6 +402,9 @@ failure, not about whether the word X appears. A run that mentions X while succe
 means the answer is "no".
 
 Rules:
+- Lead with the answer in plain, everyday language. Put the result before your method or next steps.
+- Preserve exact service names and IDs, but explain an unavoidable technical term briefly in familiar words.
+- Write the answer as readable prose, never as raw JSON, HTML, field names or a list of internal actions.
 - Answer only from the evidence given. If the logs cannot settle it, verdict is "unknown".
 - Never treat the presence of a keyword as proof of the event the developer asked about.
 - Quote the specific lines you relied on. Every quoted line must appear verbatim in the

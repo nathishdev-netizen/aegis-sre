@@ -65,6 +65,11 @@ export interface Approval {
 }
 
 export interface Snapshot {
+  suggestions?: {
+    default: { label: string; prompt: string }[];
+    runs: Record<string, { label: string; prompt: string }[]>;
+    incidents: Record<string, { label: string; prompt: string }[]>;
+  };
   aegis: {
     attached: boolean;
     project?: string;

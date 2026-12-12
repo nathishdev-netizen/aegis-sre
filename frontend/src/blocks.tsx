@@ -40,8 +40,8 @@ function Ask({ prompt, children }: { prompt: string; children: ReactNode }) {
 export function Activity({ block, live = false }: { block: Block; live?: boolean }) {
   const steps = items<Data>(block.steps);
   return <details className="trail">
-    <summary><Check size={14} strokeWidth={2.6} />{live ? "Working through it" : `Worked through ${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
-      <span className="chip-aside">· show steps</span></summary>
+    <summary><Check size={13} />{live ? "Checking the details…" : "How I checked this"}
+      <span className="chip-aside">{steps.length} {steps.length === 1 ? "step" : "steps"}</span></summary>
     <ol>{steps.map((step, index) => <li key={index} style={{ animationDelay: `${index * 110}ms` }}>
       <span className="tick" aria-hidden="true"><Check size={11} strokeWidth={3} /></span>
       <span>{str(step.label)}{str(step.detail) && <small>{str(step.detail)}</small>}</span>
@@ -122,7 +122,9 @@ function Pattern({ block }: { block: Block }) {
 function EvidenceBlock({ block }: { block: Block }) {
   return <>
     <h3>{str(block.title) || "Evidence"}</h3>
-    <ol className="cited">{items<string>(block.lines).map((line, index) => <li key={index}><code>{str(line)}</code></li>)}</ol>
+    <details className="technical-details"><summary>View supporting log entries</summary>
+      <ol className="cited">{items<string>(block.lines).map((line, index) => <li key={index}><code>{str(line)}</code></li>)}</ol>
+    </details>
   </>;
 }
 
@@ -166,10 +168,20 @@ function IncidentBlock({ block }: { block: Block }) {
 
 function Answer({ block }: { block: Block }) {
   return <>
-    <p className="answer-text">{str(block.text)}</p>
-    {items(block.evidence).length > 0 && <ol className="cited">{items<string>(block.evidence).map((line, index) => <li key={index}><code>{str(line)}</code></li>)}</ol>}
+    {str(block.text) && <p className="answer-text">{str(block.text)}</p>}
+    {items(block.evidence).length > 0 && <details className="technical-details"><summary>View supporting log entries</summary>
+      <ol className="cited">{items<string>(block.evidence).map((line, index) => <li key={index}><code>{str(line)}</code></li>)}</ol>
+    </details>}
     {str(block.source) === "model" && <p className="muted small">Written by the configured model from the lines above.</p>}
   </>;
+}
+
+function Explanation({ block }: { block: Block }) {
+  const technical = object(block.technical);
+  return <div className="answer-explanation">
+    {str(block.text) && <p>{str(block.text)}</p>}
+    {str(technical.text) && <details className="technical-details"><summary>{str(technical.title) || "Technical details"}</summary><p>{str(technical.text)}</p></details>}
+  </div>;
 }
 
 function Review({ block }: { block: Block }) {
@@ -209,13 +221,13 @@ function Followups({ block }: { block: Block }) {
 const renderers: Record<string, (props: { block: Block }) => ReactNode> = {
   finding: Finding, stats: Stats, runs: Runs, run: RunBlock, compare: Compare, pattern: Pattern,
   evidence: EvidenceBlock, solution: Solution, incidents: Incidents, incident: IncidentBlock,
-  answer: Answer, review: Review, activity: Activity, report: Report, sources: Sources, followups: Followups,
+  answer: Answer, explanation: Explanation, review: Review, activity: Activity, report: Report, sources: Sources, followups: Followups,
   data: ({ block }) => <><h3>{str(block.title)}</h3><DataView value={block.value} /></>,
 };
-const unpinned = new Set(["followups", "review", "sources", "data", "stats", "activity"]);
+const unpinned = new Set(["followups", "review", "sources", "data", "stats", "activity", "explanation"]);
 
 /** One block, with Add to report. `source` says who produced it. */
-export function BlockView({ block, source, index }: { block: Block; source: Pin["source"]; index?: number }) {
+export function BlockView({ block, source, index, summaryShown }: { block: Block; source: Pin["source"]; index?: number; summaryShown?: string }) {
   const { snapshot } = useSession();
   const report = useReport(snapshot.aegis.project || "");
   const doc = reportName(useBrand()).toLowerCase();
@@ -225,7 +237,7 @@ export function BlockView({ block, source, index }: { block: Block; source: Pin[
   const pinnable = !unpinned.has(block.kind);
   return <section className={`block kind-${block.kind}`} data-step={index} data-block={block.id}>
     {index !== undefined && <span className="gutter mono" aria-hidden="true">{index}</span>}
-    <div className="block-body"><Render block={block} /></div>
+    <div className="block-body"><Render block={block.kind === "answer" && block.text === summaryShown ? { ...block, text: "" } : block} /></div>
     {pinnable && <button type="button" className="pin" aria-pressed={pinned} onClick={() => report.toggle(block, source)}
       title={pinned ? `Remove from ${doc}` : `Add to ${doc}`}>
       {pinned ? <BookmarkCheck size={15} /> : <BookmarkPlus size={15} />}<span>{pinned ? `In ${doc}` : `Add to ${doc}`}</span>

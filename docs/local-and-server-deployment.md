@@ -1,5 +1,113 @@
 # Aegis local and server deployment guide
 
+## Start with one command
+
+### Local development
+
+Install Python 3.10+ and Node.js 24+ once, then from the repository root run:
+
+```sh
+python3 scripts/stack.py local
+```
+
+This creates `.venv` if needed, repairs missing `pip`, installs missing dependencies, creates `.env` if
+absent, fills missing tokens, and starts Python, the Node gateway, and React in one terminal. Existing
+credentials and source settings are preserved. It waits for each service to respond before starting
+the next one, and reports failures without killing other running apps. Open **http://127.0.0.1:5173**.
+**Ctrl-C stops all three services**, including child processes. Stop the older three-terminal stack
+before using this launcher; it will refuse to use occupied ports.
+
+Startup checks the authenticated health endpoint. A saved connector may take longer to restore its
+history; dashboard state can temporarily report busy while that happens. The gateway and React
+still start, and the UI retries automatically as restoration finishes.
+
+Setup includes the existing `requirements.txt` packages so recent-run model chat works when a
+provider key is configured, as well as the `.[agent]` dependencies for FastAPI and AG-UI.
+
+After pulling dependency changes, reinstall explicitly:
+
+```sh
+python3 scripts/stack.py setup
+python3 scripts/stack.py local
+```
+
+All local settings live in the root `.env`. Missing source configuration defaults to the Shipyard
+sample. To read your logs, set `AEGIS_AGENT_SOURCES` to a JSON map of IDs to existing local file paths,
+restart, and select/approve the source in the UI. Missing local storage configuration defaults to
+`private/stack-data`. Optional ports are `AEGIS_AGENT_PORT=8601`, `AEGIS_GATEWAY_PORT=8200`, and
+`AEGIS_FRONTEND_PORT=5173`. You do not need to activate `.venv` yourself when using the launcher.
+
+### Server or EC2: Docker Compose
+
+Install Docker Engine with the Compose v2 plugin and Python 3.10+ on the server once. Node and the
+Python application dependencies are installed in the images. From a checkout of this repository:
+
+```sh
+python3 scripts/stack.py server
+```
+
+This prepares the root `.env`, builds the images, and starts the stack in the background using
+[`compose.yaml`](../compose.yaml). Services restart automatically unless stopped. It generates a
+web username/password if absent and saves them in **`private/deploy/login.txt`**, readable only by
+the current account. Read that file locally to sign in; Aegis tokens remain inside the servers.
+
+The default URL is **http://127.0.0.1:8080** on the server. From a laptop, use an SSH tunnel:
+
+```sh
+ssh -N -L 8080:127.0.0.1:8080 your-user@your-server
+```
+
+Then open **http://127.0.0.1:8080** on your laptop and use the generated login. For a public domain,
+put an HTTPS reverse proxy on the host in front of `http://127.0.0.1:8080`; preserve the Host header,
+disable response buffering, and allow long streaming requests. Users open your HTTPS domain.
+Keep the default loopback binding for 8080; expose HTTPS through the outer proxy. DNS and HTTPS
+certificates depend on your domain and must be configured separately.
+
+The Compose request path is **browser → Nginx (React files, login and `/api`) → Node gateway → Python**.
+React calls relative `/api` routes, so no frontend model key, service URL, or token is needed. Nginx
+injects the operator credential after checking the web login. Python and gateway have no published
+host ports. Compose sets `AEGIS_AGENT_URL=http://agent:8601` and `AEGIS_GATEWAY_HOST=0.0.0.0`
+inside its private network. Do not put those container settings in your local `.env`.
+
+| What | Where it lives |
+|---|---|
+| Tokens, provider keys, model routing, web login | Root `.env` on the server; never included in image builds |
+| Built React assets | Nginx image, built from `frontend/` |
+| Engine state, review ledger, audit, managed repository clones | Persistent Docker volume `atandra_aegis-data` |
+| Your input files or read-only repositories | Host `private/docker-input/`, mounted as `/input` in Python |
+| Frontend URL | `http://127.0.0.1:8080` via SSH, or your HTTPS domain via the outer proxy |
+
+Local filesystem paths cannot be used directly inside a container. For example, put `service.log`
+in `private/docker-input/` and set this in the server's root `.env`:
+
+```dotenv
+AEGIS_DOCKER_SOURCES='{"my-service":"/input/service.log"}'
+AEGIS_DOCKER_REPOS='{"my-project":"/input/my-repository"}'
+```
+
+The default Docker source is the bundled Shipyard log. Configure Docker sources separately from
+`AEGIS_AGENT_SOURCES` so local absolute paths are preserved. The `/input` mount is read-only:
+reading/analysis works there, but applying a fix requires a writable repository (for example, a
+managed Git clone in the persistent volume). Host-port discovery sees containers, not your laptop's
+processes. Model provider keys remain optional for basic log processing.
+
+From the repository root, common server commands are:
+
+```sh
+docker compose ps                 # status and health
+docker compose logs -f            # service logs; Ctrl-C leaves services running
+docker compose down               # stop; retain persistent state
+python3 scripts/stack.py server    # rebuild/restart after code or .env changes
+```
+
+Do not use `docker compose down --volumes` unless you intend to delete stored state. Back up the
+named data volume. To change only web credentials, update `AEGIS_WEB_USER` / `AEGIS_WEB_PASSWORD`
+in `.env` and rerun the server command. This is the existing **single-operator** system behind a web
+login; per-user workspace isolation is still required before a multi-user rollout.
+
+The optional Vercel deployment and individual terminal commands are described below. You can use
+the simpler Compose deployment now without deploying a separate frontend host.
+
 This guide covers the three pieces used by the React dashboard:
 
 1. **React frontend** — the browser dashboard, built from `frontend/`.
@@ -44,7 +152,7 @@ The normal browser flow is **React → HTTPS proxy → Node gateway → Python A
 | Python Aegis API + AG-UI | `http://127.0.0.1:8601` | Private to the gateway. Do not open this port to the public internet. |
 | Public dashboard | — | For example `https://aegis.example.com/`; browser API calls use `https://aegis.example.com/api/...`. |
 
-Both backend processes currently bind to loopback. In a single-EC2 deployment, keep them on that EC2 host and put Nginx (or an equivalent HTTPS reverse proxy) in front. The React assets may be served from that host or from Vercel/CDN. If gateway and Python are moved into separate hosts/containers, the current hardcoded Python loopback URL in `gateway/server.ts` must first be changed to a configurable private backend URL, and the service-token route must remain private.
+Native local processes bind to loopback by default. For separate hosts/containers, the gateway now accepts `AEGIS_AGENT_URL` (Python's private HTTP origin) and `AEGIS_GATEWAY_HOST` (its listening address). Compose configures both automatically. Keep the Python service private and preserve service-token authentication when changing this topology.
 
 ## Local setup
 

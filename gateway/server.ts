@@ -22,7 +22,13 @@ for (const value of [port, backendPort]) {
     throw new Error("Aegis ports must be integers from 1 to 65535");
   }
 }
-const backend = `http://127.0.0.1:${backendPort}`;
+const host = process.env.AEGIS_GATEWAY_HOST ?? "127.0.0.1";
+const backendUrl = new URL(process.env.AEGIS_AGENT_URL ?? `http://127.0.0.1:${backendPort}`);
+if (!["http:", "https:"].includes(backendUrl.protocol) || backendUrl.username || backendUrl.password ||
+    backendUrl.pathname !== "/" || backendUrl.search || backendUrl.hash) {
+  throw new Error("AEGIS_AGENT_URL must be an HTTP(S) origin without credentials or a path");
+}
+const backend = backendUrl.origin;
 const basePath = "/api/copilotkit";
 const runtime = new CopilotRuntime({
   identifyUser: () => ({ id: "local-operator", name: "Local operator" }),
@@ -133,6 +139,6 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.log(`Aegis CopilotKit Runtime at http://127.0.0.1:${port}${basePath}`);
+server.listen(port, host, () => {
+  console.log(`Aegis CopilotKit Runtime at http://${host}:${port}${basePath}`);
 });

@@ -1,7 +1,7 @@
-import { ArrowUp, BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, ChevronUp, Copy, FileText, Mic, Printer, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Copy, FileText, Mic, Printer, Square, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAgentStore, type Block, type Turn } from "./agent-store";
+import { isWorkspaceTurn, useAgentStore, type Block, type Turn } from "./agent-store";
 import { str, type Data } from "./api";
 import { Activity, BlockView, Outcome, RunStrip } from "./blocks";
 import { toMarkdown, useReport } from "./report";
@@ -10,6 +10,7 @@ import { useSession } from "./session";
 import { Seismograph, StageRail } from "./sre";
 import { Mark, Notice, Reveal, Typing, Waves } from "./ui";
 import { useDictation, useSpeaker } from "./voice";
+import { Suggestions } from "./suggestions";
 
 /** The question line. Used centred on an empty case file and pinned under an answer. */
 export function AskBar({ large = false, placeholder = "Ask about runs, incidents or what to fix…" }: { large?: boolean; placeholder?: string }) {
@@ -23,18 +24,9 @@ export function AskBar({ large = false, placeholder = "Ask about runs, incidents
   const send = () => { if (canSend) { agent.send(input); setInput(""); setSuggesting(false); } };
   const suggestions = matchSuggestions(useSuggestions(), input);
   const [suggesting, setSuggesting] = useState(false);
-  // The home page has its own starters; under an answer the suggestions stay available, whatever is happening.
-  const canSuggest = !large && suggestions.length > 0;
   const note = suggestionNote(agent.ready, agent.running, name);
   useEffect(() => { if (large) field.current?.focus(); }, [large]);
   return <div className="ask-stack">
-    {canSuggest && suggesting && <section className="agent-quick suggest-pop" aria-label="Suggestions">
-      {note && <p className="suggest-note">{note}</p>}
-      <div className="prompts">{suggestions.map((item) => <button type="button" key={item.prompt} disabled={Boolean(note) || dictation.listening}
-        onClick={() => { setSuggesting(false); setInput(""); agent.send(item.prompt); }}>{item.label}</button>)}</div>
-    </section>}
-    {canSuggest && <div className="agent-suggestions"><button type="button" className="suggestion-toggle" aria-expanded={suggesting}
-      onClick={() => setSuggesting((value) => !value)}><ChevronUp size={15} /> Suggestions</button></div>}
     <form className={`ask-bar${large ? " large" : ""}`} data-listening={dictation.listening || undefined}
     data-typing={Boolean(input.trim()) || undefined} data-running={agent.running || undefined}
     onSubmit={(event) => { event.preventDefault(); send(); }}>
@@ -53,7 +45,10 @@ export function AskBar({ large = false, placeholder = "Ask about runs, incidents
     {agent.running ? <button type="button" className="icon-btn send" aria-label="Stop the answer" title="Stop" onClick={agent.stop}><Square size={13} fill="currentColor" /></button>
       : <button className="icon-btn send" aria-label="Ask" title="Ask" disabled={!canSend}><ArrowUp size={19} /></button>}
     {dictation.error && <p className="ask-error" role="alert">{dictation.error}</p>}
-  </form></div>;
+  </form>
+    <Suggestions items={suggestions} open={suggesting} onOpenChange={setSuggesting} note={note}
+      disabled={dictation.listening} onChoose={(prompt) => { setInput(""); agent.send(prompt); }} />
+  </div>;
 }
 
 export type Insight = { id: string; tone: "warn" | "bad"; text: string; prompt: string };
@@ -92,21 +87,13 @@ export const suggestionNote = (ready: boolean, running: boolean, name: string) =
 /** What to ask next, from what's open and what Aegis has noticed. */
 export function useSuggestions(runId?: string, incidentId?: string): Suggestion[] {
   const { snapshot } = useSession();
-  const insights = useInsights();
-  const brand = useBrand();
-  if (!snapshot.aegis.attached) return snapshot.sources.slice(0, 3).map((name) => ({ label: `Watch ${name}`, prompt: `watch ${name}` }));
-  const list: Suggestion[] = [];
-  if (runId) list.push({ label: `Why did ${runId} turn out this way?`, prompt: `Why did ${runId} turn out this way?` });
-  if (incidentId) list.push({ label: `Explain ${incidentId}`, prompt: `incident ${incidentId}` }, { label: `How do I fix ${incidentId}?`, prompt: `How do I fix ${incidentId}?` });
-  if (insights.some((item) => item.id.startsWith("hollow:"))) list.push({ label: "Which runs skipped a usual step?", prompt: "Which runs completed without a usual step?" });
-  if (insights.some((item) => item.id === "failed")) list.push({ label: "Show failed runs", prompt: "Show failed runs" });
-  const write = `Write the ${reportName(brand).toLowerCase()} for the team`;
-  list.push({ label: "What's going on right now?", prompt: "What's going on right now?" }, { label: write, prompt: write });
-  return list.slice(0, 5);
+  const suggestions = snapshot.suggestions;
+  return (incidentId ? suggestions?.incidents[incidentId] : runId ? suggestions?.runs[runId] : undefined)
+    ?? suggestions?.default ?? [];
 }
 
 function Start() {
-  const { snapshot, api, error } = useSession();
+  const { snapshot } = useSession();
   const agent = useAgentStore();
   const attached = snapshot.aegis.attached;
   const project = snapshot.aegis.project || "this source";
@@ -114,12 +101,6 @@ function Start() {
   const insights = useInsights();
   const brand = useBrand();
   const { name } = brand;
-  const starters = attached ? [
-    "What's going on right now?",
-    "Did any run complete without a usual step?",
-    "Show failed runs",
-    `Write the ${reportName(brand).toLowerCase()} for the team`,
-  ] : snapshot.sources.slice(0, 3).map((name) => `watch ${name}`);
   return <div className="start">
     {brand.texture === "seismograph" ? <Seismograph alert={insights.length > 0} running={agent.running} /> : <Waves />}
     <span className="orb hero-orb" aria-hidden="true"><Mark size={30} /></span>
@@ -128,10 +109,6 @@ function Start() {
       ? "Ask in your own words. The answer is built here as findings, the runs behind them and what to do next."
       : `Pick a configured source. ${name} asks for your approval before it starts reading.`}</p>
     <AskBar large placeholder={attached ? `Ask about ${project}…` : "Type watch and a source name…"} />
-    {error && !api && <Notice error>{error}</Notice>}
-    <div className="starters">{starters.map((prompt) =>
-      <button type="button" key={prompt} disabled={!agent.ready || agent.running} onClick={() => agent.send(prompt)}>
-        {prompt.startsWith("watch ") ? `Watch ${prompt.slice(6)}` : prompt}</button>)}</div>
     {insights.length > 0 && <section className="noticed" aria-label={`${name} noticed`}>
       <h2><span className="live-dot" aria-hidden="true" /> {name} noticed</h2>
       <ul>{insights.map((insight) => <li key={insight.id} className={insight.tone}>
@@ -158,13 +135,29 @@ function TurnView({ turn, live }: { turn: Turn; live: boolean }) {
     <div className="turn-answer">
       <span className={`orb answer-orb${live ? " thinking" : ""}`} aria-hidden="true"><Mark size={16} /></span>
       <div className="turn-content">
-        {trail ? <Activity block={trail} live={live && !turn.narration} /> : live && <Typing />}
-        {turn.narration && <p className={`lede ${str(lead?.tone)}`}><Reveal id={turn.id} text={turn.narration} /></p>}
+        {live && !turn.narration && <Typing />}
+        {turn.narration && <p className={`lede answer-headline ${str(lead?.tone)}`}><Reveal id={turn.id} text={turn.narration} /></p>}
         {str(lead?.detail) && <p className="turn-note">{str(lead?.detail)}</p>}
         <StageRail blocks={turn.blocks} />
-        <div className="turn-blocks">{blocks.map((block) => <BlockView key={block.id} block={block} source="chat" />)}</div>
+        <div className="turn-blocks">{blocks.map((block) => <BlockView key={block.id} block={block} source="chat" summaryShown={turn.narration} />)}</div>
+        {trail && <Activity block={trail} live={live && !turn.narration} />}
       </div>
     </div>
+  </article>;
+}
+
+function BriefAnswer({ turn, live }: { turn: Turn; live: boolean }) {
+  const agent = useAgentStore();
+  const explanation = turn.blocks.find((block) => block.kind === "explanation");
+  const activity = turn.blocks.find((block) => block.kind === "activity");
+  return <article className="brief-answer" aria-label="Chat answer">
+    <p className="brief-question">{turn.prompt}</p>
+    {turn.narration && <p className="answer-headline"><Reveal id={turn.id} text={turn.narration} /></p>}
+    {str(explanation?.text) && <p className="answer-context">{str(explanation?.text)}</p>}
+    {live && <Typing label={agent.activity} />}
+    {!live && turn.presentation?.expandable && <button className="text-button answer-details-link" onClick={() => agent.showDetails(turn.id)}>Show details on page</button>}
+    {turn.blocks.filter((block) => ["review", "solution", "sources"].includes(block.kind)).map((block) => <BlockView key={block.id} block={block} source="chat" />)}
+    {!live && activity && <Activity block={activity} />}
   </article>;
 }
 
@@ -192,7 +185,7 @@ export function CaseFile() {
         <Link className="button compact" to="/report"><FileText size={15} /> {reportName(brand)}</Link>
       </div>
     </div>
-    <TurnView key={turn.id} turn={turn} live={live} />
+    {isWorkspaceTurn(turn, agent.detailRequest?.turnId) ? <TurnView key={turn.id} turn={turn} live={live} /> : <BriefAnswer key={turn.id} turn={turn} live={live} />}
     {agent.error && index === count - 1 && <Notice error>{agent.error}</Notice>}
     <div className="case-ask"><AskBar placeholder="Ask a follow-up…" /></div>
   </div>;

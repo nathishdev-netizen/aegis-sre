@@ -20,7 +20,6 @@ from dataclasses import dataclass, field
 
 LINE = re.compile(r"\s*(\S+)\s+(\S+)\s+(\S+)(.*)")
 FIELD = re.compile(r"(\w+)=([^\s,]+)")
-TRACE = re.compile(r"\b[A-Z]{2,}-\d+\b")
 INCIDENT = re.compile(r"\bINC-\d+\b", re.IGNORECASE)
 ERROR_LEVELS = {"ERROR", "FATAL", "CRITICAL"}
 
@@ -37,6 +36,7 @@ class Turn:
     narration: str
     blocks: list[dict] = field(default_factory=list)
     state: dict = field(default_factory=dict)
+    presentation: dict = field(default_factory=dict)
 
 
 def parse_line(text: str) -> dict | None:
@@ -171,12 +171,43 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
+def suggested_questions(state: dict, sources: list[str], connectors: list[dict]) -> dict:
+    """Offer supported read-only questions from backend state, without a model call."""
+    def question(label, prompt):
+        return {"label": label, "prompt": prompt}
+
+    inventory = question("What are we watching?", "What are we watching?")
+    overview = question("Summarize the workspace", "overview")
+    report = question("Draft a report for the team", "Write a report for the team")
+    if not state.get("attached"):
+        defaults = ([question("Show connected sources", "List connected sources")] if connectors else [])
+        defaults += [question(f"Watch {source}", f"watch {source}") for source in sources[:3]]
+        return {"default": defaults, "runs": {}, "incidents": {}}
+    incidents = state.get("incidents") or []
+    defaults = [inventory, overview, question("Show incidents", "incidents")]
+    if incidents:
+        latest = incidents[-1]["id"]
+        defaults.append(question(f"Inspect {latest}", f"incident {latest}"))
+    defaults.append(report)
+    runs = {run["trace_id"]: [question("Inspect this run", f"run {run['trace_id']}"), *defaults[:2], report]
+            for run in state.get("verdicts") or []}
+    scoped = {}
+    for incident in incidents:
+        key = incident["id"]
+        choices = [question(f"Inspect {key}", f"incident {key}")]
+        if (state.get("model") or {}).get("available"):
+            choices.append(question(f"Investigate {key}", f"investigate {key}"))
+        scoped[key] = [*choices, inventory, overview, report]
+    return {"default": defaults, "runs": runs, "incidents": scoped}
+
+
 class Planner:
-    def __init__(self, agent, prompt: str, focus: dict):
+    def __init__(self, agent, prompt: str, focus: dict, allow_model: bool = True):
         self.agent = agent
         self.prompt = prompt.strip()
         self.low = self.prompt.lower()
         self.focus = focus if isinstance(focus, dict) else {}
+        self.allow_model = allow_model
         self.steps: list[dict] = []
 
     def did(self, label: str, detail: str = "") -> None:
@@ -214,12 +245,16 @@ class Planner:
             return prepared
         with self.agent.operation():
             engine = self.agent.engine
+            if self.source_question():
+                state = engine.state() if engine.pipeline is not None else {"attached": False}
+                return self.source_status(state)
             if engine.pipeline is None:
                 return self.no_source()
             self.ws = Workspace(engine.state())
             ws = self.ws
             events = (ws.state.get("stats") or {}).get("events")
-            self.did(f"Read {plural(len(ws.runs), 'run')} from {ws.state.get('project') or 'the source'}",
+            self.did(f"Read {plural(len(ws.runs), 'run')} from {ws.state.get('project') or 'the source'}" if ws.runs
+                     else "Read the current source's retained telemetry",
                      f"{events} events" if events else "")
             if ws.expected:
                 self.did(f"Learned the usual {len(ws.expected)}-step flow", f"ending at {ws.terminal}")
@@ -232,15 +267,66 @@ class Planner:
 
     def no_source(self) -> Turn:
         sources = list(self.agent.sources)
-        return Turn("Nothing is being watched yet. Choose a source and I'll start reading it.",
-                    [{"kind": "sources", "sources": sources},
+        connectors = self.agent.engine.providers()["providers"]
+        names = ", ".join(row["name"] for row in connectors)
+        return Turn("Nothing is being watched yet. " + (
+                    f"Configured connectors: {names}. Open Sources to review and start one."
+                    if connectors else "Choose a source and I'll start reading it."),
+                    [{"kind": "sources", "sources": sources}, *self.connector_blocks(connectors),
                      followups(*[(f"Watch {name}", f"watch {name}") for name in sources[:3]])])
+
+    def source_question(self) -> bool:
+        # Connection state is factual metadata, not a search for words in application logs.
+        low = self.low
+        if has(low, "fail", "error", "incident", "run", "report", "fix", "why"):
+            return False
+        return bool(re.search(r"\b(?:what|which|list|show)\b", low) and re.search(
+            r"\b(?:sources?|connectors?|connections?|watching|watched|monitoring|monitored|connected)\b", low)
+            or re.search(r"^(?:is|are)\b.*\b(?:connected|watching|active)\b", low))
+
+    @staticmethod
+    def connector_blocks(connectors: list[dict]) -> list[dict]:
+        if not connectors:
+            return []
+        # Inventory contains only public metadata; credentials and provider commands never enter chat.
+        return [{"kind": "data", "title": "Saved connections", "value": [
+            {"Name": row.get("name", ""), "Type": {"opik": "Opik", "signoz": "SigNoz", "mcp": "MCP"}.get(row.get("kind"), row.get("kind", "")),
+             "Status": row.get("status") or "Not checked yet"} for row in connectors]},
+            {"kind": "solution", "title": "Manage sources", "steps": [
+                {"title": "Choose a connector", "text": "Review and start or stop watching from Sources.",
+                 "link": "/sources", "link_label": "Open Sources"}]}]
+
+    def source_status(self, state: dict) -> Turn:
+        if not state.get("attached"):
+            return self.no_source()
+        source = state.get("source") or {}
+        events = (state.get("stats") or {}).get("events", 0)
+        connectors = self.agent.engine.providers()["providers"]
+        name = source.get("name") or state.get("project") or "the selected source"
+        connector = next((row for row in connectors if row.get("name") == source.get("name")), {})
+        service = source.get("service") or "all services"
+        lead = f"I'm watching {service} in {name}." if source.get("kind") == "connector" else f"I'm watching logs from {name}."
+        health = "Connected" if source.get("healthy") is True else "Needs attention" if source.get("healthy") is False else "Not checked yet"
+        values = {"Source": name, "Connection": {"opik": "Opik", "signoz": "SigNoz", "mcp": "MCP"}.get(connector.get("kind"),
+                  {"file": "Local log file", "port": "Local service", "connector": "Connector"}.get(source.get("kind"), "Log source")),
+                  "Status": health, "Log entries read": events}
+        if source.get("kind") == "connector":
+            values["Services"] = service
+        detail = (f"The connection needs attention: {source.get('detail') or 'new logs are not arriving as expected'}."
+                  if source.get("healthy") is False else "New logs appear as they arrive.")
+        inventory = self.connector_blocks(connectors) if re.search(r"\b(?:list|show)\b.*\b(?:connectors|connections)\b", self.low) else []
+        return Turn(lead, [{"kind": "activity", "steps": [
+            {"label": "Read the active source and configured connectors", "detail": "No model call"}]},
+            {"kind": "finding", "title": lead, "tone": "warn" if source.get("healthy") is False else ""},
+            {"kind": "data", "title": "What we're watching", "value": values},
+            {"kind": "explanation", "text": detail},
+            *inventory, followups(("Summarize the workspace", "overview"))])
 
     def target_run(self) -> str:
         known = {run_id.upper(): run_id for run_id in self.ws.by_id}
-        for token in TRACE.findall(self.prompt.upper()):
-            if token in known:
-                return known[token]
+        for token in re.findall(r"[\w:-]+", self.prompt):
+            if token.upper() in known:
+                return known[token.upper()]
         focused = self.focus.get("run_id") or ""
         if focused in self.ws.by_id and (has(self.low, "this", "it", "why", "explain", "fix", "here")
                                         or self.prompt.split(" ")[0] == "run"):
@@ -260,12 +346,18 @@ class Planner:
         run_id, incident_id = self.target_run(), self.target_incident()
         if has(low, "report", "handoff", "write up", "write this", "summary for", "postmortem", "post-mortem"):
             return self.report()
+        from aegis.workspace import page_query
+        page = page_query(self.prompt, self.ws.state, self.focus,
+                          {run["trace_id"]: run["outcome"] for run in self.ws.runs}) if not (run_id or incident_id) else None
+        if page is not None:
+            self.did("Queried the retained page data", "Read-only; display changes do not change the source")
+            return Turn(*page)
         if has(low, "fix", "solution", "resolve", "solve", "remediat", "what should", "how do i", "next step"):
             if incident_id and not run_id:
                 return self.incident(incident_id)
             return self.hollow(run_id=run_id)
         if word in {"explain", "investigate"} and incident_id:
-            return self.incident(incident_id, model=word)
+            return self.incident(incident_id, model=word if self.allow_model else "")
         if run_id:
             return self.run(run_id)
         if incident_id:
@@ -277,7 +369,8 @@ class Planner:
         if word == "incidents" or has(low, "incident", "alert", "problem", "issue"):
             return self.incidents()
         if word == "overview" or has(low, "status", "overview", "going on", "happening", "health",
-                                         "summar", "how are", "how is", "everything"):
+                                     "how are", "how is", "everything") or low in {"summary", "summarize", "summarise"} or re.search(
+                r"\b(?:summari[sz]e|summary(?: of)?)\s+(?:(?:the|our|current|this)\s+)?(?:workspace|source|system|project|everything|status|logs)\b", low):
             return self.overview()
         if word in {"history", "simulate"}:
             return self.passthrough(word)
@@ -308,7 +401,10 @@ class Planner:
         incidents = ws.state.get("incidents") or []
         project = ws.state.get("project") or "this source"
         counts = ws.counts()
-        self.did("Judged every run", ", ".join(f"{n} {k}" for k, n in sorted(counts.items(), key=lambda kv: -kv[1])))
+        if ws.runs:
+            self.did("Read the available run outcomes", ", ".join(f"{n} {k}" for k, n in sorted(counts.items(), key=lambda kv: -kv[1])))
+        else:
+            self.did("Checked run outcomes", "No run verdicts available yet")
         if incidents:
             self.did(f"Checked {plural(len(incidents), 'incident')}",
                      f"{sum(1 for i in incidents if i.get('status') != 'resolved')} open")
@@ -316,10 +412,15 @@ class Planner:
             lead = (f"{plural(len(hollow), 'run')} in {project} completed without "
                     f"{hollow[0]['missing'][0]}. Nothing errored, so no alert fired.")
         elif failed:
-            lead = f"{plural(len(failed), 'run')} in {project} failed. Everything else completed."
+            lead = f"{plural(len(failed), 'run')} in {project} failed."
+        elif not ws.runs:
+            events = (ws.state.get("stats") or {}).get("events", 0)
+            lead = f"{project} has received {events} {'log entry' if events == 1 else 'log entries'}. Run results aren't available yet."
+        elif any(run["outcome"] != "achieved" for run in ws.runs):
+            lead = f"{project} has {plural(len(ws.runs), 'run')}; some outcomes are still incomplete or unknown."
         else:
             lead = f"All {len(ws.runs)} runs in {project} completed the usual steps."
-        blocks = [{"kind": "finding", "tone": "warn" if hollow else "bad" if failed else "good",
+        blocks = [{"kind": "finding", "tone": "warn" if hollow else "bad" if failed else "good" if ws.runs and all(r["outcome"] == "achieved" for r in ws.runs) else "",
                    "title": lead, "detail": self.derived_note()}, self.stats()]
         problems = hollow + failed
         if problems:
@@ -505,9 +606,13 @@ class Planner:
         project = ws.state.get("project") or "the current source"
         hollow, failed = ws.with_outcome("hollow"), ws.with_outcome("failed")
         incidents = ws.state.get("incidents") or []
-        sections = [{"heading": "Summary", "body":
-                     f"{len(ws.runs)} runs read from {project}. {len(hollow)} completed without a usual step, "
-                     f"{len(failed)} failed and {len(incidents)} incidents were raised."}]
+        summary = (f"{len(ws.runs)} runs read from {project}. {len(hollow)} completed without a usual step, "
+                   f"{len(failed)} failed and {len(incidents)} incidents were raised.")
+        if not ws.runs:
+            events = (ws.state.get("stats") or {}).get("events", len(ws.state.get("events") or []))
+            summary = (f"{events} log entries have been read from {project}. Run results aren't available yet. "
+                       f"{len(incidents)} incidents are recorded.")
+        sections = [{"heading": "Summary", "body": summary}]
         if hollow:
             step = hollow[0]["missing"][0]
             pattern = ws.pattern([r for r in hollow if step in r["missing"]])
@@ -545,7 +650,8 @@ class Planner:
 
     def answer(self) -> Turn:
         from aegis.agent_actions import redact_runtime
-        result = redact_runtime(self.agent.runtime.answer_query(self.prompt))
+        result = redact_runtime(self.agent.runtime.answer_query(self.prompt) if self.allow_model else
+                                self.agent.runtime.answer_query(self.prompt, allow_model=False))
         evidence = [str(line) for line in result.get("evidence") or []][:6]
         self.did("Searched the latest run's log lines" if result.get("source") != "llm" else "Asked the model about the latest run",
                  plural(len(evidence), "matching line"))
@@ -571,7 +677,10 @@ def block(engine, kind: str, target: str) -> dict:
     return {"ok": False, "detail": f"{target} is no longer in the recent window"}
 
 
-def plan(agent, prompt: str, focus: dict | None = None) -> Turn:
+def plan(agent, prompt: str, focus: dict | None = None, *, allow_model: bool = True) -> Turn:
     if not prompt.strip():
         return Turn("Ask about runs, incidents or evidence, or say what you want fixed.")
-    return Planner(agent, prompt, focus or {}).plan()
+    turn = Planner(agent, prompt, focus or {}, allow_model=allow_model).plan()
+    from aegis.presentation import choose_presentation
+    turn.presentation = choose_presentation(agent, prompt, focus or {}, turn, allow_model=allow_model)
+    return turn

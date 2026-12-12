@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { items, object, str, words, type LogLine } from "./api";
 import { useBrand } from "./brand";
 import { bindu, letterA } from "./brands/atandra/mark";
+import type { Connection } from "./session";
 
 export function Status({ value }: { value?: string }) {
   const text = value || "unknown";
@@ -36,6 +37,26 @@ export function Splash({ label }: { label: string }) {
     {splashDark ? <><img className="on-light" src={splash} alt="" /><img className="on-dark" src={splashDark} alt="" /></> : <img src={splash} alt="" />}
     <span>{label}</span>
   </div>;
+}
+
+/** Connection lifecycle is presented as progress; actual failures use Notice. */
+export function ConnectionLoading({ phase, compact = false }: { phase: Connection; compact?: boolean }) {
+  const { name } = useBrand();
+  const title = phase === "setting-up" ? `${name} is setting up your workspace`
+    : phase === "syncing" ? "Syncing your workspace"
+    : phase === "reconnecting" ? "Reconnecting to your system" : "Connecting to your system";
+  const detail = phase === "setting-up" ? "Restoring your sources and preparing the latest activity. This can take a moment."
+    : phase === "syncing" ? "Keeping your current view while the latest activity loads."
+    : "Your live activity will appear automatically when the connection is ready.";
+  if (compact) return <div className="connection-progress" role="status" aria-live="polite">
+    <span className="orb thinking" aria-hidden="true"><Mark size={15} /></span>
+    <div><strong>{title}</strong><p>{detail}</p></div>
+  </div>;
+  return <section className="connection-loading" role="status" aria-live="polite" aria-busy="true">
+    <div className="connection-beacon" aria-hidden="true"><span className="orb thinking"><Mark size={32} /></span></div>
+    <h1>{title}</h1><p>{detail}</p>
+    <span className="connection-dots" aria-hidden="true"><i /><i /><i /></span>
+  </section>;
 }
 
 // One wavelength is 600 units; each path spans three so it can slide one length and loop seamlessly.
@@ -78,9 +99,9 @@ export function Mark({ size, force }: { size: number; force?: "bindu" }) {
   </svg>;
 }
 
-export function Typing() {
+export function Typing({ label }: { label?: string } = {}) {
   const { name } = useBrand();
-  return <div className="working" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{name} is working…</div>;
+  return <div className="working" role="status"><span className="dots" aria-hidden="true"><i /><i /><i /></span>{label || `${name} is working…`}</div>;
 }
 
 export function Section({ title, hint, action, children, className = "" }: {
@@ -102,9 +123,45 @@ export function Dialog({ title, children, close }: { title: string; children: Re
   </dialog>;
 }
 
+const fieldLabels: Record<string, string> = { id: "ID", ts: "Time", trace_id: "Call ID", llm_calls: "Model calls",
+  healthy: "Connection healthy", generated_at: "Generated", duration_s: "Duration (seconds)" };
+const fieldLabel = (key: string) => fieldLabels[key] ?? words(key);
+
+/** Format the supplied data; meaning and answer selection remain the backend's responsibility. */
+function ReadableValue({ value }: { value: unknown }) {
+  if (value === null || value === undefined) return <span className="muted">Not available</span>;
+  if (typeof value === "boolean") return <span>{value ? "Yes" : "No"}</span>;
+  if (typeof value === "number") return <span>{value.toLocaleString()}</span>;
+  if (Array.isArray(value)) {
+    if (!value.length) return <span className="muted">No items to show</span>;
+    const records = value.every((item) => item && typeof item === "object" && !Array.isArray(item));
+    const columns = records ? [...new Set(value.flatMap((item) => Object.keys(item)))]: [];
+    const table = records && columns.length <= 8 && value.every((item) => Object.values(item).every((cell) => cell === null || typeof cell !== "object"));
+    return table ? <div className="table-wrap"><table className="readable-table"><thead><tr>{columns.map((key) => <th key={key}>{fieldLabel(key)}</th>)}</tr></thead>
+      <tbody>{value.map((item, index) => <tr key={index}>{columns.map((key) => <td key={key}><ReadableValue value={item[key]} /></td>)}</tr>)}</tbody></table></div>
+      : <ul className="readable-list">{value.map((item, index) => <li key={index}><ReadableValue value={item} /></li>)}</ul>;
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value);
+    return entries.length ? <dl className="readable-fields">{entries.map(([key, entry]) => <div key={key}>
+      <dt>{fieldLabel(key)}</dt><dd><ReadableValue value={entry} /></dd></div>)}</dl> : <span className="muted">No details to show</span>;
+  }
+  return <span className="readable-text">{String(value) || "Not provided"}</span>;
+}
+
 export function DataView({ value }: { value: unknown }) {
+  const [raw, setRaw] = useState(false);
   if (value === undefined || value === null) return null;
-  return <pre className="data-view">{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>;
+  let parsed = value;
+  if (typeof value === "string" && /^[\[{]/.test(value.trim())) {
+    try { parsed = JSON.parse(value); } catch { /* Plain prose is displayed as text. */ }
+  }
+  const structured = parsed !== null && typeof parsed === "object";
+  return <div className="readable-data"><ReadableValue value={parsed} />
+    {structured && <details className="technical-details" onToggle={(event) => setRaw(event.currentTarget.open)}><summary>View raw data</summary>
+      {raw && <pre className="data-view">{JSON.stringify(parsed, null, 2)}</pre>}
+    </details>}
+  </div>;
 }
 
 export function Evidence({ lines }: { lines?: unknown }) {

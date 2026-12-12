@@ -28,7 +28,8 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
 from aegis.agent_actions import LocalOperations, configured_paths
-from aegis.canvas import plan
+from aegis.canvas import Turn
+from aegis.conversation import respond
 from aegis.l3_storage.store import AEGIS_HOME
 from aegis.server import AegisApp
 
@@ -171,7 +172,16 @@ def create_app() -> FastAPI:
                 yield encoder.encode(RunFinishedEvent(**ids))
                 return
             try:
-                turn = plan(request.app.state.agent, prompt, focus)
+                turn = None
+                for update in respond(request.app.state.agent, prompt, focus, input_data.messages,
+                                      input_data.thread_id, input_data.run_id):
+                    if isinstance(update, Turn):
+                        turn = update
+                    else:
+                        yield encoder.encode(StateSnapshotEvent(snapshot={"conversation": {
+                            "mode": "model", "activity": update["activity"]}}))
+                if turn is None:
+                    raise RuntimeError("The conversation did not return a result")
             except HTTPException as exc:
                 detail = exc.detail if isinstance(exc.detail, str) else json.dumps(exc.detail)
                 yield encoder.encode(RunErrorEvent(message=detail))
@@ -185,8 +195,9 @@ def create_app() -> FastAPI:
             yield encoder.encode(TextMessageStartEvent(message_id=message_id, role="assistant"))
             yield encoder.encode(TextMessageContentEvent(message_id=message_id, delta=turn.narration[:8000]))
             yield encoder.encode(TextMessageEndEvent(message_id=message_id))
-            # Each block is a render-only tool call: the workspace draws it by name.
-            for block in turn.blocks:
+            # The backend selects the surface before any result blocks arrive.
+            # Other blocks carry data or allowlisted display updates, never permission to execute writes.
+            for block in [{"kind": "presentation", **turn.presentation}, *turn.blocks]:
                 call = uuid.uuid4().hex
                 yield encoder.encode(ToolCallStartEvent(tool_call_id=call, tool_call_name=f"show_{block['kind']}",
                                                         parent_message_id=message_id))

@@ -180,6 +180,9 @@ class AegisApp:
         # Provider polling is opt-in per source: pulling history costs money
         # and quota, so it never starts on its own.
         self.provider_source = ""
+        self.runtime = None  # The AG-UI service injects its own scoped RuntimeState.
+        self._provider_poll_at = 0.0
+        self._provider_poll_error = ""
         self.provider_recent: list[dict] = []
         self._provider_seen: set[str] = set()
         self._provider_high_water = ""
@@ -278,6 +281,12 @@ class AegisApp:
             # funnel still showed 502 ingested events, and panels gated on the
             # source vanished.
             with self._lock:
+                self.provider_source = ""
+                self.provider_service = ""
+                self._provider_poll_at = 0.0
+                self._provider_poll_error = ""
+                if self.runtime is not None:
+                    self.runtime.reset()
                 if self.pipeline is not None:
                     try:
                         self.pipeline.close()
@@ -289,8 +298,6 @@ class AegisApp:
                 self.provider_recent = []
                 self._provider_seen = set()
                 self._provider_high_water = ""
-            self.provider_source = ""
-            self.provider_service = ""
             return {"ok": True, "streaming_from": ""}
         check = self.registry.check(name)
         if not check.get("ok"):
@@ -301,6 +308,13 @@ class AegisApp:
         service = ",".join(chosen)
         project = f"{name}:{'+'.join(chosen)}" if chosen else name
         with self._lock:
+            # Reset before the initial pull, so its records remain available to chat.
+            if self.runtime is not None:
+                self.runtime.reset()
+            self.provider_source = name
+            self.provider_service = service
+            self._provider_poll_at = 0.0
+            self._provider_poll_error = ""
             if self.pipeline is not None:
                 try:
                     self.pipeline.close()
@@ -317,13 +331,12 @@ class AegisApp:
             self._provider_seen = set()
             self._provider_high_water = ""
             self.provider_recent = []
-        self.provider_source = name
-        self.provider_service = service
         self.pull_provider()
         return {"ok": True, "streaming_from": name, "project": project}
 
     def _pull_every_service(self, provider, window: int, budget: int,
-                            only: list[str] | None = None) -> list:
+                            only: list[str] | None = None, provider_name: str = "",
+                            errors: list[str] | None = None) -> list:
         """One query PER SERVICE, so a quiet service is not drowned out.
 
         A single unfiltered query returns the newest N records, and the busy
@@ -341,7 +354,7 @@ class AegisApp:
             # still read rather than dropped for missing from the listing.
             names = list(only)
         else:
-            listed = self.registry.services(self.provider_source)
+            listed = self.registry.services(provider_name or self.provider_source)
             names = [s["name"] for s in (listed.get("services") or []) if s.get("name")]
         if not names:
             # Cannot enumerate - fall back to the old single query rather than
@@ -356,38 +369,53 @@ class AegisApp:
             try:
                 records.extend(provider.query_logs(LogFilter(
                     service=name, since_minutes=window, limit=share)))
-            except Exception:
+                if errors is not None and getattr(provider, "last_error", ""):
+                    errors.append(str(provider.last_error))
+            except Exception as exc:
+                if errors is not None:
+                    errors.append(f"service poll failed ({type(exc).__name__})")
                 continue  # one unreachable service must not stop the rest
         return records
 
     def pull_provider(self) -> dict:
         """One query; new records only. De-duplicated, because a provider
         returns the same window each time it is asked."""
-        if not self.provider_source or self.pipeline is None:
-            return {"ok": False, "detail": "no provider stream"}
-        provider = self.registry.build(self.provider_source)
+        with self._lock:
+            source, pipeline = self.provider_source, self.pipeline
+            if not source or pipeline is None:
+                return {"ok": False, "detail": "no provider stream"}
+            service = getattr(self, "provider_service", "")
+            window = 1440 if not self._provider_seen else self._provider_window()
+            budget = 500 if not self._provider_seen else 200
+        provider = self.registry.build(source)
         if provider is None:
+            with self._lock:
+                if self.pipeline is pipeline:
+                    self._provider_poll_error = "provider could not be built"
             return {"ok": False, "detail": "provider could not be built"}
+        errors = []
         try:
             # The FIRST pull of a connector reaches back for history, so
             # baselines start from evidence rather than from whatever one
             # page the vendor happened to return; later polls only need the
             # new arrivals. A backend with no history simply returns less.
-            first = not self._provider_seen
-            service = getattr(self, "provider_service", "")
             # Later polls reach back to the newest record already read, not a
             # fixed half hour: a laptop that slept for ninety minutes, or a
             # poll that stalled, used to lose every run older than thirty
             # minutes for good. A gap now only delays them.
-            window = 1440 if first else self._provider_window()
-            budget = 500 if first else 200
             if service and "," not in service:
                 records = provider.query_logs(LogFilter(
                     service=service, since_minutes=window, limit=budget))
             else:
                 records = self._pull_every_service(
                     provider, window, budget,
-                    only=[part for part in service.split(",") if part] if service else None)
+                    only=[part for part in service.split(",") if part] if service else None,
+                    provider_name=source, errors=errors)
+        except Exception as exc:
+            with self._lock:
+                if self.pipeline is pipeline:
+                    self._provider_poll_error = f"connector poll failed ({type(exc).__name__})"
+            raise
         finally:
             close = getattr(getattr(provider, "client", None), "close", None)
             if close:
@@ -399,6 +427,12 @@ class AegisApp:
         # another's oldest, and detectors saw time run backwards.
         records = sorted(records, key=lambda r: r.collected_at or "")
         with self._lock:
+            if self.pipeline is not pipeline or self.provider_source != source:
+                return {"ok": False, "detail": "source changed during connector poll"}
+            self._provider_poll_at = time.time()
+            from aegis.l2_normalization.redactor import redact
+            error = str(getattr(provider, "last_error", "") or "")
+            self._provider_poll_error = redact("; ".join(dict.fromkeys(errors + ([error] if error else []))))[:300]
             for record in records:
                 key = f"{record.collected_at}|{record.payload}"
                 if key in self._provider_seen:
@@ -430,7 +464,8 @@ class AegisApp:
                 # same one-sentence account of what is happening that a watched
                 # file gets. Best effort - v1 failing must not stop ingestion.
                 try:
-                    _v1_runtime().ingest_line(record.payload, source="provider")
+                    runtime = self.runtime if self.runtime is not None else _v1_runtime()
+                    runtime.ingest_line(record.payload, source="provider")
                 except Exception:
                     pass
             # The normalizer holds the last line pending, waiting to see
@@ -448,7 +483,8 @@ class AegisApp:
                 # NEWEST half. Slicing a set kept an arbitrary half, and a
                 # forgotten record came back as a duplicate on the next poll.
                 self._provider_seen = set(sorted(self._provider_seen)[-2500:])
-        return {"ok": True, "new_records": fresh, "returned": len(records)}
+            return {"ok": not bool(self._provider_poll_error), "new_records": fresh,
+                    "returned": len(records), "detail": self._provider_poll_error}
 
     def _provider_window(self) -> int:
         """Minutes since the newest record read, plus a margin; 30 to 1440."""
@@ -732,6 +768,15 @@ class AegisApp:
 
     # -- views ---------------------------------------------------------------
 
+    def _provider_problem(self) -> str:
+        if self._provider_poll_error:
+            return self._provider_poll_error
+        if not self._provider_poll_at:
+            return "waiting for the first connector poll"
+        if time.time() - self._provider_poll_at > self.STALE_AFTER_S:
+            return "connector has not completed a poll recently"
+        return ""
+
     def _source_descriptor(self) -> dict:
         """What is actually being read, right now.
 
@@ -750,12 +795,13 @@ class AegisApp:
                         "detail": "a connector was selected but is not streaming",
                         "healthy": False}
             service = getattr(self, "provider_service", "") or ""
+            problem = self._provider_problem()
             return {"kind": "connector", "name": name, "service": service,
                     # Name the SERVICE when one was chosen: "signoz" alone does
                     # not say which of its eight systems is being read.
                     "label": ("streaming " + service.replace(",", ", ") + " via " + name)
                              if service else ("streaming all of " + name),
-                    "detail": service, "healthy": True}
+                    "detail": problem or service, "healthy": not bool(problem)}
         if path:
             # healthy was hardcoded True, so a log that could no longer be
             # opened still showed "reading app.log" on the page. The only
@@ -802,6 +848,10 @@ class AegisApp:
                 status, reason = "down", "ingest thread is not running"
             elif last and (now - last) > self.STALE_AFTER_S:
                 status, reason = "degraded", "ingest loop has not ticked"
+            elif self.provider_source:
+                problem = self._provider_problem()
+                if problem:
+                    status, reason = "degraded", problem
             else:
                 # The loop ticking proves nothing about whether the file is
                 # readable: run_once() is wrapped in `except Exception: pass`,

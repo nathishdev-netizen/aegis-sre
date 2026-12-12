@@ -210,6 +210,10 @@ and you cannot grade the fix without a verdict to measure against.
 For the React workspace with CopilotKit chat and action reviews, see
 [the React dashboard setup](frontend/README.md).
 
+Start all three services locally with `python3 scripts/stack.py local` (Python 3.10+ and Node 24+).
+For a server with Docker Compose, use `python3 scripts/stack.py server`.
+See [the local and server deployment guide](docs/local-and-server-deployment.md) for configuration and URLs.
+
 ### Requirements
 
 Python 3.10 or newer. Nothing else. No database to provision, no agent to

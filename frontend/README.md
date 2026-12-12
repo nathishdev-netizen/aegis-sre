@@ -1,8 +1,16 @@
 # Aegis React workspace
 
+For a walkthrough with copy-and-paste questions and expected results, see the [Opik demo guide](../docs/opik-demo.md).
+
 The React dashboard connects to the local CopilotKit Runtime gateway and Python Aegis service. Use it to watch sources, inspect runs and incidents, investigate in chat, and review changes. All operator decisions use the backend approval API.
 
 ## Run locally
+
+From the repository root, run `python3 scripts/stack.py local` to install missing dependencies and start
+Python, the gateway, and React together. Open http://127.0.0.1:5173. Ctrl-C stops all three.
+To reinstall dependencies after an update, use `python3 scripts/stack.py setup`.
+See [the server deployment guide](../docs/local-and-server-deployment.md) for the Docker Compose option.
+The separate terminal commands below are also available.
 
 Requires Node 24+ and Python 3.10+. Follow the [local and server deployment guide](../docs/local-and-server-deployment.md#local-setup) to configure the two local tokens, start Python on port 8601, and start the gateway on port 8200. For a first session, configure Shipyard:
 
@@ -19,11 +27,68 @@ npm run dev --prefix frontend
 
 Open http://127.0.0.1:5173. The local Vite server reads `AEGIS_OPERATOR_TOKEN` from the repository’s `.env` and authenticates same-origin requests to the gateway. The browser connects automatically. Keep the token as `AEGIS_OPERATOR_TOKEN` so it stays server-side. Restart Vite and the backend services after changing the tokens. Set `AEGIS_GATEWAY_PORT` in `.env` if you run the gateway on a different port.
 
+While saved sources restore, the workspace shows animated setup progress. Temporary busy responses
+show setup or syncing rather than an error; reconnecting keeps the current view visible. Short network
+interruptions retry quietly, with an actionable error after 30 seconds of unavailability. Authentication
+and unexpected backend failures remain visible immediately.
+
 Configure model providers and model names in the Python backend environment. `LOG_AGENT_MODEL` selects the chat and run summary model. The live headline uses the same model by default and accepts `LOG_AGENT_HEADLINE_MODEL` as an override. `AEGIS_PROFILE` and `AEGIS_MODEL_<TASK>` select models for governed reasoning tasks such as incident investigations. See [`.env.example`](../.env.example) for the server variables.
 
 The workspace opens on **Ask Aegis**, a single question bar. Type or say a question, such as "did any order complete without reserving stock?", and the page builds the answer as a case file: a finding, the runs behind it drawn as step strips, a comparison with a healthy run, the cited log lines, and numbered next steps. Each answer opens with the steps Aegis took to reach it. The page also lists what Aegis has noticed without being asked, and new problems in the live stream raise an "Aegis noticed" card wherever you are. Follow-up suggestions appear under each answer, and the arrows above it page back through earlier questions. With no source attached, ask to watch one, or enter `watch shipyard`. Approve the request in the review dialog or under Reviews.
 
-Every dashboard view still works by hand. On Runs, Incidents and their detail pages, **Ask Aegis** answers beside the view, about the run or incident you have open. **Add to report** works from both the case file and the dashboard, and **Report** collects everything added for export as PDF or Markdown. An action proposed in an answer opens the same review dialog as the dashboard control. The planner answers common questions from the logs without a model key. Model-backed explanation, investigation and fix drafting use the existing Aegis model configuration. See [the case file architecture](../docs/case-file-architecture.md) for how the pieces connect.
+Dashboard questions keep the current page open. Brief factual answers stay in chat. Detailed reports
+and larger results use the main page, with only a short confirmation in chat. The backend selects the
+surface; React does not classify the question. The backend can update the same filters used by the manual
+controls: service, level and message text on **Logs**; severity and status on **Incidents**; outcome on
+**Runs**. For example, asking "how many times summarise API called" gives a brief count in chat.
+**Show summarize logs** filters the existing stream to `summarize`. Several log lines
+from one trace count once. Missing correlation is reported as unavailable; these counts are never
+claimed to cover all provider history. Manual filter changes, navigation and source switches protect
+against late answers overwriting your view.
+
+The **Ask** page chooses a brief answer or a full case file using the same backend decision. Other pages keep their controls;
+questions about another section can show evidence without forcing navigation. The selected run or
+incident stays in context, and the conversation panel retains the thread. **Add to report** works from
+the case file and dashboard, and **Report** collects pinned content for PDF or Markdown export.
+Operational changes still use the existing approval flow. Model-backed explanation, investigation
+and fix drafting use the existing Aegis model configuration. See [the case file architecture](../docs/case-file-architecture.md).
+
+Responses put the answer first in plain language. For example, **What are we watching?** names the
+active source in chat. **Show details on page** expands its readable source, connection, health and
+service fields without another agent run. Arrays of result records display as tables. Raw JSON is
+optional under **View raw data**, and **How I checked this**
+stays collapsed below the answer. API-count answers explain the recent-log scope separately from the
+headline; **How this was counted** explains trace IDs and the counting method when expanded.
+
+The Python conversation coordinator uses the configured model to understand follow-ups, choose
+existing backend tools, and decide whether the answer belongs in chat or on the current page.
+It receives conversation history and the current page context. Counts and result cards come from
+backend tools; the model writes the explanation. Operational requests stop at human review.
+
+Configure the model in the **repository-root `.env`**, never a `VITE_` variable or frontend file:
+
+```dotenv
+# Choose this route and supply its provider's key:
+AEGIS_MODEL_CONVERSATION=openai:gpt-4.1
+OPENAI_API_KEY=your-key
+```
+
+Alternatively, set `AEGIS_MODEL_CONVERSATION=groq:openai/gpt-oss-120b` and `GROQ_API_KEY`.
+Restart the Python backend after changing these values. The gateway and browser need no model key.
+OpenAI tool calls use the Responses API, including when you select a reasoning model such as `gpt-6-luna`.
+`AEGIS_CHAT_MAX_STEPS` bounds each question; `AEGIS_CHAT_MAX_MODEL_CALLS` caps coordinator calls per
+backend process. Both have defaults in `.env.example`.
+
+Without the selected provider's key, supported questions use the existing data-based fallback.
+That fallback is not an AI conversation. A provider or budget failure after reading evidence returns
+the verified partial results with a clear limitation. Specialized investigation and fix-drafting tools
+retain their existing model routes and budgets. The legacy planner's optional presentation classifier
+uses `AEGIS_MODEL_PRESENT_RESPONSE`; the conversation coordinator chooses placement directly.
+
+The **Suggestions** handle starts collapsed on the Ask screen and in the floating chat. Click it to
+unfold the backend-provided questions on a raised white panel (a matching dark surface in dark mode).
+Focusing or typing in the input does not open it. Choosing a question, pressing Escape or using its
+close button collapses it. Reopening the chat preserves your draft and starts with suggestions collapsed.
 
 ### Connectors
 

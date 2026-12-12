@@ -1,9 +1,9 @@
-import { lazy, StrictMode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, X } from "lucide-react";
 import { AgentSurface, type AgentMode } from "./agent-ui";
-import { useAgentStore } from "./agent-store";
+import { isWorkspaceTurn, useAgentStore } from "./agent-store";
 import { AppearanceDialog } from "./appearance";
 import { loadBrand, reportName, useBrand } from "./brand";
 import { CaseFile, ReportPage, type Insight } from "./casefile";
@@ -12,8 +12,10 @@ import type { Data, Snapshot } from "./api";
 import { Audit, Project, Sources } from "./manage";
 import { IncidentDetail, Incidents, Logs, Overview, RunDetail, Runs } from "./monitor";
 import { ActionDialog, ReviewDialog, ReviewsPage } from "./reviews";
+import { PageAnswer } from "./page-answer";
+import { setWorkspaceProject } from "./workspace";
 import { SessionProvider, useConnection, useSession } from "./session";
-import { Dialog, Mark, Notice, Splash } from "./ui";
+import { ConnectionLoading, Dialog, Empty, Mark, Notice, Splash } from "./ui";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
@@ -112,8 +114,13 @@ function App() {
   const { api, snapshot, connection, error, approvals } = status;
   const sourceScope = snapshot.aegis.project || snapshot.aegis.source?.label || "";
   const view = views.find((row) => row.path !== "/" && location.pathname.startsWith(row.path)) || views[0];
-  const docked = location.pathname !== "/";
   const agent = useAgentStore();
+  const showAnswer = location.pathname === "/";
+  const docked = !showAnswer;
+  const latestTurn = agent.turns.at(-1);
+  const workingOnPage = agent.running && latestTurn?.origin?.path === location.pathname
+    && latestTurn.origin.project === (snapshot.aegis.project ?? "") && isWorkspaceTurn(latestTurn, agent.detailRequest?.turnId);
+  useLayoutEffect(() => { setWorkspaceProject(snapshot.aegis.project ?? ""); }, [snapshot.aegis.project]);
   const report = useReport(snapshot.aegis.project || "");
   const live = useLiveNotices(snapshot);
   const chatApprovals = useRef(new Set<string>());
@@ -129,9 +136,9 @@ function App() {
     review: (id: string) => setModal({ kind: "review", id }),
   };
   const agentView = { mode: agentMode, overlay, setMode: setAgentMode, scope: sourceScope };
-  // A question asked from a dashboard view is answered beside it, without leaving the view.
+  // The agent augments the page the operator is using, including requests from manual controls.
   const ask = (prompt: string) => {
-    if (docked) setAgentMode("conversation");
+    if (docked) setAgentMode((mode) => mode === "closed" ? "composer" : mode);
     agent.send(prompt);
   };
   // When an operator approves a request the agent made, the agent carries on without being asked again.
@@ -147,7 +154,6 @@ function App() {
     if (!followUp || !agent.ready || agent.running || !snapshot.aegis.attached) return;
     // Give the pipeline a moment to read the first runs before summarising them.
     const timer = setTimeout(() => {
-      if (docked) setAgentMode("conversation");
       agent.send(followUp);
       setFollowUp("");
     }, 2500);
@@ -189,8 +195,9 @@ function App() {
           : <>{brand.logo ? <BrandLogo /> : <span className="orb brand-orb" aria-hidden="true"><Mark size={19} /></span>}
             <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></>}</Link>
         <Link className="workspace-picker" to="/sources" aria-label="Manage current source" onClick={() => setNavOpen(false)}>
-          <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || "Local workspace"}</strong>
-            <small>{snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
+          <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || (!api && !error ? "Preparing workspace" : "Local workspace")}</strong>
+            <small>{!api ? error ? "Connection unavailable" : connection === "setting-up" ? "Restoring sources…" : "Connecting…"
+              : snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
         </Link>
         <nav aria-label="Workspace">
           {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : path === "/report" ? reportName(brand) : label}
@@ -202,22 +209,25 @@ function App() {
             {path === "/reviews" && pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-bottom"><div className="connection-icon"><Activity size={17} /></div>
-          <div><strong>Backend</strong><small>{connection === "live" ? "Connected" : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</small></div>
+          <div><strong>Backend</strong><small>{error ? "Connection needs attention" : connection === "live" ? "Connected" : connection === "setting-up" ? "Setting up…" : connection === "syncing" ? "Syncing…" : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</small></div>
           <span className={`connection-dot ${connection === "live" ? "online" : ""}`} /></div>
       </aside>
       <div className="workarea" inert={agentModal}>
         <header className="topbar">
           <button className="icon-btn menu-toggle" aria-label={navOpen ? "Close navigation" : "Open navigation"} aria-expanded={navOpen} aria-controls="workspace-nav" onClick={() => setNavOpen((value) => !value)}><Menu size={21} /></button>
-          <div className="top-crumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{view.path === "/report" ? reportName(brand) : view.label}</strong></div>
+          <div className="top-crumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{showAnswer ? `Ask ${brand.name}` : view.path === "/report" ? reportName(brand) : view.label}</strong></div>
           <button className="quick-search" aria-label="Find in workspace" onClick={() => setModal({ kind: "search" })}><Search size={16} /><span>Find in workspace</span><kbd>⌘ K</kbd></button>
           <button className="icon-btn" aria-label="Appearance" title="Appearance" onClick={() => setModal({ kind: "appearance" })}><Palette size={18} /></button>
           <ThemeToggle />
         </header>
         <div className="main-scroll" ref={scroll}>
-          <main id="workspace-main" className="main" tabIndex={-1}>
-            {view.hint && <div className="page-head"><h1>{view.label}</h1><p>{view.hint}</p></div>}
+          <main id="workspace-main" className="main" tabIndex={-1} data-agent-working={workingOnPage || undefined} aria-busy={connection !== "live" && !error}>
+            {api && !showAnswer && view.hint && <div className="page-head"><h1>{view.label}</h1><p>{view.hint}</p></div>}
             {error && <Notice error>{error} <button className="text-button" onClick={status.refresh}>Retry</button></Notice>}
-            <Routes>
+            {api && connection !== "live" && !error && <ConnectionLoading phase={connection} compact />}
+            {api && !showAnswer && <PageAnswer />}
+            {!api ? error ? <Empty title="We couldn't connect your workspace">Use Retry above to connect again.</Empty>
+              : <ConnectionLoading phase={connection} /> : showAnswer ? <CaseFile /> : <Routes>
               <Route path="/" element={<CaseFile />} />
               <Route path="/report" element={<ReportPage />} />
               <Route path="/overview" element={<Overview />} />
@@ -231,7 +241,7 @@ function App() {
               <Route path="/sources" element={<Sources />} />
               <Route path="/audit" element={<Audit />} />
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            </Routes>}
           </main>
         </div>
       </div>

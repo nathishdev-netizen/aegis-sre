@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
 export default defineConfig(({ mode }) => {
-  const { AEGIS_OPERATOR_TOKEN, AEGIS_GATEWAY_PORT = "8200" } = loadEnv(mode, repoRoot, ["AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_PORT"]);
+  const { AEGIS_OPERATOR_TOKEN, AEGIS_GATEWAY_PORT = "8200", AEGIS_FRONTEND_PORT = "5173" } = loadEnv(mode, repoRoot, ["AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_PORT", "AEGIS_FRONTEND_PORT"]);
   const api: ProxyOptions = {
     target: `http://127.0.0.1:${AEGIS_GATEWAY_PORT}`,
     // Only a local, same-origin request may borrow the operator credential.
@@ -21,5 +21,5 @@ export default defineConfig(({ mode }) => {
     },
   };
   const local = { host: "127.0.0.1", strictPort: true, cors: false, proxy: { "^/api(?:/|$)": api } };
-  return { plugins: [react()], server: { ...local, port: 5173 }, preview: { ...local, port: 4173 } };
+  return { plugins: [react()], server: { ...local, port: Number(AEGIS_FRONTEND_PORT) }, preview: { ...local, port: 4173 } };
 });

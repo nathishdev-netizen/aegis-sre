@@ -8,6 +8,7 @@ import { Diff } from "./reviews";
 import { Outcome, RunStrip } from "./blocks";
 import { FlowMap, IncidentLine } from "./sre";
 import { PinButton } from "./casefile";
+import { usePageFilters } from "./workspace";
 
 export type Ask = (prompt: string, label?: string) => void;
 
@@ -83,17 +84,15 @@ export function Overview() {
 
 export function Incidents() {
   const { snapshot } = useSession();
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [severity, setSeverity] = useState("");
+  const [{ search, status, severity }, setFilters] = usePageFilters("/incidents");
   const rows = [...(snapshot.aegis.incidents || [])].reverse().filter((item) =>
-    (!status || status === item.status) && (!severity || severity === item.severity)
+    (!status || (status === "active" ? item.status !== "resolved" : status === item.status)) && (!severity || severity === item.severity)
     && `${item.id} ${incidentTitle(item)}`.toLowerCase().includes(search.toLowerCase()));
   return <Section title="Incident queue" hint={`${rows.length} matching incidents`}>
-    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search incidents" />
-      <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Incident status"><option value="">All statuses</option>
+    <div className="toolbar"><SearchBox value={search} onChange={(search) => setFilters({ search })} placeholder="Search incidents" />
+      <select value={status} onChange={(e) => setFilters({ status: e.target.value })} aria-label="Incident status"><option value="">All statuses</option><option value="active">Unresolved</option>
         {["open", "forming", "resolved"].map((value) => <option key={value}>{value}</option>)}</select>
-      <select value={severity} onChange={(e) => setSeverity(e.target.value)} aria-label="Incident severity"><option value="">All severities</option>
+      <select value={severity} onChange={(e) => setFilters({ severity: e.target.value })} aria-label="Incident severity"><option value="">All severities</option>
         {["P1", "P2", "P3", "P4"].map((value) => <option key={value}>{value}</option>)}</select></div>
     <IncidentTable rows={rows} />
   </Section>;
@@ -172,16 +171,16 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
 
 export function Runs({ verdict = "" }: { verdict?: string }) {
   const { snapshot } = useSession();
-  const [filter, setFilter] = useState(verdict);
-  const [search, setSearch] = useState("");
+  const [{ verdict: filter, search }, setFilters] = usePageFilters("/runs");
+  useEffect(() => { if (verdict) setFilters({ verdict }); }, [verdict]);
   const strips = snapshot.aegis.run_strips || {};
   // Before a purpose is marked, the outcome derived from the usual steps stands in for "unknown".
   const outcome = (row: Run) => row.verdict === "unknown" && strips[row.trace_id]?.derived ? strips[row.trace_id].outcome : row.verdict;
   const rows = [...(snapshot.aegis.verdicts || [])].reverse().filter((row) =>
     (!filter || outcome(row) === filter) && `${row.trace_id} ${row.service || ""} ${row.reason || ""}`.toLowerCase().includes(search.toLowerCase()));
   return <Section title="Recent runs" hint="Each mark is a step. An empty mark is a step most runs take that this one skipped.">
-    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search runs" />
-      <select aria-label="Run outcome" value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">All outcomes</option>
+    <div className="toolbar"><SearchBox value={search} onChange={(search) => setFilters({ search })} placeholder="Search runs" />
+      <select aria-label="Run outcome" value={filter} onChange={(e) => setFilters({ verdict: e.target.value })}><option value="">All outcomes</option>
         {["achieved", "hollow", "failed", "incomplete", "degraded", "unknown"].map((name) => <option key={name} value={name}>
           {name === "hollow" ? "completed, step skipped" : name === "achieved" ? "completed" : name}</option>)}</select></div>
     {rows.length ? <Contains><table><thead><tr><th>Run</th><th>Steps</th><th>Outcome</th><th>Duration</th></tr></thead>
@@ -241,9 +240,7 @@ export function Logs() {
   const { snapshot, action, api } = useSession();
   const live = snapshot.aegis.events ?? snapshot.runtime.log_lines ?? [];
   const [paused, setPaused] = useState<LogLine[] | null>(null);
-  const [text, setText] = useState("");
-  const [level, setLevel] = useState("");
-  const [service, setService] = useState("");
+  const [{ text, level, service }, setFilters] = usePageFilters("/logs");
   const visible = paused ?? live;
   const levels = useMemo(() => [...new Set(visible.map((row) => row.level).filter(Boolean))], [visible]);
   const services = useMemo(() => [...new Set(visible.map((row) => row.service).filter(Boolean))], [visible]);
@@ -252,9 +249,9 @@ export function Logs() {
   return <Section title="Event stream" hint={`${rows.length} events in the current window`}
     action={<div className="stack-inline"><button className="button compact" onClick={() => setPaused(paused ? null : [...live])}>{paused ? "Resume display" : "Pause display"}</button>
       <button className="button compact" disabled={!api} onClick={() => action("ingest")}><FileText size={15} /> Add line</button></div>}>
-    <div className="toolbar"><SearchBox value={text} onChange={setText} placeholder="Filter messages" />
-      <select aria-label="Log level" value={level} onChange={(e) => setLevel(e.target.value)}><option value="">All levels</option>{levels.map((item) => <option key={item}>{item}</option>)}</select>
-      <select aria-label="Log service" value={service} onChange={(e) => setService(e.target.value)}><option value="">All services</option>{services.map((item) => <option key={item}>{item}</option>)}</select>
+    <div className="toolbar"><SearchBox value={text} onChange={(text) => setFilters({ text })} placeholder="Filter messages" />
+      <select aria-label="Log level" value={level} onChange={(e) => setFilters({ level: e.target.value })}><option value="">All levels</option>{level && !levels.includes(level) && <option>{level}</option>}{levels.map((item) => <option key={item}>{item}</option>)}</select>
+      <select aria-label="Log service" value={service} onChange={(e) => setFilters({ service: e.target.value })}><option value="">All services</option>{service && !services.includes(service) && <option>{service}</option>}{services.map((item) => <option key={item}>{item}</option>)}</select>
       {paused && <Status value="paused" />}</div>
     <LogsTable lines={[...rows].reverse()} />
   </Section>;

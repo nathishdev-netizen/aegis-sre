@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, ChevronUp, Mic, PanelRightOpen, Square, X } from "lucide-react";
+import { ArrowUp, ChevronDown, Mic, PanelRightOpen, Square, X } from "lucide-react";
 import { useLayoutEffect, useRef, type FormEvent, type ReactNode, type Ref } from "react";
 import { useBrand } from "./brand";
 import { Mark } from "./ui";
@@ -15,7 +15,6 @@ export type AgentView = {
 type ComposerProps = {
   input: string;
   onInput: (input: string) => void;
-  onActivate: () => void;
   inputRef: Ref<HTMLTextAreaElement>;
   canSend: boolean;
   onSend: () => void;
@@ -23,14 +22,14 @@ type ComposerProps = {
   voice?: { listening: boolean; disabled: boolean; onToggle: () => void };
 };
 
-export function AgentSurface({ mode, overlay, setMode, scope, children, composer, placeholder, context, status, quickView, toggleSuggestions, headerActions }: AgentView & {
+export function AgentSurface({ mode, overlay, setMode, scope, children, composer, placeholder, context, status, quickView, suggestions, headerActions }: AgentView & {
   children: ReactNode;
   composer?: ComposerProps;
   placeholder?: string;
   context?: ReactNode;
   status?: ReactNode;
-  quickView?: { kind: "suggestions" | "reply"; content: ReactNode; close: () => void; onHistory?: () => void; onNewChat?: () => void };
-  toggleSuggestions?: () => void;
+  quickView?: { kind: "reply"; content: ReactNode; close: () => void; onHistory?: () => void; onNewChat?: () => void };
+  suggestions?: ReactNode;
   headerActions?: ReactNode;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -39,7 +38,6 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
   const form = useRef<HTMLFormElement>(null);
   const previousMode = useRef<AgentMode | undefined>(undefined);
   const open = mode === "conversation";
-  const suggestionsOpen = quickView?.kind === "suggestions";
   const listening = Boolean(composer?.voice?.listening);
   const { name } = useBrand();
 
@@ -80,20 +78,17 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
         quickView.close();
       }
     }}>
-      {!open && quickView && <section id="agent-quick" className="agent-quick" aria-label={suggestionsOpen ? "Suggestions" : `${name} reply`}>
-        {!suggestionsOpen && <header className="quick-head"><h2 className="agent-label"><i aria-hidden="true" />{name}</h2>
+      {!open && quickView && <section id="agent-quick" className="agent-quick" aria-label={`${name} reply`}>
+        <header className="quick-head"><h2 className="agent-label"><i aria-hidden="true" />{name}</h2>
           <div className="quick-actions">
             {quickView.onHistory && <button type="button" className="quiet-button" onClick={quickView.onHistory}>History</button>}
             {quickView.onNewChat && <button type="button" className="quiet-button" onClick={quickView.onNewChat}>New chat</button>}
             <button type="button" className="icon-btn" aria-label="Collapse the answer" title="Collapse" onClick={quickView.close}><ChevronDown size={18} /></button>
           </div>
-        </header>}
+        </header>
         {quickView.content}
       </section>}
-      {!open && toggleSuggestions && <div className="agent-suggestions">
-        <button type="button" className="suggestion-toggle" aria-expanded={suggestionsOpen} aria-controls={suggestionsOpen ? "agent-quick" : undefined}
-          onClick={toggleSuggestions}><ChevronUp size={15} /> Suggestions</button>
-      </div>}
+      {suggestions}
       <form className="composer-wrap" aria-label={`Message ${name}`} onSubmit={submit} ref={form}>
         {context && <div className="composer-meta">{context}</div>}
         {!open && status && <div className="composer-meta" aria-live="polite">{status}</div>}
@@ -104,7 +99,6 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
             <textarea ref={composer?.inputRef} placeholder={listening ? "Listening…" : placeholder ?? (context ? "Send the request or ask…" : `Ask ${name} anything…`)}
               rows={1} value={composer?.input ?? ""} maxLength={2000} disabled={!composer} readOnly={listening}
               aria-description="Enter sends the message. Shift plus Enter inserts a new line."
-              onFocus={composer?.onActivate} onClick={composer?.onActivate}
               onChange={(event) => composer?.onInput(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {

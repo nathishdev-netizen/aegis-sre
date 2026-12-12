@@ -80,6 +80,7 @@ class LocalOperations:
         self.engine = engine
         self.runtime = RuntimeState(state_dir=directory, sanitize_line=redact)
         self.runtime.dev_mode = False
+        self.engine.runtime = self.runtime
         self.sources = sources
         # Repositories from the environment, plus those added from the dashboard.
         self.env_repos = repos
@@ -93,6 +94,11 @@ class LocalOperations:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegis-action")
         self.revision = 0
         self.boot = uuid.uuid4().hex
+        from aegis.l7_reasoning.governance import Budget
+        from aegis.l7_reasoning.router import ModelRouter
+        self.conversation_router = ModelRouter(
+            budget=Budget(max_calls=max(1, int(os.getenv("AEGIS_CHAT_MAX_MODEL_CALLS", "100"))), min_interval_s=.2),
+            audit=engine.router.audit)
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.lease = (directory / "worker.lock").open("a")
         try:
@@ -157,6 +163,13 @@ class LocalOperations:
             self.action_schemas[action]["properties"]["secret"] = {
                 "type": "string", "title": "Secret", "format": "password", "writeOnly": True}
         self.secrets: dict[str, tuple[str, float]] = {}
+        self.read_schemas = {}
+        for name, fn in self.reads.items():
+            types = get_type_hints(fn)
+            form = create_model("read_" + name, __config__=ConfigDict(strict=True, extra="forbid"), **{
+                key: (types.get(key, str), ... if param.default is inspect.Parameter.empty else param.default)
+                for key, param in inspect.signature(fn).parameters.items()})
+            self.read_schemas[name] = form.model_json_schema()
         self.reads = {name: validate_call(fn, config=config) for name, fn in self.reads.items()}
 
     @contextmanager
@@ -183,11 +196,16 @@ class LocalOperations:
         self.runtime.reset()
         self.lease.close()
 
-    def read(self, name: str, args: dict):
+    def check_scope(self, project: str | None, revision: int | None):
+        if (project is not None and self.engine.project != project) or (revision is not None and self.revision != revision):
+            raise HTTPException(409, "The source or workspace changed during this request. Ask again using the current view.")
+
+    def read(self, name: str, args: dict, *, _project: str | None = None, _revision: int | None = None):
         method = self.reads.get(name)
         if method is None:
             raise HTTPException(404, "Unknown query")
         with self.operation():
+            self.check_scope(_project, _revision)
             try:
                 result = method(**args)
                 return redact_runtime(result) if name in {"ask", "audit"} else result
@@ -199,12 +217,14 @@ class LocalOperations:
         return [{"field": ".".join(map(str, e["loc"])), "message": e["msg"]}
                 for e in exc.errors(include_input=False, include_url=False)]
 
-    def prepare(self, name: str, args: dict) -> dict:
+    def prepare(self, name: str, args: dict, *, _project: str | None = None,
+                _revision: int | None = None, _request_key: str | None = None) -> dict:
         if name not in self.actions:
             raise HTTPException(404, "Unknown action")
         # The operator supplies only public parameters. File paths, patches,
         # provider credentials and restore records are resolved by this service.
         with self.operation():
+            self.check_scope(_project, _revision)
             secret = ""
             if name in SECRET_ACTIONS:
                 args = dict(args)
@@ -223,8 +243,15 @@ class LocalOperations:
                 if len(args["line"]) > 65536:
                     raise HTTPException(422, "Log line is too large")
                 args["line"] = redact(args["line"])
+            key = hashlib.sha256(f"{self.boot}:{_request_key}".encode()).hexdigest()[:32] if _request_key else uuid.uuid4().hex
+            if _request_key:
+                with self.database() as db:
+                    prior = db.execute("SELECT operation,args FROM approvals WHERE id=?", (key,)).fetchone()
+                if prior:
+                    if prior["operation"] != name or json.loads(prior["args"]) != args:
+                        raise HTTPException(409, "This request already prepared a different action")
+                    return self.review(key)
             preview = self.preview(name, args)
-            key = uuid.uuid4().hex
             with self.database() as db:
                 count = db.execute(
                     "SELECT count(*) FROM approvals WHERE status='pending' AND expires>?",
@@ -735,7 +762,6 @@ class LocalOperations:
     def provider_stream(self, name: str = "", service: str = "") -> dict:
         result = self.engine.stream_provider(name, service)
         if result.get("ok"):
-            self.runtime.reset()
             self.engine.code_analysis = None
             self.engine.hypotheses = {}
             self.engine.outcomes = {}
@@ -781,6 +807,7 @@ class LocalOperations:
         return self.engine.wipe_project(project)
 
     def state(self) -> dict:
+        from aegis.canvas import suggested_questions
         engine = self.engine.state() if self.engine.pipeline else {"attached": False}
         if self.engine.pipeline:
             # The same step strips the case file draws, so the dashboard shows runs the same way.
@@ -796,6 +823,7 @@ class LocalOperations:
                 "repository_details": self.repository_details(),
                 "providers": providers,
                 "provider_profiles": list(self.provider_profiles),
+                "suggestions": suggested_questions(engine, list(self.sources), providers["providers"]),
                 "actions": self.action_schemas,
                 "queries": sorted(self.reads)}
 

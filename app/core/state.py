@@ -579,7 +579,7 @@ class RuntimeState:
         with self._lock:
             self._snapshot.backend = llm.status()
 
-    def answer_query(self, query: str) -> dict[str, Any]:
+    def answer_query(self, query: str, *, allow_model: bool = True) -> dict[str, Any]:
         query = (query or "").strip()
         self._refresh_backend_status()
         if not query:
@@ -592,8 +592,12 @@ class RuntimeState:
                 "source": "none",
             }
 
+        if not self._snapshot.log_lines and not self._snapshot.timeline:
+            return {"answer": "No recent log lines are available for this source yet. Check its ingestion status in Sources.",
+                    "verdict": "unknown", "confidence": 0, "evidence": [], "matches": [], "source": "none"}
+
         # Prefer real reasoning; fall back to keyword search only if no model answers.
-        if llm.is_available() and self._snapshot.log_lines:
+        if allow_model and llm.is_available() and self._snapshot.log_lines:
             answered = llm.answer_question(self.snapshot(), query)
             if answered:
                 return {**answered, "matches": self._extract_terms(query)}
@@ -1522,10 +1526,11 @@ class RuntimeState:
                 self._pending_interpretation = True
                 return
             self._interpreting = True
+            scope = self._snapshot
+            snapshot = self.snapshot()
 
         def run() -> None:
             try:
-                snapshot = self.snapshot()
                 # One fast sentence FIRST. The detailed pass below takes ~7s to
                 # write, and until it lands the brief still describes the
                 # previous state - which is what made a live stream feel stale.
@@ -1536,6 +1541,8 @@ class RuntimeState:
                     quick = None
                 if quick and quick.get("headline"):
                     with self._lock:
+                        if self._snapshot is not scope:
+                            return
                         # Never overwrite a DETAILED summary with a one-liner:
                         # on a later pass the full account is the better text
                         # and the headline would be a downgrade.
@@ -1545,12 +1552,15 @@ class RuntimeState:
                             self._snapshot.updated_at = now_iso()
                     self.broadcast()
 
+                with self._lock:
+                    if self._snapshot is not scope:
+                        return
                 result = llm.interpret_run(snapshot)
                 if not result:
                     return
                 with self._lock:
                     # Discard a stale result if the run was reset while we were waiting.
-                    if self._snapshot.metrics["total_events"] < snapshot["metrics"]["total_events"]:
+                    if self._snapshot is not scope or self._snapshot.metrics["total_events"] < snapshot["metrics"]["total_events"]:
                         return
                     self._snapshot.summary = result["summary"] or self._snapshot.summary
                     self._snapshot.reason = result["reason"] or self._snapshot.reason

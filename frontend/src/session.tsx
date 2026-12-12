@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, emptySnapshot, makeApi, readSnapshots, type Api, type Approval, type Data, type Snapshot } from "./api";
 
-type Connection = "connecting" | "live" | "reconnecting";
+export type Connection = "connecting" | "setting-up" | "live" | "syncing" | "reconnecting";
 type Session = {
   api: Api | null;
   snapshot: Snapshot;
@@ -37,6 +37,7 @@ function wait(ms: number, signal: AbortSignal) {
 const client = makeApi();
 
 export function useConnection() {
+  const hasConnected = useRef(false);
   const [authorized, setAuthorized] = useState(false);
   const [snapshot, setSnapshot] = useState(emptySnapshot);
   const [connection, setConnection] = useState<Connection>("connecting");
@@ -54,7 +55,9 @@ export function useConnection() {
     const controller = new AbortController();
     const signal = controller.signal;
     let retry = 1000;
-    setConnection("connecting");
+    let unavailableSince: number | undefined;
+    setConnection(hasConnected.current ? "reconnecting" : "connecting");
+    setError("");
     async function stream() {
       while (!signal.aborted) {
         try {
@@ -64,21 +67,37 @@ export function useConnection() {
           const response = await client.events(signal);
           if (signal.aborted) return;
           setAuthorized(true);
+          hasConnected.current = true;
           setConnection("live");
           setError("");
           retry = 1000;
+          unavailableSince = undefined;
           await readSnapshots(response, (next) => { if (!signal.aborted) setSnapshot(next); });
           if (!signal.aborted) throw new Error("The live feed closed. Reconnecting…");
         } catch (cause) {
           if (signal.aborted) return;
+          if (cause instanceof ApiError && cause.status === 409) {
+            setConnection(hasConnected.current ? "syncing" : "setting-up");
+            setError("");
+            unavailableSince = undefined;
+            await wait(retry, signal);
+            retry = Math.min(retry * 2, 12_000);
+            continue;
+          }
           const unauthorized = cause instanceof ApiError && (cause.status === 401 || cause.status === 403);
           if (unauthorized) {
+            hasConnected.current = false;
             setAuthorized(false);
             setSnapshot(emptySnapshot);
             setApprovals([]);
           }
-          setConnection("reconnecting");
-          setError(unauthorized ? "The workspace could not authenticate. Check the operator token on the server."
+          const temporary = cause instanceof TypeError
+            || (cause instanceof ApiError && [502, 503, 504].includes(cause.status))
+            || (cause instanceof Error && cause.message === "The live feed closed. Reconnecting…");
+          if (temporary) unavailableSince ??= Date.now();
+          const recovering = temporary && Date.now() - (unavailableSince ?? 0) < 30_000;
+          setConnection(hasConnected.current ? "reconnecting" : "connecting");
+          setError(recovering ? "" : unauthorized ? "The workspace could not authenticate. Check the operator token on the server."
             : cause instanceof ApiError && cause.status >= 500 ? "The gateway is unavailable. Retrying…"
             : cause instanceof Error ? cause.message : "The gateway is unavailable.");
           await wait(retry, signal);

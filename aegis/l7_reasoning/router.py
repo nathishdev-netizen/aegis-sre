@@ -26,6 +26,7 @@ import urllib.request
 from typing import Any, Callable
 
 from aegis.l7_reasoning.governance import AuditLog, Budget
+from aegis.l2_normalization.redactor import redact
 
 PROVIDERS = {
     "groq": {
@@ -130,6 +131,45 @@ def _retry_after(exc: Exception, body: str, default: float) -> float:
     return max(1.0, min(90.0, default))
 
 
+def _responses_input(messages: list[dict], model: str) -> list[dict]:
+    """Translate our internal tool history, keeping encrypted reasoning on the backend."""
+    items = []
+    for message in messages:
+        if message.get("_response_route") == model and isinstance(message.get("_response_output"), list):
+            items.extend(message["_response_output"])
+        elif message["role"] == "tool":
+            items.append({"type": "function_call_output", "call_id": message["tool_call_id"],
+                          "output": message["content"]})
+        else:
+            if message.get("content"):
+                items.append({"role": message["role"], "content": message["content"]})
+            for call in message.get("tool_calls") or []:
+                items.append({"type": "function_call", "call_id": call["id"], **call["function"]})
+    return items
+
+
+def _responses_message(response: dict, model: str) -> dict:
+    output, calls, text, refusals = [], [], [], []
+    for item in response["output"]:
+        kind = item.get("type")
+        if kind == "reasoning":
+            # Replay only the opaque continuation, never raw private reasoning.
+            output.append({key: item[key] for key in ("type", "id", "summary", "encrypted_content") if key in item})
+        elif kind == "function_call":
+            output.append(item)
+            calls.append({"id": item["call_id"], "type": "function", "function": {
+                "name": item["name"], "arguments": item["arguments"]}})
+        elif kind == "message":
+            output.append(item)
+            for content in item.get("content", []):
+                if content.get("type") == "output_text":
+                    text.append(content["text"])
+                elif content.get("type") == "refusal":
+                    refusals.append(content["refusal"])
+    return {"role": "assistant", "content": "\n".join(text) or None, "tool_calls": calls,
+            "refusal": "\n".join(refusals) or None, "_response_output": output, "_response_route": model}
+
+
 class ModelRouter:
     def __init__(self, budget: Budget | None = None, audit: AuditLog | None = None,
                  transport: Callable[..., dict[str, Any]] | None = None,
@@ -145,9 +185,20 @@ class ModelRouter:
 
     def chat(self, task: str, messages: list[dict[str, str]],
              purpose: str = "", provider: str | None = None,
-             model: str | None = None) -> str | None:
+             model: str | None = None, response_schema: dict | None = None,
+             max_tokens: int | None = None) -> str | None:
         """One governed model call. None means unavailable or refused - the
         caller must have a path that lives without an answer."""
+        message = self.complete(task, messages, purpose=purpose, provider=provider, model=model,
+                                response_schema=response_schema, max_tokens=max_tokens)
+        content = message.get("content") if message else None
+        return content if isinstance(content, str) else None
+
+    def complete(self, task: str, messages: list[dict[str, Any]],
+                 purpose: str = "", provider: str | None = None, model: str | None = None,
+                 response_schema: dict | None = None, max_tokens: int | None = None,
+                 tools: list[dict] | None = None, tool_choice: str | dict = "auto") -> dict | None:
+        """The same governed transport, with native tool calls when requested."""
         routed_provider, routed_model = _route_for(task)
         provider = provider or routed_provider
         model = model or routed_model
@@ -172,13 +223,32 @@ class ModelRouter:
         for attempt in range(3):
             try:
                 body_out = {"model": model, "messages": messages}
+                if response_schema is not None:
+                    body_out["response_format"] = {"type": "json_schema", "json_schema": {
+                        "name": "response_presentation", "strict": True, "schema": response_schema}}
+                if max_tokens is not None:
+                    body_out["max_completion_tokens"] = max_tokens
+                if tools is not None:
+                    body_out.update(tools=tools, tool_choice=tool_choice, parallel_tool_calls=False)
+                responses = provider == "openai" and tools is not None
+                url = spec["url"]
+                if responses:
+                    url = url.removesuffix("/chat/completions") + "/responses"
+                    body_out = {"model": model, "input": _responses_input(messages, model),
+                                "tools": [{"type": "function", **item["function"], "strict": False} for item in tools],
+                                "tool_choice": ({"type": "function", "name": tool_choice["function"]["name"]}
+                                                if isinstance(tool_choice, dict) else tool_choice),
+                                "parallel_tool_calls": False, "store": False,
+                                "include": ["reasoning.encrypted_content"]}
+                    if max_tokens is not None:
+                        body_out["max_output_tokens"] = max_tokens
                 if model not in _DEFAULT_TEMPERATURE_ONLY:
                     body_out["temperature"] = 0.2
                 response = self._transport(
-                    spec["url"], {"Authorization": f"Bearer {key}"},
+                    url, {"Authorization": f"Bearer {key}"},
                     body_out, self.timeout_s,
                 )
-                return response["choices"][0]["message"]["content"]
+                return _responses_message(response, model) if responses else response["choices"][0]["message"]
             except Exception as exc:
                 body = ""
                 reader = getattr(exc, "read", None)
@@ -218,22 +288,9 @@ class ModelRouter:
                                f"(attempt {attempt + 1} of 2)")
                     time.sleep(wait)
                     continue
-                raise
-        try:
-            return None
-        except (urllib.error.URLError, KeyError, IndexError, TypeError,
-                ValueError, OSError) as exc:
-            # Record WHAT the provider said, not just the exception class.
-            # "call failed: HTTPError" gave no way to tell a rate limit from a
-            # too-large context from a dead key.
-            detail = f"{exc.__class__.__name__}"
-            body = getattr(exc, "read", None)
-            if body is not None:
-                try:
-                    detail += ": " + body().decode("utf-8", "replace")[:300]
-                except Exception:
-                    pass
-            self.audit.record(task=task, provider=provider, model=model,
-                              purpose=purpose, allowed=True,
-                              reason=f"call failed: {detail}")
-            return None
+                self.audit.record(task=task, provider=provider, model=model,
+                                  purpose=purpose, allowed=True,
+                                  reason=f"call failed: {exc.__class__.__name__}" +
+                                  (f": {redact(body.replace(key, '<SECRET>'))[:300]}" if body else ""))
+                return None
+        return None

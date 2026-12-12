@@ -1,5 +1,8 @@
 # Running Aegis on a server
 
+This page describes the legacy supervisor/HTML dashboards. For the React + CopilotKit + Python stack,
+use `python3 scripts/stack.py server` and follow [the current deployment guide](../docs/local-and-server-deployment.md).
+
 Aegis needs Python 3.10+ and nothing else. No database to provision, no
 package to install, no container. One EC2 box with an 8&nbsp;GB root volume
 runs several services comfortably for over a year.
