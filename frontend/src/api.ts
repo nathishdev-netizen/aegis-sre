@@ -56,6 +56,7 @@ export interface RunStripData {
 export interface Approval {
   id: string;
   operation: string;
+  current?: boolean;
   project?: string;
   review: Data & { parameters?: Data; patch?: string; before?: Data; after?: Data };
   status: string;
@@ -83,6 +84,7 @@ export interface Snapshot {
     patterns?: Data[];
     accuracy?: Data;
     understanding?: string;
+    project_summary?: { text?: string; generated_at?: string; dropped?: string[] };
     project_flow?: Data;
     updated_at?: string;
     model?: { available?: boolean; route?: string; calls_made?: number; budget?: number };
@@ -99,7 +101,7 @@ export interface Snapshot {
   };
   sources: string[];
   repositories: string[];
-  repository_details?: { name: string; kind: string; target: string; branch?: string; writable: boolean; has_token: boolean; present: boolean; python?: string }[];
+  repository_details?: { name: string; kind: string; target: string; branch?: string; writable: boolean; has_token: boolean; present: boolean; python?: string; push_to?: string; push_as?: string; push_accounts?: string[] }[];
   providers: {
     providers: { name: string; kind: string; status: string; target?: string; has_key?: boolean }[];
     presets?: { id: string; label: string; env_hint: string }[];

@@ -131,3 +131,16 @@ if __name__ == "__main__":
                 print(f"  FAIL  {name}: {exc}")
     print(f"\n{'FAILED' if failures else 'All comprehension tests passed'}")
     sys.exit(1 if failures else 0)
+
+
+def test_the_brief_keeps_its_headings_and_steps_on_their_own_lines():
+    facts = build_fact_sheet({"entrypoints": [{"method": "POST", "path": "/summarize", "function": "summarize"}]})
+    raw = ("WHAT IT IS\nA web service.\n\nHOW A REQUEST FLOWS\n"
+           "1. HTTP POST /summarize -> function **summarize** is invoked.\n"
+           "2. The result is returned.\n\nWHAT RUNS IN THE BACKGROUND\nThere is nothing.")
+    kept, dropped = ground(raw, facts)
+    assert dropped == []
+    assert "**" not in kept
+    lines = kept.splitlines()
+    assert "HOW A REQUEST FLOWS" in lines and "WHAT RUNS IN THE BACKGROUND" in lines
+    assert any(l.startswith("1. ") for l in lines) and any(l.startswith("2. ") for l in lines)

@@ -71,6 +71,28 @@ def error_text(err: dict) -> str:
     return clean(text or err.get("exception_type") or "unknown error")
 
 
+# A Python frame line, and the vendor trees whose frames are someone else's code.
+_FRAME = re.compile(r'File "([^"]+)", line (\d+), in (\S+)')
+_VENDOR = re.compile(r"/(?:site-packages|dist-packages|venv|\.venv|lib/python[\d.]+)/")
+MAX_FRAMES = 3
+
+
+def traceback_frames(err: dict) -> list[str]:
+    """The failing span's own code frames, as indented traceback lines.
+
+    error_text keeps only the message ("name 'x' is not defined"), which names
+    no file. Opik also stores the full traceback, and its project frames are
+    the one place a trace says WHICH file and line raised. Emitted as
+    continuation lines under the span's error line, they fold into the same
+    event - exactly how a logged Python traceback arrives - so detection keeps
+    them as evidence and the code mapper can reach the line that failed."""
+    frames = [f'  File "{m.group(1)}", line {m.group(2)}, in {m.group(3)}'
+              for m in _FRAME.finditer(str(err.get("traceback") or ""))
+              if not _VENDOR.search(m.group(1))]
+    # The deepest frames are nearest the raise.
+    return frames[-MAX_FRAMES:]
+
+
 def parse_service_names(text: str) -> dict[str, str]:
     """"LangGraph=chatbot, process_event=agent-connect" -> a mapping."""
     pairs = (part.split("=", 1) for part in str(text or "").split(",") if "=" in part)
@@ -122,6 +144,8 @@ def trace_lines(trace: dict, spans: list[dict], service: str) -> list[tuple[str,
         if span.get("duration") is not None:
             fields += f" in {round(span['duration'])}ms"
         out.append(line(span["start_time"], level, event, fields))
+        if span.get("error_info"):
+            out.extend((span["start_time"], frame) for frame in traceback_frames(span["error_info"]))
 
     summary = f" spans={len(spans)} llm_calls={llm_calls}"
     if tokens:

@@ -382,21 +382,69 @@ def test_edited_tests_invalidate_the_timings():
         "stale timings were reused after the tests changed")
 
 
-def test_fast_mode_says_so_rather_than_running_nothing():
-    """With no timings yet there is no honest fast subset, and running zero
-    tests while reporting success would be the worst outcome here. It has to
-    say what is missing and how to get it."""
+def test_focused_mode_with_no_related_test_relies_on_the_reproducer():
+    """Focused means the project's tests that touch the change. When none do,
+    the reproducer is the only check there is: keep the patch, say exactly
+    that, and never fall through to the full (costly) suite."""
     repo = _repo_with_costly_suite()
     result = PatchApplier(repo).apply(_FIXING_PATCH, fast_only=True,
                                       reproducer=_REPRODUCER)
-    assert result.applied is False, result.detail
-    # Either honest refusal is fine - no timings yet, or a runner whose tests
-    # cannot be measured and selected individually. What must NEVER happen is
-    # falling through to the full suite, which is the spend this mode exists to
-    # avoid: SPENT is written by the costly suite if it runs.
-    assert ("no timings" in result.detail
-            or "can only measure" in result.detail), result.detail
+    assert result.applied is True, result.detail
+    assert "reproducer only" in result.detail, result.detail
+    assert result.suite == "reproducer"
     assert not (repo / "SPENT").exists(), "it ran the costly suite anyway"
+
+
+def test_focused_mode_runs_untimed_related_tests_and_times_them():
+    """No timings yet is not a reason to refuse: run ONLY the related test
+    files, and record their timings so the next apply can pick quick ones.
+    The unrelated, costly file must not run."""
+    from aegis.l8_action import fasttests
+
+    repo = _repo_with_costly_suite()
+    (repo / "tests" / "test_svc.py").write_text(
+        "import sys; sys.path.insert(0, '.')\n"
+        "from svc import greet\n"
+        "def test_greet():\n    assert greet() == 'hi'\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "-qm", "svc test"], cwd=repo, capture_output=True)
+    result = PatchApplier(repo).apply(_FIXING_PATCH, fast_only=True,
+                                      reproducer=_REPRODUCER)
+    if "can only measure" in result.detail:
+        return  # no pytest in this environment - nothing to measure with
+    assert result.applied is True, result.detail
+    assert "related test file" in result.suite, result.suite
+    assert not (repo / "SPENT").exists(), "an unrelated costly test ran"
+    timings = fasttests.load(repo, repo) or fasttests.load(repo, repo / "tests")
+    assert timings and any("test_svc.py" in n for n in timings), timings
+
+
+def test_related_tests_stay_inside_the_suites_own_testpaths():
+    """A monorepo service with its own pytest config is a separate project, and
+    installed packages ship test files too. Mixing either into the root run
+    broke collection (two `tests` packages), and the bare parent package name
+    ("agents") matched every test in the project. Only the suite's own
+    testpaths, matched on the changed module itself."""
+    from aegis.l8_action import fasttests
+
+    repo = Path(tempfile.mkdtemp(prefix="aegis-rel-paths-"))
+    (repo / "pytest.ini").write_text("[pytest]\ntestpaths = tests\n")
+    (repo / "agents").mkdir()
+    (repo / "agents" / "classify.py").write_text("X = 1\n")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_classify.py").write_text("from agents import classify\n")
+    (repo / "tests" / "test_other.py").write_text("from agents import summarize\n")
+    svc = repo / "services" / "ingest"
+    (svc / "tests").mkdir(parents=True)
+    (svc / "pytest.ini").write_text("[pytest]\n")
+    (svc / "tests" / "test_x.py").write_text("import classify\n")
+    venv = repo / "venv" / "lib" / "site-packages" / "pkg"
+    venv.mkdir(parents=True)
+    (venv / "test_bad.py").write_bytes(b"classify \xa4\xff")
+
+    files = fasttests.relevant_files(repo, repo, ["agents/classify.py"])
+    assert files == ["tests/test_classify.py"], files
 
 
 def test_only_tests_that_touch_the_changed_code_are_selected():

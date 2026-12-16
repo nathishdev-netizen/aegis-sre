@@ -38,6 +38,62 @@ FAST_S = 1.0
 _DURATION = re.compile(r"^\s*([\d.]+)s\s+(call|setup|teardown)\s+(\S+)\s*$", re.M)
 
 
+# Installed packages ship their own test_*.py files; they are not the project's.
+_VENDORED = {"venv", ".venv", "site-packages", "node_modules", ".git", ".tox",
+             "__pycache__", "build", "dist"}
+
+
+def test_files(suite_dir: Path) -> list[Path]:
+    """The project's own test files - never ones inside a virtualenv."""
+    return [p for p in sorted(suite_dir.rglob("test_*.py"))
+            if not any(part in _VENDORED or part.startswith(".venv")
+                       for part in p.relative_to(suite_dir).parts[:-1])]
+
+
+_CONFIGS = ("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini")
+
+
+def _testpaths(suite_dir: Path) -> list[Path]:
+    """Where the suite's own config says its tests live (pytest `testpaths`)."""
+    import configparser
+    for name, section in (("pytest.ini", "pytest"), ("tox.ini", "pytest"),
+                          ("setup.cfg", "tool:pytest")):
+        cfg = configparser.ConfigParser()
+        try:
+            cfg.read(suite_dir / name)
+            value = cfg.get(section, "testpaths", fallback="")
+        except (configparser.Error, OSError, UnicodeDecodeError):
+            continue
+        if value.split():
+            return [suite_dir / v for v in value.split()]
+    try:
+        import tomllib
+        data = tomllib.loads((suite_dir / "pyproject.toml").read_text())
+        value = data["tool"]["pytest"]["ini_options"]["testpaths"]
+        return [suite_dir / v for v in ([value] if isinstance(value, str) else value)]
+    except (OSError, ValueError, KeyError, TypeError, ImportError):
+        return []
+
+
+def suite_test_files(suite_dir: Path) -> list[Path]:
+    """The test files THIS suite runs: inside its testpaths, and not inside a
+    nested project that has its own pytest config (a monorepo service is run
+    on its own; mixing its `tests` package with the root's breaks collection).
+    """
+    roots = _testpaths(suite_dir)
+    out = []
+    for path in test_files(suite_dir):
+        if roots and not any(path.is_relative_to(r) for r in roots):
+            continue
+        rel_dirs = path.relative_to(suite_dir).parents
+        nested = any(
+            (suite_dir / d / c).is_file()
+            for d in rel_dirs if str(d) != "." for c in _CONFIGS)
+        if not nested:
+            out.append(path)
+    return out
+
+
 def fingerprint(suite_dir: Path) -> str:
     """Identity of the test files, so timings are re-measured when they change.
 
@@ -47,7 +103,7 @@ def fingerprint(suite_dir: Path) -> str:
     quietly dropped from the check.
     """
     parts = []
-    for path in sorted(suite_dir.rglob("test_*.py")):
+    for path in test_files(suite_dir):
         try:
             stat = path.stat()
         except OSError:
@@ -140,8 +196,10 @@ def _module_names(repo: Path, changed: list[str]) -> set[str]:
     """Import names a changed file could be reached by.
 
     services/chatbot/agents/orchestrator.py yields {"orchestrator",
-    "agents.orchestrator", "agents"} - the spellings a test would actually
-    write, since a monorepo service is its own import root.
+    "agents.orchestrator", ...} - the spellings a test would actually write,
+    since a monorepo service is its own import root. The bare parent package
+    ("agents") is NOT one: every test in the project mentions it, so matching
+    it would call the whole suite - costly tests included - "related".
     """
     names: set[str] = set()
     for rel in changed:
@@ -155,8 +213,6 @@ def _module_names(repo: Path, changed: list[str]) -> set[str]:
                 names.add(tail)
             if len(parts) - i > 3:
                 break
-        if len(parts) > 1:
-            names.add(parts[-2])
     return {n for n in names if n not in ("__init__", "tests", "test")}
 
 
@@ -173,9 +229,9 @@ def relevant_files(suite_dir: Path, repo: Path, changed: list[str]) -> list[str]
     if not names:
         return []
     hits = []
-    for path in sorted(suite_dir.rglob("test_*.py")):
+    for path in suite_test_files(suite_dir):
         try:
-            text = path.read_text()
+            text = path.read_text(errors="replace")
         except OSError:
             continue
         if any(re.search(rf"\b{re.escape(n)}\b", text) for n in names):

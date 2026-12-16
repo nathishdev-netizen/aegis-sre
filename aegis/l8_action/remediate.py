@@ -130,6 +130,11 @@ REPRODUCER (already failing, do not modify it):
 {reproducer}
 
 Rules:
+- fix the CAUSE, never hide it. Do not wrap the failing line in try/except,
+  and do not return a default value, to make the error stop: correct the
+  wrong name, value or logic in the failing line itself. Catching is right
+  only for an expected outside failure (network, timeout, bad input), never
+  for a mistake in this code such as a misspelled name
 - unified diff format (--- a/path, +++ b/path, @@ hunks), repo-relative paths
 - the numbers at the start of each excerpt line are for reference only:
   never copy them into the diff - every diff line is "-", "+" or " " then the
@@ -240,6 +245,26 @@ def _latency_terms(incident: dict[str, Any]) -> dict[str, Any] | None:
             # The fix's own timeout sits well inside the budget: a timeout
             # equal to it fires at 3.0 s and always just misses "< 3.0".
             "delay_s": 20, "budget_s": budget, "patch_timeout_s": round(budget / 2, 1)}
+
+
+_CATCH_ALL = re.compile(r"^\+\s*except\s*(?:\(?\s*(?:Exception|BaseException)\s*\)?)?\s*(?:as\s+\w+\s*)?:", re.M)
+
+
+def _masks_error(patch: str, locations: list) -> str:
+    """Why a patch hides the failure instead of fixing it, or "".
+
+    The shape: it adds a catch-all `except` and keeps the line that raised
+    exactly as it was. The reproducer only proves the error stopped, which a
+    catch-all always achieves, so this is checked separately."""
+    if not _CATCH_ALL.search(patch or ""):
+        return ""
+    added = {line[1:].strip() for line in patch.splitlines()
+             if line.startswith("+") and not line.startswith("+++")}
+    for location in locations:
+        failing = (getattr(location, "source", "") or "").strip()
+        if failing and failing in added:
+            return f"it keeps the failing line ({failing[:80]}) and wraps it in a catch-all except"
+    return ""
 
 
 def _code_block(text: str) -> str:
@@ -698,6 +723,36 @@ class RemediationAgent:
                     smaller, [l.file for l in locations])
                 if second.allowed:
                     patch, verdict = smaller, second
+        masked = _masks_error(patch, locations) if verdict.allowed else ""
+        if masked:
+            # A catch-all around the line that raised makes the reproducer
+            # pass (nothing raises any more) while the bug stays: seen as a
+            # NameError typo "fixed" by try/except returning the default
+            # result, so every message would have gone unclassified. One
+            # retry told exactly that, as for an oversized patch.
+            retry = self.router.chat("write_patch", [{"role": "user", "content":
+                _PATCH_PROMPT.format(
+                    diagnosis=diagnosis,
+                    locations=loc_text + self._code_context(locations),
+                    excerpts=excerpts, reproducer=reproducer,
+                    max_lines=MAX_CHANGED_LINES,
+                    latency_rules=_LATENCY_PATCH.format(**latency) if latency else "")
+                + f"\n\nYour previous attempt hid the error instead of fixing it: {masked}. "
+                  "Correct the failing line itself."}],
+                purpose=f"corrected patch for {incident_id}")
+            if retry:
+                corrected = _code_block(retry)
+                second = self.gate.validate_patch(corrected, [l.file for l in locations])
+                if second.allowed and not _masks_error(corrected, locations):
+                    patch, verdict, masked = corrected, second, ""
+        if masked:
+            return self._bundle(Proposal(
+                incident_id, "blocked",
+                f"the patch hides the error instead of fixing it: {masked}. It would make the "
+                "reproducer pass while the bug stays, so Aegis is not proposing it. The diff is "
+                "in the bundle below.",
+                reproducer=reproducer, patch=patch, test_before=before.__dict__,
+                locations=[l.__dict__ for l in locations], warnings=warnings))
         if not verdict.allowed:
             # A rejection has to leave the reader somewhere. The patch is
             # still in the bundle, still readable, and still the model's

@@ -35,6 +35,8 @@ from aegis.l8_action.runner import (
     placeholder_settings)
 
 TEST_TIMEOUT_S = 900
+# First, unmeasured run of the related tests in focused mode.
+UNMEASURED_TIMEOUT_S = float(os.getenv("AEGIS_FOCUSED_TIMEOUT_S", "120"))
 
 # How the project's own suite is run, in order of preference. The first one
 # whose marker file exists is used; nothing is installed and nothing is
@@ -265,26 +267,33 @@ class PatchApplier:
 
     def apply(self, patch_text: str, *, allow_dirty: bool = False,
               run_tests: bool = True, reproducer: str = "",
-              fast_only: bool = False) -> ApplyResult:
+              fast_only: bool = False, recorded: set[str] | None = None) -> ApplyResult:
         if not patch_text.strip():
             return ApplyResult(False, False, "no patch to apply")
         if not self.repo.is_dir():
             return ApplyResult(False, False, f"not a directory: {self.repo}")
 
-        dirty = [] if allow_dirty else dirty_files(self.repo)
-        if dirty:
-            return ApplyResult(
-                False, False,
-                "your repo has uncommitted changes (" +
-                ", ".join(dirty[:4]) +
-                (f" and {len(dirty) - 4} more" if len(dirty) > 4 else "") +
-                ") - commit or stash them first, so what Aegis changed stays "
-                "separable from what you changed")
-
         targets = _patch_targets(self.repo, patch_text)
         if not targets:
             return ApplyResult(False, False,
                                "patch names no file that exists in this repo")
+
+        # Only the files this patch writes can mix our change with yours. Edits
+        # elsewhere in the tree stay separable by file - git shows them apart -
+        # so a developer with work open in other files is not blocked. A target
+        # whose uncommitted content is already committed on the fix branch
+        # (`recorded`) mixes nothing unrecorded in either.
+        dirty = [] if allow_dirty else [
+            name for name in dirty_files(self.repo)
+            if name in targets and name not in (recorded or set())]
+        if dirty:
+            return ApplyResult(
+                False, False,
+                "the files this fix changes have uncommitted edits (" +
+                ", ".join(dirty[:4]) +
+                (f" and {len(dirty) - 4} more" if len(dirty) > 4 else "") +
+                ") - commit or stash them first, so what Aegis changed stays "
+                "separable from what you changed")
 
         if self.backup_root is not None:
             self.backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -370,6 +379,7 @@ class PatchApplier:
         # cannot tell a live client from a mocked one (it flagged 34 of 35
         # classes here, including one that runs 12 tests in 1.77s).
         fast_nodes: list[str] = []
+        measuring = False
         if fast_only:
             # Only pytest can run a chosen list of test ids and report per-test
             # durations. Falling through to the FULL suite here would spend the
@@ -384,26 +394,43 @@ class PatchApplier:
                     "and select individual tests with pytest. Use its own test "
                     "(free) or run the whole suite deliberately.",
                     files=targets, suite=name)
-            timings = fasttests.load(self.repo, suite_dir)
-            reason = "no timings for this suite yet"
-            if timings:
-                # RELEVANCE first, cost second. Selecting on cheapness alone
-                # ran test_graph_tools and test_observability against a patch to
-                # the orchestrator - 45 tests that pass whatever it did, which
-                # reads as verification and is not.
+            # Focused means the project's tests that touch THIS change - and
+            # only those. Three cases, none of which falls through to the full
+            # suite (the spend this mode exists to avoid):
+            #   - no project test mentions the changed code: the reproducer is
+            #     the only check there is, so keep the patch and say so;
+            #   - related tests already timed: run the quick ones;
+            #   - related tests never timed: run just those files, under a
+            #     short limit, and record their timings for next time.
+            files = fasttests.relevant_files(suite_dir, self.repo, targets)
+            if not files:
+                return ApplyResult(
+                    True, False,
+                    "applied - checked by its reproducer only: no test in "
+                    "your project mentions the code this patch changed",
+                    files=targets, suite="reproducer",
+                    backup_path=str(backup))
+            timings = fasttests.load(self.repo, suite_dir) or {}
+            unmeasured = [f for f in files
+                          if not any(n.startswith(f + "::") for n in timings)]
+            if unmeasured:
+                measuring = True
+                fast_nodes = files
+            else:
                 fast_nodes, reason = fasttests.select(
                     timings, suite_dir, self.repo, targets)
-            if not fast_nodes:
-                _restore(backup, self.repo, targets)
-                shutil.rmtree(backup, ignore_errors=True)
-                return ApplyResult(
-                    False, False,
-                    f"cannot pick the tests for this patch: {reason}. Run the "
-                    "full suite once and Aegis will remember how long each "
-                    "test takes - after that this check takes seconds.",
-                    files=targets, suite=name)
+                if not fast_nodes:
+                    _restore(backup, self.repo, targets)
+                    shutil.rmtree(backup, ignore_errors=True)
+                    return ApplyResult(
+                        False, False,
+                        f"cannot pick the tests for this patch: {reason}. "
+                        "Run the full suite deliberately to check it.",
+                        files=targets, suite=name)
             command = fasttests.fast_command(command, fast_nodes)
-            name = f"{name} - {len(fast_nodes)} tests for the changed code"
+            name = (f"{name} - {len(fast_nodes)} related test file(s), "
+                    "timed for next time" if measuring else
+                    f"{name} - {len(fast_nodes)} tests for the changed code")
         # Was the suite green BEFORE the patch? A project whose tests were
         # already failing would otherwise have every fix reverted and be
         # told, wrongly, that the fix broke them. Measured, not assumed:
@@ -412,14 +439,19 @@ class PatchApplier:
         # The full run is also the measurement: ask pytest to report every
         # test's duration, so the NEXT apply can run just the cheap ones for
         # free. Paid once, reused until the tests change.
-        timing_run = (not fast_nodes) and name.startswith("pytest")
+        timing_run = (not fast_nodes or measuring) and name.startswith("pytest")
+        # Unmeasured tests may call live services; a short limit caps that.
+        limit = UNMEASURED_TIMEOUT_S if measuring else TEST_TIMEOUT_S
         baseline_passed, baseline_output = _run_suite(
             suite_dir,
             fasttests.timing_command(command) if timing_run else command,
-            keep_all=timing_run)
+            keep_all=timing_run, timeout=limit)
         if timing_run:
             durations = fasttests.parse_durations(baseline_output)
             if durations:
+                if measuring:
+                    durations = {**(fasttests.load(self.repo, suite_dir) or {}),
+                                 **durations}
                 fasttests.save(self.repo, suite_dir, durations)
             # Only the parser needed the whole thing; what is stored and shown
             # stays the readable tail.
@@ -431,7 +463,7 @@ class PatchApplier:
             return ApplyResult(False, True,
                                "patch applied once but not twice - reverted")
 
-        passed, output = _run_suite(suite_dir, command)
+        passed, output = _run_suite(suite_dir, command, timeout=limit)
         if not baseline_passed and not _suite_ran_nothing(baseline_output):
             # Already red before us. Keeping the patch and saying so is
             # honest; reverting it and blaming the patch is not.
@@ -504,16 +536,17 @@ def _suite_ran_nothing(output: str) -> bool:
 
 
 def _run_suite(repo: Path, command: tuple[str, ...],
-               keep_all: bool = False) -> tuple[bool, str]:
+               keep_all: bool = False,
+               timeout: float = TEST_TIMEOUT_S) -> tuple[bool, str]:
     try:
         completed = subprocess.run(
             list(command), cwd=repo, text=True, capture_output=True,
-            timeout=TEST_TIMEOUT_S,
+            timeout=timeout,
             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                  "HOME": os.environ.get("HOME", str(repo))},
         )
     except subprocess.TimeoutExpired:
-        return False, f"your test suite did not finish within {TEST_TIMEOUT_S}s"
+        return False, f"your test suite did not finish within {timeout:.0f}s"
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"could not run your test suite: {exc}"
     output = completed.stdout + completed.stderr

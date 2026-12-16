@@ -1011,3 +1011,122 @@ td { border-top-color: var(--rule); }
   .block { break-inside: avoid; box-shadow: none; backdrop-filter: none; }
   .turn-blocks .block { animation: none; }
 }
+
+/* How this project works: one way in, drawn as its call path. */
+.code-flow .toolbar select { max-width: min(100%, 560px); }
+.cf-summary { margin: 0; padding: 12px 20px 4px; color: var(--muted); font-size: .92rem; line-height: 1.55; }
+.cf-summary b { color: var(--text); font-weight: 600; }
+.cf-warn { color: var(--warn); }
+.cf-canvas { overflow: auto; margin: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background:
+  radial-gradient(circle, color-mix(in srgb, var(--line-strong) 55%, transparent) 1px, transparent 1.2px) 0 0 / 18px 18px, var(--panel-raised); }
+.cf-stage { position: relative; }
+.cf-stage svg { position: absolute; inset: 0; overflow: visible; }
+.cf-edge { fill: none; stroke: var(--line-strong); stroke-width: 1.5; transition: stroke .15s, stroke-width .15s; }
+.cf-edge.guessed { stroke-dasharray: 4 4; }
+.cf-edge.risky { stroke: var(--warn); stroke-width: 2; }
+.cf-edge.lit { stroke: var(--text); stroke-width: 2.2; }
+.cf-edge.risky.lit { stroke: var(--warn); }
+.cf-node { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 12px; text-align: left;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm);
+  cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s; }
+.cf-node:hover { border-color: var(--text); transform: translateY(-1px); }
+.cf-node:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cf-node.selected { border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 14%, transparent); }
+.cf-node .cf-name { font-weight: 600; font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-node small { color: var(--dim); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.cf-node.entry { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-accent); }
+.cf-node.entry small { color: color-mix(in srgb, var(--on-accent) 72%, transparent); }
+.cf-node.dependency { border-radius: 999px; padding-inline: 16px; background: var(--neutral-bg); }
+.cf-node.dependency.declared { border-style: dashed; background: var(--panel); color: var(--muted); }
+.cf-node.dependency.unguarded { border-color: var(--warn-line); }
+.cf-node.hot { border-color: var(--bad); }
+.cf-node em { position: absolute; top: -9px; right: 10px; padding: 1px 8px; border-radius: 999px; font-style: normal; font-size: .7rem; font-weight: 600;
+  color: #fff; background: var(--bad-solid); }
+.cf-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 4px 20px 12px; list-style: none; color: var(--muted); font-size: .8rem; }
+.cf-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.cf-legend .box { width: 16px; height: 11px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); }
+.cf-legend .box.declared { border-style: dashed; }
+.cf-legend .box.hot { border-color: var(--bad); }
+.cf-legend .line { width: 22px; height: 0; border-top: 2px solid var(--line-strong); }
+.cf-legend .line.risky { border-color: var(--warn); }
+.cf-legend .line.guessed { border-top-style: dashed; }
+.cf-detail { margin: 0 16px 16px; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-raised); font-size: .9rem; }
+.cf-detail h4 { margin: 0 0 8px; font-size: .98rem; }
+.cf-detail p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
+@media (max-width: 640px) { .cf-canvas { margin-inline: 8px; } .cf-summary, .cf-legend { padding-inline: 14px; } }
+/* Failure simulation on the code flow: the failing box, and everything upstream that fails with it. */
+.cf-node.down { border-color: var(--bad-solid); background: var(--bad-bg); color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
+.cf-node.impacted:not(.down) { border-color: var(--bad-line); background: color-mix(in srgb, var(--bad-bg) 70%, var(--panel)); }
+.cf-node.entry.impacted { background: var(--bad-solid); border-color: var(--bad-solid); color: #fff; }
+.cf-node.spared { opacity: .45; }
+.cf-edge.impacted { stroke: var(--bad); stroke-width: 2.2; }
+.cf-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cf-sim { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cf-sim ul { margin: 6px 0; padding-left: 18px; color: var(--muted); }
+.cf-sim li { margin: 4px 0; }
+.cf-sim li small { display: block; color: var(--dim); font-size: .76rem; overflow-wrap: anywhere; }
+.cf-bad { color: var(--bad); }
+/* Failure simulation result, fed from the code flow chart or typed in. */
+.scroll-anchor { scroll-margin-top: 16px; }
+.cf-report h4 { margin: 0 0 8px; font-size: 1rem; }
+.cf-report p { margin: 6px 0; color: var(--muted); line-height: 1.5; }
+.cf-report ul { margin: 6px 0; padding-left: 18px; color: var(--muted); }
+.cf-report li { margin: 5px 0; }
+.cf-report li small { display: block; color: var(--dim); font-size: .76rem; overflow-wrap: anywhere; }
+/* The project summary: plain paragraphs, no box. */
+.project-summary p { margin: 0 0 12px; max-width: 72ch; font-size: 1.02rem; line-height: 1.7; color: var(--text); }
+.project-summary small { display: block; font-size: .8rem; }
+
+/* The project brief, laid out by section, without boxes. */
+.brief { display: grid; gap: 22px; margin-top: 14px; }
+.brief-section h4 { margin: 0 0 6px; font-size: .78rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.brief-section p { margin: 6px 0 0; max-width: 80ch; line-height: 1.6; color: var(--text); }
+.brief-section.quiet p { color: var(--muted); }
+.brief-section code { font-family: var(--mono); font-size: .86em; color: var(--text); overflow-wrap: anywhere; }
+.brief-steps { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.6; }
+.brief-steps li::marker { color: var(--dim); font-weight: 600; }
+.brief-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.brief-item { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) auto; gap: 2px 14px; align-items: baseline; line-height: 1.5; }
+.brief-term { font-weight: 600; overflow-wrap: anywhere; }
+.brief-desc { color: var(--muted); }
+.brief-tag { font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.brief-tag.unguarded { color: var(--warn); }
+.brief-tag.guarded { color: var(--mint); }
+.brief-note { color: var(--warn) !important; font-size: .88rem; }
+.brief-more { margin-top: 6px; font-size: .86rem; }
+@media (max-width: 720px) { .brief-item { grid-template-columns: 1fr; } }
+
+/* Fix changes: before/after per line, wrapped, changed span highlighted. */
+.fix-changes { display: grid; gap: 14px; }
+.fix-summary { margin: 0; color: var(--muted); font-size: .86rem; }
+.fix-file { display: grid; gap: 10px; }
+.fix-path { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: .86rem; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.fix-hunk { display: grid; gap: 4px; }
+.fix-where { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.fix-row { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: var(--r); background: var(--soft); }
+.fix-row.del { background: var(--bad-bg); }
+.fix-row.add { background: var(--good-bg); }
+.fix-row.same { opacity: .7; }
+.fix-tag { font-size: .78rem; font-weight: 600; padding-top: 2px; color: var(--muted); }
+.fix-row.del .fix-tag { color: var(--bad); }
+.fix-row.add .fix-tag { color: var(--mint); }
+.fix-row code { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: .88rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); background: none; }
+.fix-row mark { border-radius: 3px; padding: 0 2px; color: inherit; font-weight: 700; }
+.fix-row.del mark { background: color-mix(in srgb, var(--bad) 35%, transparent); text-decoration: line-through; }
+.fix-row.add mark { background: color-mix(in srgb, var(--mint) 40%, transparent); }
+.fix-warning { color: var(--bad); }
+
+/* Verify fix: the verdict in words first, numbers after, raw data folded. */
+.verify-report { display: grid; gap: 12px; }
+.verify-report p { margin: 0; }
+.verify-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding: 10px 12px; border-radius: var(--r); background: var(--soft); }
+.verify-head strong { font-size: 1.05rem; }
+.verify-head span { color: var(--muted); font-size: .86rem; }
+.verify-head.good { background: var(--good-bg); } .verify-head.good strong { color: var(--mint); }
+.verify-head.bad { background: var(--bad-bg); } .verify-head.bad strong { color: var(--bad); }
+.verify-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.verify-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px 4px 0; }
+.verify-table td { padding: 4px 8px 4px 0; overflow-wrap: anywhere; }
+.verify-table td.bad { color: var(--bad); font-weight: 600; } .verify-table td.good { color: var(--mint); }
+.verify-ops { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.verify-head.warn { background: var(--warn-bg); } .verify-head.warn strong { color: var(--warn); }

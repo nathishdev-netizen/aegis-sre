@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+from aegis.l7_reasoning import claude_code
 from aegis.l7_reasoning.governance import AuditLog, Budget
 from aegis.l2_normalization.redactor import redact
 
@@ -38,6 +39,12 @@ PROVIDERS = {
         "url": "https://api.openai.com/v1/chat/completions",
         "key_env": "OPENAI_API_KEY",
         "default_model": "gpt-4o-mini",
+    },
+    # Headless Claude Code on its signed-in login, as the gmail-ops team runs
+    # it. No key: available when the claude binary is. See claude_code.py.
+    "claude_code": {
+        "cli": True,
+        "default_model": "default",
     },
 }
 
@@ -61,6 +68,7 @@ ROUTES = {
 PROFILES = {
     "dev": {"provider": "groq", "model": "openai/gpt-oss-120b"},
     "prod": {"provider": "openai", "model": "gpt-4o-mini"},
+    "claude": {"provider": "claude_code", "model": "default"},
 }
 
 
@@ -173,14 +181,18 @@ def _responses_message(response: dict, model: str) -> dict:
 class ModelRouter:
     def __init__(self, budget: Budget | None = None, audit: AuditLog | None = None,
                  transport: Callable[..., dict[str, Any]] | None = None,
-                 timeout_s: float = 45.0) -> None:
+                 timeout_s: float = 45.0,
+                 cli_runner: Callable[[list[str], str, float], tuple[int, str, str]] | None = None) -> None:
         self.budget = budget or Budget()
         self.audit = audit or AuditLog()
         self._transport = transport or _http_transport
+        self._cli_runner = cli_runner
         self.timeout_s = timeout_s
 
     def available(self, task: str = "explain_incident") -> bool:
         provider, _ = _route_for(task)
+        if PROVIDERS[provider].get("cli"):
+            return claude_code.binary() is not None
         return bool(os.environ.get(PROVIDERS[provider]["key_env"]))
 
     def chat(self, task: str, messages: list[dict[str, str]],
@@ -205,6 +217,8 @@ class ModelRouter:
         spec = PROVIDERS.get(provider)
         if spec is None:
             return None
+        if spec.get("cli"):
+            return self._complete_cli(task, messages, purpose, model, response_schema, tools, tool_choice)
         key = os.environ.get(spec["key_env"], "")
 
         decision = self.budget.request() if key else None
@@ -274,7 +288,11 @@ class ModelRouter:
                     continue
                 limited = status == 429 or "rate limit" in body.lower() \
                     or "too many requests" in str(exc).lower()
-                if attempt < 2 and limited:
+                # A DAILY quota does not refill in 90s. Waiting for it held the
+                # work lock for three minutes per click and every other click
+                # answered "Aegis is busy" - for a retry that could not work.
+                daily = bool(re.search(r"per day|\(RPD\)|\(TPD\)", body, re.I))
+                if attempt < 2 and limited and not daily:
                     # The provider says how long to wait; a fixed 20s guess
                     # was often short of it, so the retry failed and the
                     # raw "HTTP Error 429" reached the user. Free tiers meter
@@ -294,3 +312,23 @@ class ModelRouter:
                                   (f": {redact(body.replace(key, '<SECRET>'))[:300]}" if body else ""))
                 return None
         return None
+
+    def _complete_cli(self, task, messages, purpose, model, response_schema, tools, tool_choice):
+        """Claude Code: the same budget and audit, a local process instead of HTTP."""
+        provider = "claude_code"
+        found = claude_code.binary() is not None
+        decision = self.budget.request() if found else None
+        self.audit.record(
+            task=task, provider=provider, model=model, purpose=purpose,
+            allowed=bool(found and decision and decision.allowed),
+            reason="claude binary not found" if not found else (decision.reason if decision else ""),
+        )
+        if not found or not decision or not decision.allowed:
+            return None
+        try:
+            return claude_code.complete(messages, model=model, tools=tools, tool_choice=tool_choice,
+                                        response_schema=response_schema, runner=self._cli_runner)
+        except Exception as exc:
+            self.audit.record(task=task, provider=provider, model=model, purpose=purpose, allowed=True,
+                              reason=f"call failed: {exc.__class__.__name__}: {redact(str(exc))[:300]}")
+            return None

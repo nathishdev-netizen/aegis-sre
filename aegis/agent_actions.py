@@ -125,6 +125,7 @@ class LocalOperations:
             "incident": self.incident, "run": self.run, "history": self.history,
             "ask": self.runtime.answer_query, "explain": engine.explain,
             "investigate": engine.investigate, "simulate": engine.simulate,
+            "code_flow": engine.code_flow,
             "verify_fix": engine.verify_fix, "proposal": engine.proposal,
             "ports": discover_listening_ports, "audit": self.audit, "block": self.block,
         }
@@ -182,9 +183,16 @@ class LocalOperations:
         finally:
             db.close()
 
+    # How long a request waits for the lock before answering "busy". Every open
+    # dashboard rebuilds its state under this lock every 2s (~0.2s each), so
+    # refusing instantly made clicks and chat lookups that merely collided with
+    # a refresh fail at random. A short wait absorbs that; work that really
+    # holds the lock longer (an approved fix running) still answers busy.
+    LOCK_WAIT_S = float(os.getenv("AEGIS_LOCK_WAIT_S", "5"))
+
     @contextmanager
     def operation(self):
-        if not self.lock.acquire(blocking=False):
+        if not self.lock.acquire(timeout=self.LOCK_WAIT_S):
             raise HTTPException(409, "Aegis is busy. Try again shortly.")
         try:
             yield
@@ -285,6 +293,27 @@ class LocalOperations:
         if name == "apply_fix":
             self.require_writable(args["repo_id"])
             extra.update(self.patch_preview(args["incident_id"], args["repo_id"]))
+            from aegis.l8_action import publish
+            repo = self.path(self.repos, args["repo_id"])
+            if publish.enabled() and publish.is_git_repo(repo):
+                # Said before approval, because it leaves this machine.
+                pushing = os.environ.get("AEGIS_PUSH_FIXES", "true").lower() not in {"0", "false", "no"}
+                try:
+                    target = publish.check_target(
+                        repo, str(args.get("push_to") or "").strip() or publish.default_target(repo))
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc))
+                url = publish.target_url(repo, target)
+                where = target if url in ("", target) else f"{target} ({url})"
+                account = str(args.get("push_as") or "").strip() or publish.default_account(repo)
+                if account and pushing:
+                    try:
+                        publish.account_token(account)      # logged in? (token not kept)
+                    except ValueError as exc:
+                        raise HTTPException(422, str(exc))
+                as_whom = f" as {account}" if account else " as gh's active account"
+                extra["publishes_to"] = (f"commit on branch {publish.branch_name()}"
+                                         + (f", pushed to {where}{as_whom}" if pushing else " (not pushed)"))
         if name == "revert_fix":
             extra.update(self.restore_record(args["applied_action_id"]))
             self.require_writable(extra["repo_id"])
@@ -329,6 +358,9 @@ class LocalOperations:
                 "review": json.loads(row["preview"]), "status": row["status"],
                 "expires_at": row["expires"], "decision": row["decision"],
                 "decided_at": row["decided_at"],
+                # Incident ids restart at INC-1 every run, so a review from an
+                # earlier run names a DIFFERENT incident with the same id.
+                "current": row["boot"] == self.boot,
                 "result": json.loads(row["result"]) if row["result"] else None}
 
     def recent_approvals(self) -> list[dict]:
@@ -541,12 +573,22 @@ class LocalOperations:
                 "file_fingerprint": identity}
 
     def apply_fix(self, incident_id: str, repo_id: str, run_tests: bool = False,
-                  fast_only: bool = False, *, _proposal_digest: str = "") -> dict:
+                  fast_only: bool = False, push_to: str = "", push_as: str = "", *,
+                  _proposal_digest: str = "") -> dict:
+        from aegis.l8_action import publish
         repo = self.path(self.repos, repo_id)
+        git = publish.is_git_repo(repo)
+        target = push_to.strip() or (publish.default_target(repo) if git else "")
+        account = push_as.strip() or (publish.default_account(repo) if git else "")
         result = self.engine.apply_fix(
             incident_id, str(repo), run_tests=run_tests, fast_only=fast_only,
             expected_proposal_digest=_proposal_digest, backup_root=self.backups,
+            push_to=target, push_as=account,
         )
+        if push_to.strip():
+            publish.save_target(repo, push_to.strip())   # shown pre-filled next time
+        if push_as.strip():
+            publish.save_account(repo, push_as.strip())
         if result.get("ok"):
             result["fingerprint"] = self.files_digest(repo, result["files"])
             result["backup_fingerprint"] = self.files_digest(Path(result["backup_path"]), result["files"])
@@ -600,7 +642,15 @@ class LocalOperations:
         rows = [{"name": name, "kind": "environment", "target": str(path),
                  "branch": "", "writable": True, "has_token": False, "present": path.is_dir()}
                 for name, path in self.env_repos.items()]
-        return rows + self.repo_store.list()
+        from aegis.l8_action import publish
+        rows = rows + self.repo_store.list()
+        for row in rows:
+            path = self.repos.get(row.get("name"))
+            if path is not None and publish.is_git_repo(path):
+                row["push_to"] = publish.default_target(path)
+                row["push_as"] = publish.default_account(path)
+                row["push_accounts"] = publish.gh_accounts()
+        return rows
 
     def require_writable(self, repo_id: str) -> None:
         if repo_id in self.env_repos:

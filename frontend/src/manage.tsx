@@ -1,10 +1,12 @@
 import { Database, FileDown, GitBranch, Plug, Radio, RefreshCw, Server, ShieldCheck, WandSparkles } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { items, object, str, timeLabel, words, type Data } from "./api";
+import { ApiError, items, object, str, timeLabel, words, type Data } from "./api";
 import { useSession } from "./session";
 import { actionLabels } from "./reviews";
 import { Busy, DataView, Empty, Notice, Section, Status } from "./ui";
+import { Brief } from "./brief";
+import { affectedRoutes, CodeFlow, SimulationReport, type Entry } from "./codeflow";
 
 export function Sources() {
   const { api, snapshot, action, approvals, review } = useSession();
@@ -82,21 +84,38 @@ export function Project() {
   const { api, snapshot, action, approvals, review } = useSession();
   const { aegis } = snapshot;
   const [target, setTarget] = useState("");
-  const [result, setResult] = useState<unknown>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [entries, setEntries] = useState<Entry[]>([]);
+  // What was simulated: the target, the chart node it came from (if any), and what came back.
+  const [run, setRun] = useState<{ target: string; node: string; result?: Data; refused?: string }>();
+  const simulation = useRef<HTMLDivElement>(null);
   const draft = approvals.find((entry) => entry.operation === "mark_purpose" && entry.project === aegis.project && entry.status === "succeeded");
   const steps = aegis.spec?.steps || [];
   const flow = object(aegis.project_flow);
   const nodes = items<Data>(flow.nodes);
 
-  async function simulate() {
-    if (!api || !target.trim()) return;
-    setLoading(true); setError(""); setResult(undefined);
+  async function simulate(name = target, node = "") {
+    name = name.trim();
+    if (!api || !name) return;
+    setTarget(name); setLoading(true); setError(""); setRun(undefined);
+    simulation.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     try {
-      const value = await api.query("simulate", { target: target.trim() });
-      if (object(value).ok === false) setError(str(object(value).detail) || "Simulation unavailable.");
-      else setResult(value);
+      let value: Data = {};
+      // The backend is busy for a moment while a connector polls; wait rather than fail.
+      for (let attempt = 0; ; attempt++) {
+        try { value = object(await api.query("simulate", { target: name })); break; }
+        catch (cause) {
+          if (cause instanceof ApiError && cause.status === 409 && attempt < 15) { await new Promise((r) => setTimeout(r, 2000)); continue; }
+          throw cause;
+        }
+      }
+      const routes = affectedRoutes(entries, name, node);
+      if (value.ok === false && !routes.length) setError(str(value.detail) || "Simulation unavailable.");
+      // Aegis predicts outcomes only for dependencies and operations it has seen;
+      // for any other function the code graph still says what would break.
+      else setRun({ target: name, node, result: value.ok === false ? undefined : value,
+        refused: value.ok === false ? "Aegis has no runtime prediction for this one: it predicts outcomes only for dependencies and operations it has seen in the logs. The call paths below come from the code graph." : undefined });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Simulation failed."); }
     finally { setLoading(false); }
   }
@@ -108,10 +127,17 @@ export function Project() {
         <button className="button" disabled={!aegis.attached || !snapshot.repositories.length} onClick={() => action("build_code_graph")}>Build code graph</button>
       </div>
       {!snapshot.repositories.length && <p className="inset muted">Add a repository under Sources to enable code analysis.</p>}
-      {aegis.understanding && <div className="inset"><DataView value={aegis.understanding} /></div>}
-      {!!nodes.length && <ul className="key-list">{nodes.map((node, index) => <li key={str(node.id) || index}>
-        <span className="stack-inline"><GitBranch size={15} />{str(node.label || node.name || node.id)}</span><small>{str(node.kind || node.type)}</small></li>)}</ul>}
-      {!!Object.keys(flow).length && <details className="inset"><summary>Project flow details</summary><DataView value={flow} /></details>}
+      {aegis.project_summary?.text
+        ? <div className="inset project-summary">
+            {aegis.project_summary.text.split(/\n\s*\n/).map((paragraph, i) => <p key={i}>{paragraph}</p>)}
+            <small className="muted">Written by AI from Aegis's code and log facts{aegis.project_summary.generated_at ? ` · ${aegis.project_summary.generated_at}` : ""}. Generate brief rewrites it.</small>
+          </div>
+        : aegis.attached && <p className="inset muted">No summary yet. Press Generate brief to write one.</p>}
+      {aegis.understanding && <details className="inset"><summary>Details</summary><Brief text={str(aegis.understanding)} /></details>}
+      {!!Object.keys(flow).length && <details className="inset"><summary>Project flow details ({nodes.length} parts)</summary><DataView value={flow} /></details>}
+    </Section>
+    <Section title="How this project works" hint="Each way in traced through the real function calls, from the code graph. No model is used.">
+      <CodeFlow down={run?.node} onFlow={setEntries} onSimulate={(node) => void simulate(node.label, node.id)} />
     </Section>
     <Section title="Expected flow" hint="Critical steps define whether a completed run achieved its purpose."
       action={<Status value={aegis.spec?.purpose_marked ? "Purpose set" : "Purpose unset"} />}>
@@ -121,13 +147,17 @@ export function Project() {
       <div className="inset stack-inline"><button className="button" disabled={!steps.length} onClick={() => action("mark_purpose")}><ShieldCheck size={16} /> Draft purpose</button>
         {draft && <button className="button primary" onClick={() => review(draft.id)}>View latest purpose draft</button>}</div>
     </Section>
-    <Section title="Failure simulation" hint="Estimate the effect of a service or dependency failing.">
-      <form className="toolbar" onSubmit={(event) => { event.preventDefault(); void simulate(); }}><input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Service or dependency" aria-label="Simulation target" />
-        <button className="button" disabled={!target.trim() || !aegis.attached || loading}>Simulate</button></form>
+    <div ref={simulation} className="scroll-anchor">
+    <Section title="Failure simulation" hint="Estimate the effect of a service, dependency or function failing. Or click any box in the chart above and choose What if this goes down?">
+      <form className="toolbar" onSubmit={(event) => { event.preventDefault(); void simulate(); }}><input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Service, dependency or function" aria-label="Simulation target" />
+        <button className="button" disabled={!target.trim() || !aegis.attached || loading}>Simulate</button>
+        {run && <button type="button" className="button" onClick={() => { setRun(undefined); setError(""); }}>Clear</button>}</form>
       {loading && <div className="inset"><Busy label="Simulating…" /></div>}
       {error && <div className="inset"><Notice error>{error}</Notice></div>}
-      {result !== undefined && <div className="inset"><Notice>Simulated impact</Notice><DataView value={result} /></div>}
+      {run && <div className="inset"><SimulationReport target={run.target} result={run.result} refused={run.refused}
+        routes={affectedRoutes(entries, run.target, run.node)} /></div>}
     </Section>
+    </div>
   </>;
 }
 

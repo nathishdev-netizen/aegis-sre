@@ -5,6 +5,7 @@ import { count, items, object, str, words, type Data, type Incident, type LogLin
 import { useSession } from "./session";
 import { Busy, DataView, Empty, Evidence, LogsTable, Notice, Section, Status } from "./ui";
 import { Diff } from "./reviews";
+import { VerifyReport } from "./fixview";
 import { Outcome, RunStrip } from "./blocks";
 import { FlowMap, IncidentLine } from "./sre";
 import { PinButton } from "./casefile";
@@ -113,7 +114,10 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
     The source may have changed or the incident may no longer be retained.</Empty>;
   const signals = row.signals || [];
   const traces = [...new Set(signals.map((signal) => str(signal.trace_id)).filter(Boolean))];
-  const fixes = approvals.filter((entry) => entry.project === snapshot.aegis.project && entry.review.parameters?.incident_id === id
+  // Only this run's reviews: incident ids restart every run, so an older
+  // "INC-6" review belongs to a different incident. They stay under Reviews.
+  const fixes = approvals.filter((entry) => entry.project === snapshot.aegis.project && entry.current !== false
+    && entry.review.parameters?.incident_id === id
     && ["draft_fix", "apply_fix", "record_outcome"].includes(entry.operation));
   async function query(name: string, params: Data = { incident_id: id }) {
     if (!api) return;
@@ -163,8 +167,9 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
       {loading && <div className="inset"><Busy /></div>}
       {error && <div className="inset"><Notice error>{error}</Notice></div>}
       {output !== undefined && <div className="inset">{object(output).patch ? <>
-        {object(output).proposal ? <DataView value={object(output).proposal} /> : null}<Diff patch={str(object(output).patch)} />
-      </> : <DataView value={output} />}</div>}
+        <Diff patch={str(object(output).patch)} />
+        {object(output).proposal ? <details><summary>Full proposal</summary><DataView value={object(output).proposal} /></details> : null}
+      </> : "headline" in object(output) ? <VerifyReport value={output} /> : <DataView value={output} />}</div>}
     </Section>
   </>;
 }

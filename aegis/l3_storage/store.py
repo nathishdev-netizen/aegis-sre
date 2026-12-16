@@ -307,11 +307,21 @@ class ProjectStore:
                    "cause", "hypothesis", "outcome", "outcome_note", "archived_at")
         with self._lock:
             # An incident is archived when it FORMS and again when it
-            # RESOLVES, so INSERT OR REPLACE keeps one row per incident
-            # rather than a duplicate per lifecycle change.
+            # RESOLVES: one row per incident, updated in place. A plain
+            # INSERT OR REPLACE also wiped what a human recorded in between -
+            # the "worked" outcome and the fix snapshot - so a fix marked
+            # working was forgotten the moment its incident resolved, and
+            # "did it hold?" became unanswerable. Empty values never
+            # overwrite a recorded outcome; the snapshot is never touched.
+            keep = {"outcome", "outcome_note", "hypothesis"}
+            updates = ", ".join(
+                f"{c} = COALESCE(NULLIF(excluded.{c}, ''), {c})" if c in keep
+                else f"{c} = excluded.{c}"
+                for c in columns if c != "id")
             self._conn.execute(
-                f"INSERT OR REPLACE INTO incident_archive ({','.join(columns)})"
-                f" VALUES ({','.join('?' for _ in columns)})",
+                f"INSERT INTO incident_archive ({','.join(columns)})"
+                f" VALUES ({','.join('?' for _ in columns)})"
+                f" ON CONFLICT(id) DO UPDATE SET {updates}",
                 tuple(str(record.get(c, "")) for c in columns),
             )
             self._archived_since_prune += 1

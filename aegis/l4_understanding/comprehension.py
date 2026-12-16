@@ -194,6 +194,23 @@ def ground(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
     return " ".join(kept), dropped
 
 
+_SUMMARY_PROMPT = """Write a short summary of a software project for someone who has never seen it - an engineer or a manager. You know ONLY the facts below: what was extracted from its code, and how it has been behaving in its logs. Do not invent purposes, components or numbers the facts do not support.
+
+FACTS FROM THE CODE:
+{facts}
+
+HOW IT HAS BEEN BEHAVING (from its logs, as of {as_of}):
+{runtime}
+
+Write 5 to 8 sentences of plain English, as one or two paragraphs.
+- Say what the project is and what it is for, in everyday words.
+- Name its main parts and the main route a request takes (use the real route and function names).
+- Name what it depends on outside itself.
+- Say how it is doing right now: open incidents and run results, with the real numbers.
+- End with the one or two weak spots the facts point to (for example, calls with no error handling, or a slow tail).
+No headings, no lists, no markdown, no bold. If the facts are thin, say so in one sentence rather than guessing."""
+
+
 class ProjectComprehension:
     """Generate, cache and serve one project's brief."""
 
@@ -221,11 +238,45 @@ class ProjectComprehension:
         return hashlib.sha256(
             json.dumps(facts, sort_keys=True).encode()).hexdigest()[:16]
 
+    def summary(self) -> dict[str, Any]:
+        """The cached whole-project summary, for the page. Empty when absent."""
+        doc = self.load() or {}
+        return {"text": doc.get("summary", ""), "generated_at": doc.get("summary_at", ""),
+                "dropped": doc.get("summary_dropped", [])} if doc.get("summary") else {}
+
+    def summarize(self, facts: dict[str, Any], runtime: dict[str, Any], router: Any) -> dict[str, Any]:
+        """A few plain sentences about the whole project: the code facts plus how
+        it is behaving. Held to the same grounding check as the brief, and saved
+        beside it. Runtime changes by the minute, so it is not part of the cache
+        key: the summary is rewritten when the brief is, and says when it was."""
+        as_of = time.strftime("%Y-%m-%d %H:%M")
+        raw = router.chat(
+            "summarize_project",
+            [{"role": "user", "content": _SUMMARY_PROMPT.format(
+                facts=json.dumps(facts, indent=1)[:12000],
+                runtime=json.dumps(runtime, indent=1)[:4000], as_of=as_of)}],
+            purpose="write the project summary")
+        if raw is None:
+            return {"ok": False, "detail": "model unavailable - no summary written"}
+        text, dropped = ground(re.sub(r"\*\*|`|^#+\s*", "", raw.strip(), flags=re.M), facts)
+        doc = self.load() or {}
+        doc.update(summary=text, summary_at=as_of, summary_dropped=dropped)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(doc, indent=1))
+        except OSError:
+            pass
+        return {"ok": True, "summary": text, "dropped_as_ungrounded": dropped}
+
     def generate(self, facts: dict[str, Any], router: Any,
-                 force: bool = False) -> dict[str, Any]:
-        """One governed call, or the cache, or an honest absence."""
+                 force: bool = False, runtime: dict[str, Any] | None = None) -> dict[str, Any]:
+        """One governed call, or the cache, or an honest absence. With runtime
+        facts, the whole-project summary is written (or filled in) as well."""
         if not force and not self.stale(facts):
             doc = self.load() or {}
+            if runtime is not None and not doc.get("summary"):
+                self.summarize(facts, runtime, router)
+                doc = self.load() or {}
             doc["from_cache"] = True
             return doc
         raw = router.chat(
@@ -251,4 +302,7 @@ class ProjectComprehension:
             self.path.write_text(json.dumps(doc, indent=1))
         except OSError:
             pass  # a read-only disk costs the cache, not the answer
+        if runtime is not None:
+            written = self.summarize(facts, runtime, router)
+            doc.update(summary=written.get("summary", ""))
         return doc

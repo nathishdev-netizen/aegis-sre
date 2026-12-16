@@ -27,6 +27,8 @@ notes attach to incidents, they do not page anyone on their own.
 from __future__ import annotations
 
 import itertools
+import os
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +36,26 @@ from aegis.contracts.events import Signal
 from aegis.l4_understanding.topology import component_of
 
 _SEVERITY_RANK = {"P1": 1, "P2": 2, "P3": 3, "P4": 4}
+
+_ERROR_FIELD = re.compile(r'error="((?:[^"\\]|\\.)*)"')
+_EXCEPTION = re.compile(r"\b([A-Z]\w*(?:Error|Exception)): (.+)$")
+
+
+def error_key(signal: Signal) -> str:
+    """The concrete error a signal reports, or "" when it reports none.
+
+    Templating masks variables, so `name '_ALLOWED_CRM_FIELD' is not defined`
+    and `name 'context' is not defined` are one template - and were merged
+    into one incident, two different bugs in one story. The message itself
+    tells them apart; ids and numbers are dropped so the same bug matches.
+    """
+    for line in signal.evidence or []:
+        found = _ERROR_FIELD.search(line) or _EXCEPTION.search(line.strip())
+        if found:
+            text = found.group(found.lastindex)
+            text = re.sub(r"\b[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b", "<id>", text)
+            return re.sub(r"\d+(?:\.\d+)?", "<n>", text).strip()[:200]
+    return ""
 
 
 @dataclass
@@ -54,6 +76,13 @@ class Incident:
     last_signal_s: float = 0.0
     ranked_cause: str = ""
     cause_why: list[str] = field(default_factory=list)
+    # The concrete error messages seen ("name 'context' is not defined"):
+    # the template masks the name, so two different bugs share a template.
+    errors: set[str] = field(default_factory=set)
+    # Set when an applied fix is recorded as working. A recurrence after that
+    # opens a NEW incident: "it came back after the fix" must not be folded
+    # into the story that the fix closed.
+    fixed: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """The doc's section 11 Incident schema, fields it defines and we can fill."""
@@ -116,7 +145,10 @@ class IncidentManager:
     HOLD_S = 45.0
     TEMPORAL_S = 90.0
     # Sustained recovery, not one healthy reading.
-    RESOLVE_QUIET_S = 300.0
+    # Quiet time before an incident counts as resolved. 10 minutes: at 5, a
+    # single failing request resolved while the operator was still reading
+    # about it. Override with AEGIS_RESOLVE_QUIET_S (seconds).
+    RESOLVE_QUIET_S = float(os.environ.get("AEGIS_RESOLVE_QUIET_S", "600"))
 
     def __init__(self) -> None:
         self.incidents: list[Incident] = []
@@ -241,8 +273,14 @@ class IncidentManager:
         # This is strong enough to group ALONE, because recurrence of one
         # template by one detector is not a coincidence the way a shared
         # minute is.
+        # ...but only the SAME error: a different message behind the same
+        # masked template is a different bug, and a problem returning after a
+        # fix was applied is news about that fix, not old news.
+        key = error_key(signal)
+        same_error = not key or not incident.errors or key in incident.errors
         if (signal.template_id and signal.template_id in incident.templates
-                and signal.detector in incident.detectors):
+                and signal.detector in incident.detectors
+                and same_error and not incident.fixed):
             rules.append("recurrence")
             rules.append("recurrence-confirmed")
         return rules
@@ -288,6 +326,9 @@ class IncidentManager:
             incident.detectors.add(signal.detector)
         if signal.trace_id:
             incident.traces.add(signal.trace_id)
+        key = error_key(signal)
+        if key:
+            incident.errors.add(key)
         if _SEVERITY_RANK.get(signal.severity, 4) < _SEVERITY_RANK.get(incident.severity, 4):
             incident.severity = signal.severity
         incident.timeline.append({

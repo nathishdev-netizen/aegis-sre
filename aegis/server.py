@@ -160,6 +160,30 @@ def _repo_root_from_evidence(evidence: list) -> str:
 
 
 
+
+def _retire_proposals(project: str) -> None:
+    """Archive the previous run's fix drafts when a pipeline starts.
+
+    Drafts live in proposals/<incident id>, and a new pipeline numbers
+    incidents from INC-1 again - so yesterday's INC-4 patch sat waiting for
+    today's unrelated INC-4, and "Review apply" would have offered it. Moved,
+    never deleted: the audit trail keeps them.
+    """
+    import shutil
+    import time as _time
+    proposals = AEGIS_HOME / "projects" / project / "proposals"
+    try:
+        old = [entry for entry in proposals.iterdir()] if proposals.is_dir() else []
+        if not old:
+            return
+        dest = (AEGIS_HOME / "projects" / project / "proposals-archive"
+                / _time.strftime("%Y%m%d-%H%M%S-previous-run"))
+        dest.mkdir(parents=True, exist_ok=True)
+        for entry in old:
+            shutil.move(str(entry), str(dest / entry.name))
+    except OSError:
+        pass  # a stale draft is visible; a crash here would stop watching
+
 class AegisApp:
     """The product shell: starts empty, attaches to any project's log from
     the UI, and can switch sources without a restart. One pipeline at a time;
@@ -321,6 +345,7 @@ class AegisApp:
                 except Exception:
                     pass
             self.project = project
+            _retire_proposals(project)
             self.log_path = f"provider://{project}"
             # A provider-backed pipeline reads no file; the collector is left
             # pointed at a path that does not exist, which polls to nothing.
@@ -514,6 +539,7 @@ class AegisApp:
                 except Exception:
                     pass
             self.project = name
+            _retire_proposals(name)
             self.log_path = str(path)
             self.pipeline = Pipeline(name, path)
             # The live path judges each finished run against the SAME spec
@@ -725,6 +751,29 @@ class AegisApp:
                 return legacy
         return current
 
+    def _settle_clock(self) -> float | None:
+        """The time incidents age by.
+
+        A replayed file ages on its own timestamps - five-minute-old log lines
+        must not resolve everything the moment they are read. A LIVE
+        connector is different: when the service goes quiet no event arrives
+        to move the stream clock, so an incident whose fix worked stayed
+        "open" forever (and one opened in the evening was still open the next
+        morning, swallowing the next day's error). For a live source the
+        clock is the real time, on the stream's own UTC seconds-of-day scale.
+        """
+        stream = self.pipeline.detect.last_now
+        if stream is None or not self.provider_source:
+            return stream
+        now = time.gmtime()
+        wall = (now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec
+                + self.pipeline.detect._day_offset)
+        if wall < stream - 60:          # past midnight UTC: the stream has not rolled yet
+            wall += 86400
+        # Only ever move forward, and not by days: a source whose clock is far
+        # off from ours keeps its own timeline rather than resolving at once.
+        return wall if 0 <= wall - stream <= 12 * 3600 else stream
+
     def spec(self) -> FlowSpec | None:
         """The saved (possibly human-edited) spec wins over a fresh mine."""
         if self.pipeline is None:
@@ -915,7 +964,7 @@ class AegisApp:
             stats = self.pipeline.stats()
             # Let the clock run before reading: an incident that opened and
             # then saw no further signal was frozen mid-lifecycle forever.
-            self.pipeline.incidents.settle(self.pipeline.detect.last_now)
+            self.pipeline.incidents.settle(self._settle_clock())
             incidents = [i.to_dict() for i in self.pipeline.incidents.incidents]
             # The traceback already names the checkout that produced these
             # logs. Offering it means the repo field starts correct instead
@@ -1011,6 +1060,7 @@ class AegisApp:
             # a field nothing ever set - so the panel said "not generated yet"
             # even immediately after generating one.
             "understanding": self._project_brief(),
+            "project_summary": self._project_summary(),
             "stats": stats,
             "funnel": [
                 ("log lines", stats["lines_in"]),
@@ -1326,6 +1376,11 @@ class AegisApp:
             # answered "nothing was measured when this was marked".
             if outcome == "worked":
                 self._capture_fix_snapshot(incident_id, incident)
+            # The error coming back after this is a new incident ("it came
+            # back after the fix"), not a quiet reopening of this one.
+            for live in self.pipeline.incidents.incidents:
+                if live.id == incident_id:
+                    live.fixed = outcome == "worked"
         self.outcomes[incident_id] = outcome
         return {"ok": True, "incident": incident_id, "outcome": outcome}
 
@@ -1437,6 +1492,7 @@ class AegisApp:
                               "first, then Generate brief"}
         from aegis.l4_understanding.comprehension import (
             ProjectComprehension, build_fact_sheet)
+        runtime = self._runtime_facts()
         with self._lock:
             operations = [b for b in
                           self.pipeline.detect._latency.summary() if b["ready"]]
@@ -1444,7 +1500,39 @@ class AegisApp:
         facts = build_fact_sheet(code, operations, templates)
         comprehension = ProjectComprehension(
             AEGIS_HOME / "projects" / self.project)
-        return comprehension.generate(facts, self.router, force=force)
+        return comprehension.generate(facts, self.router, force=force, runtime=runtime)
+
+    def _runtime_facts(self) -> dict:
+        """How the project is behaving, in the few numbers a summary needs:
+        incidents, run verdicts and the risky calls - nothing raw from the logs."""
+        try:
+            state = self.state() or {}
+        except Exception:
+            return {}
+        incidents = state.get("incidents") or []
+        verdicts: dict[str, int] = {}
+        for run in state.get("verdicts") or []:
+            verdicts[run.get("verdict", "unknown")] = verdicts.get(run.get("verdict", "unknown"), 0) + 1
+        by_status: dict[str, int] = {}
+        for incident in incidents:
+            by_status[incident.get("status", "")] = by_status.get(incident.get("status", ""), 0) + 1
+        counts = ((state.get("project_flow") or {}).get("counts") or {})
+        return {
+            "incidents": {"total": len(incidents), "by_status": by_status, "recent": [
+                {"id": i.get("id"), "severity": i.get("severity"), "status": i.get("status"),
+                 "first_evidence": str((i.get("evidence") or [""])[0])[:160]}
+                for i in incidents[-6:]]},
+            "runs": {"total": sum(verdicts.values()), "by_verdict": verdicts},
+            "events_seen": (state.get("stats") or {}).get("events", 0),
+            "dependencies": {"total": counts.get("depends", 0), "without_error_handling": counts.get("unguarded", 0)},
+            "ways_in": counts.get("entry", 0),
+        }
+
+    def _project_summary(self) -> dict:
+        if not self.project:
+            return {}
+        from aegis.l4_understanding.comprehension import ProjectComprehension
+        return ProjectComprehension(AEGIS_HOME / "projects" / self.project).summary()
 
     def _project_brief(self) -> str:
         """The cached brief, for prompt context. Empty when none exists -
@@ -1494,6 +1582,23 @@ class AegisApp:
             return {"ok": False,
                     "detail": (done.stderr or done.stdout or "init failed")[-400:]}
         return {"ok": True, "repo": repo, "code_graph": status(repo)}
+
+    def code_flow(self) -> dict:
+        """Call paths per way in, from the analyzed repo's CodeGraph index.
+
+        Read-only: the index is opened read-only and nothing is built here.
+        Building stays the operator's explicit Build code graph action."""
+        repo = self._analyzed_repo()
+        if not repo:
+            return {"ok": False, "state": "no_code",
+                    "detail": "Analyze a repository first, then build its code graph."}
+        from aegis.l4_understanding.codeflow import build_code_flow
+        from aegis.l4_understanding.codegraph import cli_available
+        flow = (self.state() or {}).get("project_flow") if self.pipeline else self._project_flow()
+        result = build_code_flow(repo, flow)
+        result["repo"] = repo
+        result["cli"] = cli_available()
+        return result
 
     def _code_graph_status(self) -> dict | None:
         """Graph state for the UI, or None when no repo has been analyzed."""
@@ -1662,7 +1767,8 @@ class AegisApp:
     def apply_fix(self, incident_id: str, repo_path: str,
                   allow_dirty: bool = False, run_tests: bool = True,
                   fast_only: bool = False, *,
-                  expected_proposal_digest: str = "", backup_root: Path | None = None) -> dict:
+                  expected_proposal_digest: str = "", backup_root: Path | None = None,
+                  push_to: str = "", push_as: str = "") -> dict:
         """T2: write a proven patch to the working tree, revertibly.
 
         Reachable only from an explicit human click. The patch has already
@@ -1696,13 +1802,29 @@ class AegisApp:
         # fix for free when the project's own suite is skipped. A suite that
         # makes live LLM or database calls is not something to spend on the
         # user's behalf without them choosing it.
+        from aegis.l8_action import publish
+        from aegis.l8_action.gate import changed_files
+        recorded = (publish.recorded_on_branch(repo, changed_files(bundle["patch"]))
+                    if publish.enabled() and publish.is_git_repo(repo) else set())
         result = PatchApplier(repo, backup_root=backup_root).apply(
             bundle["patch"], allow_dirty=bool(allow_dirty),
             run_tests=bool(run_tests) or bool(fast_only),
             reproducer=bundle.get("reproducer") or "",
-            fast_only=bool(fast_only))
+            fast_only=bool(fast_only), recorded=recorded)
         payload = result.to_dict()
         payload["ok"] = result.applied
+        if result.applied:
+            # The approved patch, recorded where it can be reviewed: one commit
+            # on the fix branch, in a separate worktree, pushed. The developer's
+            # own checkout gets no commit, stash or branch switch.
+            title = [line.strip("# ").strip() for line in str(bundle.get("proposal") or "").splitlines()
+                     if line.strip("# ").strip()]
+            payload["published"] = publish.publish(
+                repo, bundle["patch"],
+                f"fix({incident_id}): {(title[0] if title else 'fix drafted by Aegis')[:72]}\n\n"
+                f"Drafted by Aegis for incident {incident_id} and applied after human approval.\n"
+                f"Reproducer failed before the patch and passed after it.",
+                target=push_to, account=push_as)
         if result.applied:
             # Applying is a claim that the fix works. Snapshot the same
             # operations the verify loop measures, so "did it hold?" has a

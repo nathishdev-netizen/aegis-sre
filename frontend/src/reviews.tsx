@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { items, object, str, timeLabel, words, type Approval, type Data } from "./api";
 import { useSession } from "./session";
 import { Busy, DataView, Dialog, Empty, Notice, Section, Status } from "./ui";
+import { FixChanges } from "./fixview";
 
 export const actionLabels: Record<string, string> = {
   attach_source: "Watch log file", attach_port: "Watch local port", combine: "Combine log source",
@@ -81,6 +82,16 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
   const allFields = Object.entries(schema?.properties || {});
   const [values, setValues] = useState<Data>(() => Object.fromEntries(allFields.map(([key, property]) =>
     [key, defaults[key] ?? property.default ?? (property.enum?.[0]) ?? (property.type === "boolean" ? false : "")])));
+  // Apply: show where the fix will be pushed - the target given last time for
+  // this repository, else its upstream remote - and let the operator change it.
+  const repoRow = (repo: unknown) => (snapshot.repository_details || []).find((row) => row.name === str(repo));
+  const pushTarget = (repo: unknown) => str(repoRow(repo)?.push_to);
+  const [pushEdited, setPushEdited] = useState(false);
+  useEffect(() => {
+    if (operation !== "apply_fix" || pushEdited) return;
+    const repo = values.repo_id || snapshot.repositories[0];
+    setValues((previous) => ({ ...previous, push_to: pushTarget(repo), push_as: str(repoRow(repo)?.push_as) }));
+  }, [operation, values.repo_id, pushEdited]);
   const shown = operation === "connector_add"
     ? (values.kind === "mcp" && values.preset ? presetFields : connectorFields[str(values.kind)])
     : operation === "repo_add" ? repoFields[str(values.kind)] : undefined;
@@ -158,6 +169,23 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
                 <span className="muted">Run Discover services on this connector to choose from a list.</span></>)}
         </fieldset>;
       }
+      if (operation === "apply_fix" && key === "push_as") {
+        const accounts = repoRow(values.repo_id || snapshot.repositories[0])?.push_accounts || [];
+        return <label className="field" key={key}>Push as (GitHub account)
+          <select value={str(values[key])} onChange={(e) => { setPushEdited(true); update(e.target.value); }}>
+            <option value="">gh's active account</option>
+            {[...new Set([...accounts, str(values[key])].filter(Boolean))].map((name) => <option key={name}>{name}</option>)}
+          </select>
+          <span className="muted">Only this push uses it - your active gh account is not changed. Remembered for this repository.</span>
+        </label>;
+      }
+      if (operation === "apply_fix" && key === "push_to") return <label className="field" key={key}>Push the fix to
+        <input value={str(values[key])} spellCheck={false} placeholder="a remote name, or https://github.com/owner/repo.git"
+          onChange={(e) => { setPushEdited(true); update(e.target.value); }} />
+        <span className="muted">{pushTarget(values.repo_id || snapshot.repositories[0])
+          ? "Pre-filled with this repository's last push target. Change it to push somewhere else."
+          : "No push target yet - enter the repository to push the fix branch to."} Aegis remembers it for next time.</span>
+      </label>;
       if (property.type === "boolean") return <label className="checkbox" key={key}><input type="checkbox" checked={Boolean(values[key])} onChange={(e) => update(e.target.checked)} />{labelFor(key)}</label>;
       const choices = options[key] || property.enum;
       const enumerated = !options[key] && Boolean(property.enum);
@@ -182,9 +210,15 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
   </form></Dialog>;
 }
 
+function Published({ value }: { value: unknown }) {
+  const p = object(value);
+  if (!p.branch && !p.detail) return null;
+  return <p className={p.ok ? "muted" : "fix-warning"}>{p.ok ? str(p.detail) || `Committed on ${str(p.branch)}`
+    : `Not committed to the fix branch: ${str(p.detail)}`}</p>;
+}
+
 export function Diff({ patch }: { patch: string }) {
-  return <pre className="diff">{patch.split("\n").map((line, index) => <span key={index}
-    className={line.startsWith("+++") || line.startsWith("---") || line.startsWith("@@") ? "diff-meta" : line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-del" : ""}>{line || " "}{"\n"}</span>)}</pre>;
+  return <FixChanges patch={patch} />;
 }
 
 function PurposeDiff({ before, after }: { before: unknown; after: unknown }) {
@@ -259,7 +293,9 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
       {record.status === "executing" && <Busy label="Action is running on the backend…" />}
       {record.status === "interrupted" && <Notice error>Check the affected source or files before retrying. The worker stopped during execution.</Notice>}
       {record.result && <details open={!done}><summary>{str(record.result.detail) || "Operation result"}</summary>
-        <DataView value={Object.fromEntries(Object.entries(record.result).filter(([key]) => !["patch", "before", "after", "fingerprint", "backup_fingerprint", "backup_path"].includes(key)))} />
+        <DataView value={Object.fromEntries(Object.entries(record.result).filter(([key]) => !["patch", "before", "after", "fingerprint", "backup_fingerprint", "backup_path", "suite_output", "published"].includes(key)))} />
+        <Published value={record.result.published} />
+        {!!record.result.suite_output && <details><summary>Test output</summary><pre className="data-view">{str(record.result.suite_output)}</pre></details>}
       </details>}
       <div className="dialog-actions">
         {pending ? <><button className="button" disabled={submitting || !!error} onClick={() => void decide("reject")}><X size={15} /> Reject</button>
@@ -267,6 +303,8 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
           : <button className="button" onClick={close}>Close</button>}
         {done && operation === "mark_purpose" && <button className="button primary" onClick={() => action("save_purpose", { draft_action_id: id })}>Review purpose change</button>}
         {done && operation === "apply_fix" && <button className="button" onClick={() => action("revert_fix", { applied_action_id: id })}>Review revert</button>}
+        {done && operation === "draft_fix" && record.result?.ok !== false && !!record.result?.patch &&
+          <button className="button primary" onClick={() => action("apply_fix", { incident_id: args.incident_id, repo_id: args.repo_id })}>Review apply</button>}
         {done && operation === "provider_services" && <button className="button primary" onClick={() => action("provider_stream", { name: args.name })}>Choose service to watch</button>}
         {["expired", "stale"].includes(record.status) && <button className="button primary" onClick={() => action(operation, args)}>Prepare again</button>}
       </div>

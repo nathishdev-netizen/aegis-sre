@@ -53,6 +53,8 @@ from training people to ignore the whole tool.
 
 from __future__ import annotations
 
+import os
+
 import itertools
 import re
 from collections import deque
@@ -263,6 +265,10 @@ class DetectionEngine:
     ERR_MIN_WINDOW = 8
     ERR_RATIO = 4.0
     ERR_FLOOR = 0.30           # never fire under 30% errors regardless of baseline
+    # An error that was seen before, went quiet, and is back. Matches the
+    # incident manager's quiet-to-resolve time: once its incident has closed,
+    # the same error returning is a new problem, not old news.
+    RECUR_QUIET_S = float(os.environ.get("AEGIS_RESOLVE_QUIET_S", "600"))
 
     def __init__(self, service: str = "") -> None:
         self.service = service
@@ -335,6 +341,7 @@ class DetectionEngine:
         if now is not None:
             if not clock_jumped:
                 emitted += self._silence(event, now)
+            emitted += self._recurrence(event, now)
             emitted += self._rates(event, now)
             emitted += self._latency_shift(event, now)
             emitted += self._error_ratio(event, now)
@@ -439,6 +446,29 @@ class DetectionEngine:
             observed=1.0, baseline=0.0, ratio=0.0,
             severity="P2" if is_error else "P4",
             event=event,
+        )]
+
+    def _recurrence(self, event: Event, now: float) -> list[Signal]:
+        """A known error back after a quiet spell.
+
+        Novelty fires once per template, ever - so a bug that recurred after
+        its incident resolved (or after a restart replayed it from history)
+        raised nothing: the error was real and live, and Aegis was silent.
+        Must run before _rates, which moves last_seen to now.
+        """
+        if event.is_novel or event.level not in ("ERROR", "CRITICAL"):
+            return []
+        track = self._tracks.get(event.template_id)
+        if track is None or now - track.last_seen < self.RECUR_QUIET_S:
+            return []
+        quiet = now - track.last_seen
+        return [self._signal(
+            detector="Recurrence",
+            metric="error_returned",
+            observed=round(quiet, 0), baseline=self.RECUR_QUIET_S,
+            ratio=round(quiet / self.RECUR_QUIET_S, 1),
+            severity="P2", event=event,
+            evidence=_evidence_from(event),
         )]
 
     def _rates(self, event: Event, now: float) -> list[Signal]:
