@@ -48,7 +48,7 @@ The local frontend server reads the operator token from `.env` and attaches it w
 | `GET /api/v1/approvals` and `GET /api/v1/approvals/{id}` | Find recent reviews or poll an operation for its current status and result. |
 | `POST /api/v1/approvals/{id}/decision` | Submit `{"decision":"approve"}` or `{"decision":"reject"}`. Poll while the status is `executing`. |
 | `GET /api/v1/audit/download` | Download the audit report. Windows are `1`, `24h`, `week`, and `month`. |
-| `GET /healthz` and `GET /api/v1/health` | Gateway liveness and Python ingest health. The latter requires the operator credential. |
+| `GET /healthz` and `GET /api/v1/health` | Gateway liveness and user-authorized Python health. Internal startup checks use `/internal/healthz` with the gateway service token. |
 
 Start with `watch shipyard`. Chat emits `pending_approval` as AG-UI state. The dashboard uses the same decision API for chat and button-driven operations. After approval, the [case-file planner](../aegis/canvas.py) answers questions about the current source. It covers overviews, failed and hollow runs, a single run or incident, reports, and fixes. Each answer is narration plus render-only `show_<kind>` tool calls; see [the case file architecture](case-file-architecture.md). `explain <incident-id>` and `investigate <incident-id>` use the model-backed incident tools, and other questions fall back to Aegis's recent-run chat. Use `action <name> <JSON arguments>` to request scoped operations through chat. Provider administration, wiping a project, manual log input and display controls live in the dashboard API.
 

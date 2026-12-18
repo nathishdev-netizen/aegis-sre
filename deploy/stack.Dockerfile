@@ -29,9 +29,5 @@ COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
 RUN npm run build
 
 FROM nginx:stable-alpine AS web
-RUN apk add --no-cache apache2-utils
 COPY --from=frontend-build /opt/frontend/dist /usr/share/nginx/html
-COPY deploy/stack.nginx.conf /etc/nginx/templates/default.conf.template
-COPY deploy/stack-web-entrypoint.sh /docker-entrypoint.d/15-aegis-auth.sh
-RUN chmod +x /docker-entrypoint.d/15-aegis-auth.sh
-ENV NGINX_ENVSUBST_FILTER=AEGIS_OPERATOR_TOKEN
+COPY deploy/stack.nginx.conf /etc/nginx/conf.d/default.conf

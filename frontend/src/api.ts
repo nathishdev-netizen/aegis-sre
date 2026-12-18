@@ -158,6 +158,11 @@ export function makeApi() {
     return await response.json() as T;
   }
 
+  async function putJson<T>(path: string, args: Data): Promise<T> {
+    const response = await fetchApi(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(args) });
+    return await response.json() as T;
+  }
+
   return {
     state: (signal?: AbortSignal) => json<Snapshot>("/agent/state", undefined, signal),
     events: (signal: AbortSignal) => fetchApi("/events", { signal }),
@@ -169,6 +174,8 @@ export function makeApi() {
     decide: (id: string, decision: "approve" | "reject") =>
       json<Approval>(`/approvals/${encodeURIComponent(id)}/decision`, { decision }),
     download: (window: string) => fetchApi(`/audit/download?window=${encodeURIComponent(window)}`),
+    incidentAssignment: (incidentId: string, openedAt = "") => json<Data>(`/incident-assignment?incident_id=${encodeURIComponent(incidentId)}&opened_at=${encodeURIComponent(openedAt)}`),
+    setIncidentAssignment: (args: Data) => putJson<Data>("/incident-assignment", args),
   };
 }
 

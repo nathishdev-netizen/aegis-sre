@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, X } from "lucide-react";
+import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, LogOut, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, Users, X } from "lucide-react";
 import { AgentSurface, type AgentMode } from "./agent-ui";
 import { isWorkspaceTurn, useAgentStore } from "./agent-store";
 import { AppearanceDialog } from "./appearance";
@@ -15,6 +15,7 @@ import { ActionDialog, ReviewDialog, ReviewsPage } from "./reviews";
 import { PageAnswer } from "./page-answer";
 import { setWorkspaceProject } from "./workspace";
 import { SessionProvider, useConnection, useSession } from "./session";
+import { AuthBoundary, UserAdminPage, type AuthUser } from "./auth";
 import { ConnectionLoading, Dialog, Empty, Mark, Notice, Splash } from "./ui";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
@@ -102,7 +103,7 @@ function useLiveNotices(snapshot: Snapshot) {
   return { notices, dismiss: (id: string) => setNotices((list) => list.filter((item) => item.id !== id)) };
 }
 
-function App() {
+function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout: () => Promise<void> } }) {
   const [modal, setModal] = useState<Modal | null>(null);
   const [agentMode, setAgentMode] = useState<AgentMode>("closed");
   const [overlay, setOverlay] = useState(agentOverlay.matches);
@@ -112,6 +113,7 @@ function App() {
   const close = useCallback(() => setModal(null), []);
   const status = useConnection();
   const { api, snapshot, connection, error, approvals } = status;
+  const isAdmin = !auth.enabled || auth.user?.role === "admin";
   const sourceScope = snapshot.aegis.project || snapshot.aegis.source?.label || "";
   const view = views.find((row) => row.path !== "/" && location.pathname.startsWith(row.path)) || views[0];
   const agent = useAgentStore();
@@ -205,8 +207,9 @@ function App() {
           <p className="nav-label">Monitor</p>
           {views.slice(2, 6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}</NavLink>)}
           <p className="nav-label">Operate</p>
-          {views.slice(6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}
+          {views.slice(6).filter(({ path }) => isAdmin || !["/project", "/reviews", "/sources", "/audit"].includes(path)).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}
             {path === "/reviews" && pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>)}
+          {auth.enabled && auth.user?.role === "admin" && <NavLink to="/users" onClick={() => setNavOpen(false)}><Users size={18} />Users</NavLink>}
         </nav>
         <div className="sidebar-bottom"><div className="connection-icon"><Activity size={17} /></div>
           <div><strong>Backend</strong><small>{error ? "Connection needs attention" : connection === "live" ? "Connected" : connection === "setting-up" ? "Setting up…" : connection === "syncing" ? "Syncing…" : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</small></div>
@@ -219,6 +222,7 @@ function App() {
           <button className="quick-search" aria-label="Find in workspace" onClick={() => setModal({ kind: "search" })}><Search size={16} /><span>Find in workspace</span><kbd>⌘ K</kbd></button>
           <button className="icon-btn" aria-label="Appearance" title="Appearance" onClick={() => setModal({ kind: "appearance" })}><Palette size={18} /></button>
           <ThemeToggle />
+          {auth.enabled && <button className="icon-btn" aria-label="Sign out" title={`Sign out ${auth.user?.name || ""}`} onClick={() => void auth.logout()}><LogOut size={18} /></button>}
         </header>
         <div className="main-scroll" ref={scroll}>
           <main id="workspace-main" className="main" tabIndex={-1} data-agent-working={workingOnPage || undefined} aria-busy={connection !== "live" && !error}>
@@ -232,14 +236,15 @@ function App() {
               <Route path="/report" element={<ReportPage />} />
               <Route path="/overview" element={<Overview />} />
               <Route path="/incidents" element={<Incidents />} />
-              <Route path="/incidents/:id" element={<IncidentDetail key={sourceScope + location.pathname} ask={ask} />} />
+              <Route path="/incidents/:id" element={<IncidentDetail key={sourceScope + location.pathname} ask={ask} isAdmin={isAdmin} />} />
               <Route path="/runs" element={<Runs key={location.search} verdict={new URLSearchParams(location.search).get("verdict") || ""} />} />
               <Route path="/runs/:id" element={<RunDetail key={sourceScope + location.pathname} ask={ask} />} />
               <Route path="/logs" element={<Logs key={sourceScope} />} />
-              <Route path="/project" element={<Project key={sourceScope} />} />
-              <Route path="/reviews" element={<ReviewsPage />} />
-              <Route path="/sources" element={<Sources />} />
-              <Route path="/audit" element={<Audit />} />
+              <Route path="/project" element={isAdmin ? <Project key={sourceScope} /> : <Navigate to="/" replace />} />
+              <Route path="/reviews" element={isAdmin ? <ReviewsPage /> : <Navigate to="/" replace />} />
+              <Route path="/sources" element={isAdmin ? <Sources /> : <Navigate to="/" replace />} />
+              <Route path="/audit" element={isAdmin ? <Audit /> : <Navigate to="/" replace />} />
+              {auth.enabled && auth.user?.role === "admin" && <Route path="/users" element={<UserAdminPage />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>}
           </main>
@@ -269,4 +274,4 @@ function App() {
 }
 
 loadBrand();
-createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><AuthBoundary>{(auth) => <App auth={auth} />}</AuthBoundary></BrowserRouter></StrictMode>);

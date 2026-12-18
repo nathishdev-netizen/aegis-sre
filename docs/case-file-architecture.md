@@ -209,5 +209,5 @@ Model availability and actual incident/run IDs determine which questions Python 
 ## What comes next
 
 1. **Broader live-provider acceptance.** Source status, computed counts, contextual follow-ups and in-place incident filtering passed with live `gpt-6-luna` calls on both a redacted snapshot and the connected Opik source. Expand the checks to representative investigations and authorized repositories; scripted-provider tests alone do not prove model reasoning quality.
-2. **The production front door** described above, with signed-in users and per-user/project authorization before opening this single-operator release to multiple users.
+2. **Multi-user access.** The gateway and Python API now support email/password accounts, Admin/Member roles, and project grants. Extend the current single-active-project process model before users need independent simultaneous project views.
 3. **Shared reports.** Move pins from browser storage to the Python store once there are signed-in users.

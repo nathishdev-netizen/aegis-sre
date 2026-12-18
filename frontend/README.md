@@ -158,4 +158,4 @@ npm run build --prefix frontend
 npm run preview --prefix frontend
 ```
 
-The build goes to `frontend/dist`. The local preview serves it on port 4173 with the same gateway proxy. For separate hosting, the HTTPS proxy needs SPA fallback and must authenticate the user before forwarding `/api` with the server-held operator token. Preserve streaming for `/api/v1/events` and CopilotKit runs. This release uses the single-operator backend.
+The build goes to `frontend/dist`. The local preview serves it on port 4173 with the same gateway proxy. For separate hosting, serve the app and gateway API under the same HTTPS origin, preserve the gateway session cookie and streaming for `/api/v1/events` and CopilotKit runs, and keep service tokens server-side. The gateway handles user login when `AEGIS_AUTH_ENABLED=true`.

@@ -97,7 +97,7 @@ export function useConnection() {
           if (temporary) unavailableSince ??= Date.now();
           const recovering = temporary && Date.now() - (unavailableSince ?? 0) < 30_000;
           setConnection(hasConnected.current ? "reconnecting" : "connecting");
-          setError(recovering ? "" : unauthorized ? "The workspace could not authenticate. Check the operator token on the server."
+          setError(recovering ? "" : unauthorized ? "This sign-in is no longer valid. Sign out and sign in again."
             : cause instanceof ApiError && cause.status >= 500 ? "The gateway is unavailable. Retrying…"
             : cause instanceof Error ? cause.message : "The gateway is unavailable.");
           await wait(retry, signal);

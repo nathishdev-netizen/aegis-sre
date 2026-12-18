@@ -99,9 +99,55 @@ export function Incidents() {
   </Section>;
 }
 
+function IncidentAssignmentControl({ incidentId, openedAt, isAdmin }: { incidentId: string; openedAt: string; isAdmin: boolean }) {
+  const { api } = useSession();
+  const [data, setData] = useState<Data>({});
+  const [selection, setSelection] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    if (!api) return;
+    try {
+      const result = await api.incidentAssignment(incidentId, openedAt);
+      setData(result);
+      const assignment = object(result.assignment);
+      setSelection(assignment.assignee_type ? `${str(assignment.assignee_type)}:${str(assignment.assignee_id)}` : "");
+      setError("");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load assignment"); }
+  }
+  useEffect(() => { void load(); }, [api, incidentId, openedAt]);
+  const assignment = object(data.assignment);
+  const options = object(data.options);
+  async function save() {
+    if (!api) return;
+    const [type, ...rest] = selection.split(":");
+    setBusy(true);
+    try {
+      await api.setIncidentAssignment({ incident_id: incidentId, opened_at: openedAt,
+        assignee_type: type || null, assignee_id: rest.join(":") || null });
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save assignment"); }
+    finally { setBusy(false); }
+  }
+  return <div className="incident-assignment inset">
+    <strong>Assigned to</strong>
+    {isAdmin ? <>
+      <select aria-label="Assign incident" value={selection} onChange={(event) => setSelection(event.target.value)}>
+        <option value="">Unassigned</option>
+        {items<Data>(options.users).length > 0 && <optgroup label="Users">{items<Data>(options.users).map((user) =>
+          <option key={str(user.id)} value={`user:${str(user.id)}`}>{str(user.name)} · {str(user.email)}</option>)}</optgroup>}
+        {items<Data>(options.teams).length > 0 && <optgroup label="Teams">{items<Data>(options.teams).map((team) =>
+          <option key={str(team.id)} value={`team:${str(team.id)}`}>{str(team.name)}</option>)}</optgroup>}
+      </select>
+      <button className="button compact" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save assignment"}</button>
+    </> : <span>{str(assignment.assignee_name) || "Unassigned"}</span>}
+    {error && <small className="auth-error" role="alert">{error}</small>}
+  </div>;
+}
+
 const failure = (value: unknown) => object(value).ok === false && str(object(value).detail || object(value).error);
 
-export function IncidentDetail({ ask }: { ask: Ask }) {
+export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: boolean }) {
   const { id = "" } = useParams();
   const { snapshot, api, action, approvals, review } = useSession();
   const row = snapshot.aegis.incidents?.find((incident) => incident.id === id);
@@ -137,6 +183,7 @@ export function IncidentDetail({ ask }: { ask: Ask }) {
         <button className="button" onClick={() => ask(`explain ${id}`, `Explain ${id}`)}>Explain</button>
         <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button>
         <PinButton kind="incident" target={id} /></div>
+      <IncidentAssignmentControl incidentId={row.id} openedAt={row.opened_at || ""} isAdmin={isAdmin} />
       {snapshot.aegis.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
       <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", "Fix"].map((name) =>
         <button key={name} className={tab === name ? "selected" : ""} onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>

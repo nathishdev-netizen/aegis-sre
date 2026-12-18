@@ -118,6 +118,12 @@ class LocalOperations:
                 revision INTEGER NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL,
                 decision TEXT, decided_at REAL, result TEXT
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS incident_assignments (
+                project TEXT NOT NULL, incident_id TEXT NOT NULL, opened_at TEXT NOT NULL DEFAULT '',
+                assignee_type TEXT NOT NULL CHECK(assignee_type IN ('user','team')),
+                assignee_id TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at REAL NOT NULL,
+                PRIMARY KEY(project, incident_id, opened_at)
+            )""")
             db.execute("UPDATE approvals SET status='stale' WHERE status='pending'")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='executing'")
         self.reads = {
@@ -208,11 +214,14 @@ class LocalOperations:
         if (project is not None and self.engine.project != project) or (revision is not None and self.revision != revision):
             raise HTTPException(409, "The source or workspace changed during this request. Ask again using the current view.")
 
-    def read(self, name: str, args: dict, *, _project: str | None = None, _revision: int | None = None):
+    def read(self, name: str, args: dict, *, _project: str | None = None, _revision: int | None = None,
+             _authorize=None):
         method = self.reads.get(name)
         if method is None:
             raise HTTPException(404, "Unknown query")
         with self.operation():
+            if _authorize is not None:
+                _authorize(self.engine.project)
             self.check_scope(_project, _revision)
             try:
                 result = method(**args)
@@ -478,6 +487,26 @@ class LocalOperations:
         if result.get("ok"):
             self.runtime.attach_file(str(path))
         return result
+
+    def incident_assignment(self, project: str, incident_id: str, opened_at: str = "") -> dict | None:
+        with self.database() as db:
+            row = db.execute("SELECT * FROM incident_assignments WHERE project=? AND incident_id=? AND opened_at=?",
+                             (project, incident_id, opened_at)).fetchone()
+        return dict(row) if row else None
+
+    def set_incident_assignment(self, project: str, incident_id: str, opened_at: str,
+                                assignee_type: str | None, assignee_id: str | None, updated_by: str):
+        with self.database() as db:
+            if not assignee_type or not assignee_id:
+                db.execute("DELETE FROM incident_assignments WHERE project=? AND incident_id=? AND opened_at=?",
+                           (project, incident_id, opened_at))
+                return None
+            db.execute("""INSERT INTO incident_assignments(project,incident_id,opened_at,assignee_type,assignee_id,updated_by,updated_at)
+                VALUES(?,?,?,?,?,?,?) ON CONFLICT(project,incident_id,opened_at) DO UPDATE SET
+                assignee_type=excluded.assignee_type,assignee_id=excluded.assignee_id,
+                updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+                       (project, incident_id, opened_at, assignee_type, assignee_id, updated_by, time.time()))
+        return self.incident_assignment(project, incident_id, opened_at)
 
     def attach_port(self, port: int) -> dict:
         self.port_identity(port)

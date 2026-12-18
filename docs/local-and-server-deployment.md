@@ -15,9 +15,10 @@ absent, fills missing tokens, and starts Python, the Node gateway, and React in 
 credentials and source settings are preserved. It waits for each service to respond before starting
 the next one, and reports failures without killing other running apps. Open **http://127.0.0.1:5173**.
 **Ctrl-C stops all three services**, including child processes. Stop the older three-terminal stack
-before using this launcher; it will refuse to use occupied ports.
+before using this launcher; it will refuse to use occupied ports. The first run creates an admin
+account and prints where its temporary password is saved; change it at first sign-in.
 
-Startup checks the authenticated health endpoint. A saved connector may take longer to restore its
+Startup checks the internal health endpoint. A saved connector may take longer to restore its
 history; dashboard state can temporarily report busy while that happens. The gateway and React
 still start, and the UI retries automatically as restoration finishes.
 
@@ -47,9 +48,11 @@ python3 scripts/stack.py server
 ```
 
 This prepares the root `.env`, builds the images, and starts the stack in the background using
-[`compose.yaml`](../compose.yaml). Services restart automatically unless stopped. It generates a
-web username/password if absent and saves them in **`private/deploy/login.txt`**, readable only by
-the current account. Read that file locally to sign in; Aegis tokens remain inside the servers.
+[`compose.yaml`](../compose.yaml). Services restart automatically unless stopped. It creates an
+initial Aegis administrator if one does not exist and saves the temporary email/password in
+**`private/deploy/login.txt`**, readable only by the current account. Change the temporary password
+at first sign-in. Later, an administrator can add users from the Users page. Aegis service tokens
+remain inside the servers.
 
 The default URL is **http://127.0.0.1:8080** on the server. From a laptop, use an SSH tunnel:
 
@@ -57,21 +60,21 @@ The default URL is **http://127.0.0.1:8080** on the server. From a laptop, use a
 ssh -N -L 8080:127.0.0.1:8080 your-user@your-server
 ```
 
-Then open **http://127.0.0.1:8080** on your laptop and use the generated login. For a public domain,
+Then open **http://127.0.0.1:8080** on your laptop and use the Aegis login from the file. For a public domain,
 put an HTTPS reverse proxy on the host in front of `http://127.0.0.1:8080`; preserve the Host header,
 disable response buffering, and allow long streaming requests. Users open your HTTPS domain.
 Keep the default loopback binding for 8080; expose HTTPS through the outer proxy. DNS and HTTPS
 certificates depend on your domain and must be configured separately.
 
-The Compose request path is **browser → Nginx (React files, login and `/api`) → Node gateway → Python**.
-React calls relative `/api` routes, so no frontend model key, service URL, or token is needed. Nginx
-injects the operator credential after checking the web login. Python and gateway have no published
-host ports. Compose sets `AEGIS_AGENT_URL=http://agent:8601` and `AEGIS_GATEWAY_HOST=0.0.0.0`
+The Compose request path is **browser → Nginx (React files and `/api`) → Node gateway → Python**.
+React calls relative `/api` routes and the gateway handles the Aegis login session. Nginx does not
+add a shared browser credential. Python and gateway have no published host ports. Compose sets
+`AEGIS_AGENT_URL=http://agent:8601` and `AEGIS_GATEWAY_HOST=0.0.0.0`
 inside its private network. Do not put those container settings in your local `.env`.
 
 | What | Where it lives |
 |---|---|
-| Tokens, provider keys, model routing, web login | Root `.env` on the server; never included in image builds |
+| Tokens, provider keys, model routing, initial admin credentials | Root `.env` on the server; never included in image builds |
 | Built React assets | Nginx image, built from `frontend/` |
 | Engine state, review ledger, audit, managed repository clones | Persistent Docker volume `atandra_aegis-data` |
 | Your input files or read-only repositories | Host `private/docker-input/`, mounted as `/input` in Python |
@@ -101,9 +104,8 @@ python3 scripts/stack.py server    # rebuild/restart after code or .env changes
 ```
 
 Do not use `docker compose down --volumes` unless you intend to delete stored state. Back up the
-named data volume. To change only web credentials, update `AEGIS_WEB_USER` / `AEGIS_WEB_PASSWORD`
-in `.env` and rerun the server command. This is the existing **single-operator** system behind a web
-login; per-user workspace isolation is still required before a multi-user rollout.
+named data volume. User accounts and project grants are stored in `access.db` in the persistent
+Aegis data directory; project analysis databases remain separate.
 
 The optional Vercel deployment and individual terminal commands are described below. You can use
 the simpler Compose deployment now without deploying a separate frontend host.
@@ -111,7 +113,7 @@ the simpler Compose deployment now without deploying a separate frontend host.
 This guide covers the three pieces used by the React dashboard:
 
 1. **React frontend** — the browser dashboard, built from `frontend/`.
-2. **CopilotKit gateway** — the Node service in `gateway/`. It receives dashboard API and chat requests, applies the operator credential, and forwards them to Python.
+2. **CopilotKit gateway** — the Node service in `gateway/`. It handles browser login sessions, adds server-side service credentials, and forwards dashboard API and chat requests to Python.
 3. **Aegis Python service** — `aegis/agui.py` and the Aegis engine. It reads configured log sources, serves dashboard data and AG-UI agent runs, and handles reviewed operations. The Python modules under `app/` are shared engine/runtime code imported by this service; `app/` is not a fourth network service.
 
 The existing `run.py` and HTML dashboards are a separate legacy way to run the original UI. They are not required to serve the React dashboard. Do not start the legacy app against the same source/project data directory while the new Python service is running.
@@ -179,7 +181,9 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 ```
 
-Put one value in `AEGIS_OPERATOR_TOKEN` and the other in `AEGIS_GATEWAY_TOKEN` in `.env`. Do not put either value in React source or a `VITE_*` variable. The operator token authorizes dashboard access at the gateway and Python API. The gateway token authenticates only the Node gateway to Python.
+Put one value in `AEGIS_OPERATOR_TOKEN` and the other in `AEGIS_GATEWAY_TOKEN` in `.env`. Do not put either value in React source or a `VITE_*` variable. The operator token is used server-to-server by the gateway to call the Python API. The gateway token authenticates internal gateway-to-Python requests. Browser users sign in with their Aegis email/password account; their role and project grants are checked by Python.
+
+Set `AEGIS_AUTH_ENABLED=true`, `AEGIS_INITIAL_ADMIN_EMAIL`, and `AEGIS_INITIAL_ADMIN_PASSWORD`. The local/server stack launcher generates a temporary admin password when one is not supplied. Accounts are added directly by an admin; a new user must change the temporary password at first sign-in.
 
 For a sample data source, add:
 
@@ -220,7 +224,7 @@ npm ci --prefix frontend
 npm run dev --prefix frontend
 ```
 
-Open <http://127.0.0.1:5173>. Vite proxies `/api/*` to the gateway and adds the operator token on the server side. The browser does not need a model key or Aegis token. Verify the services locally:
+Open <http://127.0.0.1:5173>. Vite proxies `/api/*` to the gateway and adds the operator token on the server side for the legacy local mode. With `AEGIS_AUTH_ENABLED=true`, use the email/password account from `.env`; the browser does not receive Aegis or model tokens. Verify the services locally:
 
 - Gateway liveness: <http://127.0.0.1:8200/healthz>
 - Python service health: use the authenticated gateway endpoint `/api/v1/health` through React, or inspect the dashboard connection state.
@@ -274,12 +278,12 @@ npm ci --prefix frontend
 npm run build --prefix frontend
 ```
 
-Publish `frontend/dist` to Vercel or another static host. Each client's name, colours and logo come from `brand.json` at the site root, copied from `frontend/public/brand.json`. Edit it in the published files to rebrand a deployment without rebuilding. See [White-label branding](../frontend/README.md#white-label-branding). The React code calls relative `/api/...` routes, so its public URL must route those requests to an authenticated server-side proxy. A static Vercel deployment by itself does **not** add the private `AEGIS_OPERATOR_TOKEN` header. Do not set the token as `VITE_AEGIS_OPERATOR_TOKEN` or any other client-visible variable.
+Publish `frontend/dist` to Vercel or another static host. Each client's name, colours and logo come from `brand.json` at the site root, copied from `frontend/public/brand.json`. Edit it in the published files to rebrand a deployment without rebuilding. See [White-label branding](../frontend/README.md#white-label-branding). The React code calls relative `/api/...` routes, so the site must route those requests to the Aegis gateway under the same origin for its session cookie. Do not set the operator or gateway token as a `VITE_*` variable.
 
 You must provide one of these production routing patterns:
 
-1. **Recommended initial option: serve the React build and API under one HTTPS origin.** Nginx serves `frontend/dist` and forwards `/api/` to the local Node gateway. Protect the origin with an authentication layer before it forwards requests, and have the trusted proxy add the operator credential server-side.
-2. **React on Vercel, backend on EC2:** use an authenticated server-side proxy/function under the same frontend origin (or a dedicated backend domain plus a deliberate browser auth/CORS design). That proxy must securely attach the operator credential when it sends `/api/*` requests to EC2. A plain Vercel rewrite to the gateway is not enough with the current gateway auth. Never expose the operator token to browser JavaScript.
+1. **Recommended initial option: serve React and the API under one HTTPS origin.** Nginx serves `frontend/dist` and forwards `/api/` to the local Node gateway, preserving cookies and streaming.
+2. **React on Vercel, backend on EC2:** use a same-origin server-side proxy/function that forwards `/api/*` and preserves the gateway session cookie. A plain cross-origin rewrite needs an explicit cookie and CSRF design. Never expose the operator token to browser JavaScript.
 
 For either pattern, preserve streaming for `/api/v1/events` and CopilotKit requests. Disable response buffering for those routes and allow sufficiently long read timeouts. The React frontend expects `/api` to be same-origin; a production proxy should retain that route shape. If you instead expose a separate API origin, the frontend needs a configurable API base URL and the backend needs an explicit CORS and browser authentication policy before deployment.
 
@@ -291,12 +295,12 @@ For a production service, create two service definitions with:
 
 - Python working directory set to the deployed repository; command `.../.venv/bin/python -m uvicorn aegis.agui:create_app --factory --host 127.0.0.1 --port 8601`.
 - Node working directory set to the deployed repository; command `node --env-file=/etc/aegis/aegis.env gateway/server.ts`.
-- The same private environment values available to both processes; Python needs the gateway and operator tokens, while Node needs the tokens and its ports.
+- The same private environment values available to both processes; Python needs auth settings and service tokens, while Node needs the tokens, auth setting, and ports.
 - Persistent writable directories for `AEGIS_DATA_DIR` and `AEGIS_AGENT_STATE_DIR`.
 - Read access to only the configured log and repository paths.
 - Restart policies and startup ordering so Python is available before the gateway.
 
-Put Nginx or the chosen HTTPS proxy in front of the React static files and gateway. Configure TLS, real authentication, authorization, and request limits before permitting users to connect. Keep EC2 inbound rules for ports 8200 and 8601 closed to the internet; expose only HTTPS (normally 443). The proxy must send `/api/*` to `http://127.0.0.1:8200`, add `Authorization: Bearer <operator token>` from a server-side secret, and serve React's `index.html` for frontend routes. Do not reuse the legacy Nginx example as-is; it proxies the old port-3000 dashboard and does not add the gateway authentication required by this React app.
+Put Nginx or the chosen HTTPS proxy in front of the React static files and gateway. Configure TLS and request limits before permitting users to connect. Keep EC2 inbound rules for ports 8200 and 8601 closed to the internet; expose only HTTPS (normally 443). The proxy must forward `/api/*` to `http://127.0.0.1:8200`, preserve the browser's session cookie, and serve React's `index.html` for frontend routes. Do not add another browser login in front of the Aegis login.
 
 ### URLs after deployment
 
@@ -313,9 +317,15 @@ Example when Vercel serves the React files and an authenticated proxy is configu
 
 The browser should never be configured with the internal Python URL, the gateway token, the operator token, or model-provider keys. Only the public HTTPS site is user-facing; the remaining URLs are server-to-server.
 
-## Important multi-user limitation
+## Current login and access model
 
-This repository's current gateway uses a single configured `AEGIS_OPERATOR_TOKEN` and identifies requests as a local operator. It is suitable for local use and a restricted single-operator deployment behind a trusted access layer. It is **not yet a production-ready multi-user security model**. Before opening it to multiple users, implement verified per-user identity, workspace/project isolation, per-user action permissions and approval attribution, and test that one user's data and operations cannot cross into another user's workspace. A shared token behind a login page alone does not provide that isolation.
+The gateway creates an HTTP-only session after email/password sign-in. User accounts and project grants
+are stored in the shared SQLite `access.db`; the existing project analysis databases and approval store
+are unchanged. Admins can add users and grant project access. Members can read an authorized active
+project, while project/configuration writes and approval decisions remain admin-only. This first
+version serves one active project per Aegis process, so users with access to a different project need
+an admin to switch the active source. The gateway session map is in memory; restarting the gateway
+signs users out. Use HTTPS for access outside localhost.
 
 ## Quick operations checklist
 

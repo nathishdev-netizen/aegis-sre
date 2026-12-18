@@ -36,6 +36,13 @@ def configure(server=False):
             additions[key] = secrets.token_urlsafe(32)
     if not os.environ.get("AEGIS_DATA_DIR"):
         additions["AEGIS_DATA_DIR"] = str(ROOT / "private/stack-data")
+    if not os.environ.get("AEGIS_AUTH_ENABLED"):
+        additions["AEGIS_AUTH_ENABLED"] = "true"
+    if os.environ.get("AEGIS_AUTH_ENABLED", additions.get("AEGIS_AUTH_ENABLED")) == "true":
+        if not os.environ.get("AEGIS_INITIAL_ADMIN_EMAIL"):
+            additions["AEGIS_INITIAL_ADMIN_EMAIL"] = "admin@localhost"
+        if not os.environ.get("AEGIS_INITIAL_ADMIN_PASSWORD"):
+            additions["AEGIS_INITIAL_ADMIN_PASSWORD"] = secrets.token_urlsafe(20)
     if "AEGIS_AGENT_SOURCES" not in os.environ:
         additions["AEGIS_AGENT_SOURCES"] = '{"shipyard":"examples/shipyard.log"}'
     if server:
@@ -43,10 +50,6 @@ def configure(server=False):
             additions["AEGIS_DOCKER_SOURCES"] = '{"shipyard":"/opt/aegis/examples/shipyard.log"}'
         if "AEGIS_DOCKER_REPOS" not in os.environ:
             additions["AEGIS_DOCKER_REPOS"] = "{}"
-        if not os.environ.get("AEGIS_WEB_USER"):
-            additions["AEGIS_WEB_USER"] = "operator"
-        if not os.environ.get("AEGIS_WEB_PASSWORD"):
-            additions["AEGIS_WEB_PASSWORD"] = secrets.token_urlsafe(24)
     if additions:
         # Replace empty settings in place; duplicate .env entries have different semantics across parsers.
         lines = path.read_text().splitlines()
@@ -55,6 +58,8 @@ def configure(server=False):
             lines.append(f"{key}={value}")
         path.write_text("\n".join(lines) + "\n")
         os.environ.update(additions)
+        if "AEGIS_INITIAL_ADMIN_PASSWORD" in additions:
+            print(f"Initial Aegis admin: {os.environ['AEGIS_INITIAL_ADMIN_EMAIL']} (temporary password is saved in {path})", flush=True)
     operator, gateway = (os.environ[key] for key in ("AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_TOKEN"))
     if min(len(operator), len(gateway)) < 32 or operator == gateway:
         raise RuntimeError("Set two different tokens of at least 32 characters in .env.")
@@ -65,9 +70,9 @@ def configure(server=False):
         login = directory / "login.txt"
         login.touch(mode=0o600, exist_ok=True)
         login.chmod(0o600)
-        login.write_text(f"Username: {os.environ['AEGIS_WEB_USER']}\nPassword: {os.environ['AEGIS_WEB_PASSWORD']}\n")
+        login.write_text(f"Email: {os.environ['AEGIS_INITIAL_ADMIN_EMAIL']}\nTemporary password: {os.environ['AEGIS_INITIAL_ADMIN_PASSWORD']}\n")
         (ROOT / "private/docker-input").mkdir(parents=True, exist_ok=True)
-        print(f"Server login saved to {login}", flush=True)
+        print(f"Initial Aegis login saved to {login}; the temporary password must be changed at first sign-in.", flush=True)
 
 
 def prerequisites():
@@ -152,8 +157,8 @@ def local():
                         "--host", "127.0.0.1", "--port", ports[0]])
         # Connector restoration holds the operations lock; dashboard state can return 409
         # while the HTTP service is already ready to accept gateway/frontend connections.
-        wait_ready(f"http://127.0.0.1:{ports[0]}/api/v1/health", python,
-                   os.environ["AEGIS_OPERATOR_TOKEN"])
+        wait_ready(f"http://127.0.0.1:{ports[0]}/internal/healthz", python,
+                   os.environ["AEGIS_GATEWAY_TOKEN"])
         gateway = start(["node", "--env-file=.env", "gateway/server.ts"])
         wait_ready(f"http://127.0.0.1:{ports[1]}/healthz", gateway)
         frontend = start(["npm", "run", "dev", "--prefix", "frontend"])
@@ -187,7 +192,7 @@ def server():
     configure(server=True)
     run(["docker", "compose", "up", "--build", "--detach", "--wait", "--wait-timeout", "180"])
     port = os.environ.get("AEGIS_WEB_PORT", "8080")
-    print(f"Open http://127.0.0.1:{port}. Login is in private/deploy/login.txt.", flush=True)
+    print(f"Open http://127.0.0.1:{port}. Initial Aegis login is in private/deploy/login.txt.", flush=True)
 
 
 def main():

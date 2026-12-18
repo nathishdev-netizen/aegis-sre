@@ -56,8 +56,9 @@ def object_schema(properties=None, required=None):
 
 
 class Tools:
-    def __init__(self, agent, focus, request_key):
+    def __init__(self, agent, focus, request_key, allow_actions=True):
         self.agent, self.focus, self.request_key = agent, focus, request_key
+        self.allow_actions = allow_actions
         self.project, self.revision = None, None
         self.action_names = set(agent.action_schemas)
         self.schemas_seen: set[str] = set()
@@ -71,7 +72,8 @@ class Tools:
 
     def catalogue(self):
         schemas = self.agent.read_schemas
-        tools = [tool("read_" + name, description, schemas[name]) for name, description in READS.items() if name in schemas]
+        visible_reads = READS if self.allow_actions else {name: description for name, description in READS.items() if name != "audit"}
+        tools = [tool("read_" + name, description, schemas[name]) for name, description in visible_reads.items() if name in schemas]
         name = {"type": "string", "enum": sorted(self.action_names)}
         public_actions = {"type": "string", "enum": sorted(self.action_names - set(SECRET_ACTIONS))}
         tools += [
@@ -79,10 +81,13 @@ class Tools:
             tool("query_logs", "Search/count actual logs with exact service names. Calls count distinct trace IDs with run-boundary evidence. Model calls count llm.call entries. Visible window matches the UI; retained is bounded to 5000 events. Neither is full provider history; timestamps may lack dates.", LogQuery.model_json_schema()),
             tool("display_filters", "Prepare filters for the page already open. Replaces that page's filters; use empty strings to clear. Does not navigate or change operational data. Returns computed counts for those filters.", DisplayQuery.model_json_schema()),
             tool("build_report", "Build a factual project/run-health report from the existing backend planner, without a nested model call.", object_schema()),
-            tool("get_action_schema", "Inspect required parameters before preparing an action. Secret-bearing actions must use open_action_form.", object_schema({"name": name}, ["name"])),
-            tool("prepare_action", "Prepare an action for HUMAN REVIEW only. Must inspect its schema first. Nothing executes until the operator approves in the UI. Stop after preparing it; never claim it succeeded.", object_schema({"name": public_actions, "arguments": {"type": "object"}}, ["name", "arguments"])),
-            tool("open_action_form", "Offer the existing dashboard form when credentials, a repository or other operator input are needed. Never request credentials in chat.", object_schema({"name": name, "defaults": {"type": "object"}}, ["name", "defaults"])),
         ]
+        if self.allow_actions:
+            tools += [
+                tool("get_action_schema", "Inspect required parameters before preparing an action. Secret-bearing actions must use open_action_form.", object_schema({"name": name}, ["name"])),
+                tool("prepare_action", "Prepare an action for HUMAN REVIEW only. Must inspect its schema first. Nothing executes until the operator approves in the UI. Stop after preparing it; never claim it succeeded.", object_schema({"name": public_actions, "arguments": {"type": "object"}}, ["name", "arguments"])),
+                tool("open_action_form", "Offer the existing dashboard form when credentials, a repository or other operator input are needed. Never request credentials in chat.", object_schema({"name": name, "defaults": {"type": "object"}}, ["name", "defaults"])),
+            ]
         return tools
 
     def call(self, name, args):
@@ -122,15 +127,20 @@ class Tools:
                  "stats": state.get("stats", {}), "services": sorted({row["service"] for row in state.get("events", []) if row.get("service")}),
                  "incident_ids": [row["id"] for row in (state.get("incidents") or [])[-20:]],
                  "run_ids": [row["trace_id"] for row in (state.get("verdicts") or [])[-20:]],
-                 "connectors": [{key: row.get(key) for key in ("name", "kind", "status")} for row in providers],
-                 "file_sources": list(self.agent.sources), "repositories": list(self.agent.repos),
-                 "actions": sorted(self.action_names),
+                 "connectors": ([{key: row.get(key) for key in ("name", "kind", "status")} for row in providers]
+                                if self.allow_actions else []),
+                 "file_sources": list(self.agent.sources) if self.allow_actions else [],
+                 "repositories": list(self.agent.repos) if self.allow_actions else [],
+                 "actions": sorted(self.action_names) if self.allow_actions else [],
                  "limitations": "Counters describe processed events, not API invocations or complete provider history."}
         # Reuse the existing factual source renderer. Its public fields contain no credentials.
-        with self.agent.operation():
-            self.agent.check_scope(self.project, self.revision)
-            source = Planner(self.agent, "What are we watching?", self.focus, allow_model=False).source_status(state)
-        blocks = [block for block in source.blocks if block["kind"] not in {"activity", "finding", "followups"}]
+        if self.allow_actions:
+            with self.agent.operation():
+                self.agent.check_scope(self.project, self.revision)
+                source = Planner(self.agent, "What are we watching?", self.focus, allow_model=False).source_status(state)
+            blocks = [block for block in source.blocks if block["kind"] not in {"activity", "finding", "followups"}]
+        else:
+            blocks = []
         return value, blocks, "These are the source details for the workspace you're using."
 
     def logs(self, **args):
