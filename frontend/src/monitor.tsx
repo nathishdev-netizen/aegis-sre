@@ -32,7 +32,7 @@ export function IncidentTable({ rows }: { rows: Incident[] }) {
     : <Empty title="No incidents to show">Findings appear here when a signal is detected.</Empty>;
 }
 
-export function Overview() {
+export function Overview({ canManageSources }: { canManageSources: boolean }) {
   const { api, connection, snapshot } = useSession();
   const { aegis, runtime } = snapshot;
   const incidents = aegis.incidents || [];
@@ -42,7 +42,7 @@ export function Overview() {
   const hollow = runs.filter((row) => row.verdict === "hollow").length;
   const source = aegis.source?.label || (runtime.source?.type && runtime.source.type !== "idle" ? runtime.source.label : "");
   const metrics = [
-    { label: "Active incidents", value: active, icon: CircleAlert, link: "/incidents" },
+    { label: "Active incidents", value: active, icon: CircleAlert, link: "/incidents", attention: active > 0 },
     { label: "Recent runs", value: runs.length, icon: GitBranch, link: "/runs" },
     { label: "Hollow runs", value: hollow, icon: Waypoints, link: "/runs?verdict=hollow" },
     { label: "Events observed", value: Number(aegis.stats?.events ?? logs.length), icon: Activity, link: "/logs" },
@@ -50,15 +50,15 @@ export function Overview() {
   return <>
     <section className="source-banner" aria-labelledby="overview-source-title">
       <span className="source-icon"><Radio size={21} /></span>
-      <div><div className="source-heading"><h2 id="overview-source-title">{source ? "Current source" : api ? "Watch a source" : "Waiting for the backend"}</h2>
+      <div><div className="source-heading"><h2 id="overview-source-title">{source ? "Current source" : canManageSources ? "Watch a source" : "No source selected"}</h2>
         {source && <Status value={aegis.source?.healthy === false ? "error" : connection} />}</div>
         <p title={aegis.source?.detail}>{source ? <><strong>{source}</strong>{aegis.source?.healthy === false && aegis.source.detail && ` · ${aegis.source.detail}`}</>
-          : api ? "Choose a log file, local port, or connector to start observing runs." : "Live telemetry appears when the backend is available."}</p></div>
-      {source ? <Link className="button" to="/sources">Manage sources</Link>
-        : api && <Link className="button primary" to="/sources">Choose source</Link>}
+          : canManageSources ? "Choose a log file, local port, or connector to start observing runs." : "Live telemetry appears when a source is connected."}</p></div>
+      {api && canManageSources && (source ? <Link className="button" to="/sources">Manage sources</Link>
+        : <Link className="button primary" to="/sources">Choose source</Link>)}
     </section>
-    <div className="metrics card" role="group" aria-label="Workspace metrics">{metrics.map(({ label, value, icon: Icon, link }) =>
-      <Link key={label} to={link} className="metric">
+    <div className="metrics card" role="group" aria-label="Workspace metrics">{metrics.map(({ label, value, icon: Icon, link, attention }) =>
+      <Link key={label} to={link} className="metric" data-attention={attention || undefined}>
         <span className="metric-label"><Icon size={16} /> {label}</span><strong>{api ? count(value) : "—"}</strong>
         <ArrowUpRight className="metric-arrow" size={15} aria-hidden="true" />
       </Link>)}</div>
@@ -186,31 +186,34 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
       <IncidentAssignmentControl incidentId={row.id} openedAt={row.opened_at || ""} isAdmin={isAdmin} />
       {snapshot.aegis.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
       <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", "Fix"].map((name) =>
-        <button key={name} className={tab === name ? "selected" : ""} onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>
-      {tab === "Evidence" && <><Evidence lines={row.evidence} />
-        {!!traces.length && <div className="inset stack-inline">{traces.map((trace) => <Link className="button compact" key={trace} to={`/runs/${encodeURIComponent(trace)}`}>Run {trace}</Link>)}</div>}
-        {!!signals.length && <ul className="key-list">{signals.map((signal, index) => <li key={str(signal.id) || index}><span>
-          <strong>{str(signal.detector) || "Signal"}</strong> <small>{str(signal.metric)}</small></span>
-          {!!signal.template_id && <button className="button compact" onClick={() => action("suppress", { template_id: signal.template_id })}>Review suppression</button>}</li>)}</ul>}
-        {!!row.hypothesis && <details className="inset"><summary>Recorded hypothesis</summary><DataView value={row.hypothesis} /></details>}</>}
-      {tab === "Timeline" && (row.timeline?.length ? <div className="inset"><IncidentLine rows={row.timeline.map((event) => ({
-        ts: str(event.ts || event.at || event.time), detail: str(event.text || event.label || event.event || event.detail) || JSON.stringify(event) }))} /></div>
-        : <Empty title="No incident timeline retained" />)}
-      {tab === "History" && <div className="inset stack">
-        {row.precedents?.length ? <DataView value={row.precedents} /> : <p className="muted">No linked precedents.</p>}
-        <form className="toolbar bare" onSubmit={(event) => { event.preventDefault(); void query("history", { query: history }); }}>
-          <SearchBox value={history} onChange={setHistory} placeholder="Search past incidents" />
-          <button className="button" disabled={!history.trim() || loading}>Search history</button></form></div>}
-      {tab === "Fix" && <div className="inset stack">
-        <div className="stack-inline"><button className="button primary" onClick={() => action("draft_fix", { incident_id: id })}>Draft fix</button>
-          <button className="button" disabled={loading} onClick={() => void query("proposal")}>View proposal</button>
-          <button className="button" onClick={() => action("apply_fix", { incident_id: id })}>Review apply</button>
-          <button className="button" onClick={() => action("retry_fix", { incident_id: id })}>Reset attempt limit</button></div>
-        <div className="stack-inline"><button className="button" onClick={() => action("record_outcome", { incident_id: id })}>Record outcome</button>
-          <button className="button" disabled={loading} onClick={() => void query("verify_fix")}>Verify fix</button>
-          {row.outcome && <Status value={row.outcome} />}</div>
-        {!!fixes.length && <ul className="key-list">{fixes.map((entry) => <li key={entry.id}><button className="text-button" onClick={() => review(entry.id)}>{words(entry.operation)}</button><Status value={entry.status} /></li>)}</ul>}
-      </div>}
+        <button key={name} type="button" className={tab === name ? "selected" : ""} aria-pressed={tab === name}
+          onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>
+      <div className="incident-view" key={tab}>
+        {tab === "Evidence" && <><Evidence lines={row.evidence} />
+          {!!traces.length && <div className="inset stack-inline">{traces.map((trace) => <Link className="button compact" key={trace} to={`/runs/${encodeURIComponent(trace)}`}>Run {trace}</Link>)}</div>}
+          {!!signals.length && <ul className="key-list">{signals.map((signal, index) => <li key={str(signal.id) || index}><span>
+            <strong>{str(signal.detector) || "Signal"}</strong> <small>{str(signal.metric)}</small></span>
+            {!!signal.template_id && <button className="button compact" onClick={() => action("suppress", { template_id: signal.template_id })}>Review suppression</button>}</li>)}</ul>}
+          {!!row.hypothesis && <details className="inset"><summary>Recorded hypothesis</summary><DataView value={row.hypothesis} /></details>}</>}
+        {tab === "Timeline" && (row.timeline?.length ? <div className="inset"><IncidentLine rows={row.timeline.map((event) => ({
+          ts: str(event.ts || event.at || event.time), detail: str(event.text || event.label || event.event || event.detail) || JSON.stringify(event) }))} /></div>
+          : <Empty title="No incident timeline retained" />)}
+        {tab === "History" && <div className="inset stack">
+          {row.precedents?.length ? <DataView value={row.precedents} /> : <p className="muted">No linked precedents.</p>}
+          <form className="toolbar bare" onSubmit={(event) => { event.preventDefault(); void query("history", { query: history }); }}>
+            <SearchBox value={history} onChange={setHistory} placeholder="Search past incidents" />
+            <button className="button" disabled={!history.trim() || loading}>Search history</button></form></div>}
+        {tab === "Fix" && <div className="inset stack">
+          <div className="stack-inline"><button className="button primary" onClick={() => action("draft_fix", { incident_id: id })}>Draft fix</button>
+            <button className="button" disabled={loading} onClick={() => void query("proposal")}>View proposal</button>
+            <button className="button" onClick={() => action("apply_fix", { incident_id: id })}>Review apply</button>
+            <button className="button" onClick={() => action("retry_fix", { incident_id: id })}>Reset attempt limit</button></div>
+          <div className="stack-inline"><button className="button" onClick={() => action("record_outcome", { incident_id: id })}>Record outcome</button>
+            <button className="button" disabled={loading} onClick={() => void query("verify_fix")}>Verify fix</button>
+            {row.outcome && <Status value={row.outcome} />}</div>
+          {!!fixes.length && <ul className="key-list">{fixes.map((entry) => <li key={entry.id}><button className="text-button" onClick={() => review(entry.id)}>{words(entry.operation)}</button><Status value={entry.status} /></li>)}</ul>}
+        </div>}
+      </div>
       {loading && <div className="inset"><Busy /></div>}
       {error && <div className="inset"><Notice error>{error}</Notice></div>}
       {output !== undefined && <div className="inset">{object(output).patch ? <>

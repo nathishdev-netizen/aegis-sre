@@ -47,7 +47,7 @@ function SearchDialog({ close }: { close: () => void }) {
   const results = [...views.map((view) => ({ path: view.path, label: view.label, kind: "Workspace" })),
     ...(snapshot.aegis.incidents || []).map((row) => ({ path: `/incidents/${encodeURIComponent(row.id)}`, label: row.id, kind: "Incident" })),
     ...(snapshot.aegis.verdicts || []).map((row) => ({ path: `/runs/${encodeURIComponent(row.trace_id)}`, label: row.trace_id, kind: row.verdict }))];
-  return <Dialog title="Find in workspace" close={close}><div className="dialog-body">
+  return <Dialog title="Find in workspace" close={close} variant="search"><div className="dialog-body">
     <label className="search"><Search size={17} /><input aria-label="Search workspace" placeholder="Page, incident, or run ID" value={text} onChange={(event) => setText(event.target.value)} autoFocus /></label>
     <ul className="key-list">{results.filter((row) => `${row.label} ${row.kind}`.toLowerCase().includes(text.toLowerCase())).slice(0, 14)
       .map((row) => <li key={row.path}><Link to={row.path} onClick={close}>{row.label}</Link><span className="muted">{row.kind}</span></li>)}</ul>
@@ -166,9 +166,17 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
     agentOverlay.addEventListener("change", resize);
     return () => agentOverlay.removeEventListener("change", resize);
   }, []);
-  useEffect(() => {
-    scroll.current?.scrollTo(0, 0);
+  useLayoutEffect(() => {
+    const viewport = scroll.current;
+    viewport?.scrollTo(0, 0);
     if (agentOverlay.matches) setAgentMode((mode) => mode === "conversation" ? "composer" : mode);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const entrance = viewport?.firstElementChild?.animate?.(
+      reducedMotion ? [{ opacity: .7 }, { opacity: 1 }]
+        : [{ opacity: .45, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+      { duration: reducedMotion ? 120 : 240, easing: "cubic-bezier(.23, 1, .32, 1)" },
+    );
+    return () => entrance?.cancel();
   }, [location.pathname]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -196,7 +204,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
           ? <span className="brand-wordmark"><BrandLogo />{brand.tagline && <small>{brand.tagline}</small>}</span>
           : <>{brand.logo ? <BrandLogo /> : <span className="orb brand-orb" aria-hidden="true"><Mark size={19} /></span>}
             <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></>}</Link>
-        <Link className="workspace-picker" to="/sources" aria-label="Manage current source" onClick={() => setNavOpen(false)}>
+        <Link className="workspace-picker" to={isAdmin ? "/sources" : "/overview"} aria-label={isAdmin ? "Manage current source" : "View project overview"} onClick={() => setNavOpen(false)}>
           <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || (!api && !error ? "Preparing workspace" : "Local workspace")}</strong>
             <small>{!api ? error ? "Connection unavailable" : connection === "setting-up" ? "Restoring sources…" : "Connecting…"
               : snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
@@ -206,7 +214,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
             {path === "/report" && report.pins.length > 0 && <span className="nav-count">{report.pins.length}</span>}</NavLink>)}
           <p className="nav-label">Monitor</p>
           {views.slice(2, 6).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}</NavLink>)}
-          <p className="nav-label">Operate</p>
+          {isAdmin && <p className="nav-label">Operate</p>}
           {views.slice(6).filter(({ path }) => isAdmin || !["/project", "/reviews", "/sources", "/audit"].includes(path)).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setNavOpen(false)}><Icon size={18} />{label}
             {path === "/reviews" && pending > 0 && <span className="nav-count">{pending}</span>}</NavLink>)}
           {auth.enabled && auth.user?.role === "admin" && <NavLink to="/users" onClick={() => setNavOpen(false)}><Users size={18} />Users</NavLink>}
@@ -234,7 +242,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
               : <ConnectionLoading phase={connection} /> : showAnswer ? <CaseFile /> : <Routes>
               <Route path="/" element={<CaseFile />} />
               <Route path="/report" element={<ReportPage />} />
-              <Route path="/overview" element={<Overview />} />
+              <Route path="/overview" element={<Overview canManageSources={isAdmin} />} />
               <Route path="/incidents" element={<Incidents />} />
               <Route path="/incidents/:id" element={<IncidentDetail key={sourceScope + location.pathname} ask={ask} isAdmin={isAdmin} />} />
               <Route path="/runs" element={<Runs key={location.search} verdict={new URLSearchParams(location.search).get("verdict") || ""} />} />
@@ -250,7 +258,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
           </main>
         </div>
       </div>
-      {agentModal && <div className="agent-scrim" aria-hidden="true" onClick={() => setAgentMode("composer")} />}
+      <div className="agent-scrim" data-open={agentModal || undefined} aria-hidden="true" onClick={() => setAgentMode("composer")} />
       {api ? <Suspense fallback={docked && agentShell("Loading the agent…")}>
         <ConnectedAgent key={sourceScope} {...agentView} docked={docked} />
       </Suspense> : docked && agentShell(error ? "Waiting for the backend…" : `Starting ${brand.name}…`)}

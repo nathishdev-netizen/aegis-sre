@@ -1,5 +1,5 @@
 import { ArrowUp, ChevronDown, Mic, PanelRightOpen, Square, X } from "lucide-react";
-import { useLayoutEffect, useRef, type FormEvent, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { useBrand } from "./brand";
 import { Mark } from "./ui";
 
@@ -38,6 +38,7 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
   const form = useRef<HTMLFormElement>(null);
   const previousMode = useRef<AgentMode | undefined>(undefined);
   const open = mode === "conversation";
+  const [panelPresent, setPanelPresent] = useState(open);
   const listening = Boolean(composer?.voice?.listening);
   const { name } = useBrand();
 
@@ -51,6 +52,10 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
     previousMode.current = mode;
   }, [mode]);
 
+  useLayoutEffect(() => {
+    if (open) setPanelPresent(true);
+  }, [open]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (composer?.canSend) composer.onSend();
@@ -62,7 +67,11 @@ export function AgentSurface({ mode, overlay, setMode, scope, children, composer
       aria-label={`Open ${name}`} title={`Open ${name}`} aria-expanded={false} aria-controls="agent-dock" onClick={() => setMode("composer")}>
       <Mark size={24} />
     </button>
-    <section id="agent-panel" className="agent-panel" hidden={!open} aria-labelledby="agent-title">
+    <section id="agent-panel" className="agent-panel" hidden={!open && !panelPresent}
+      inert={!open} data-leaving={!open && panelPresent || undefined} aria-labelledby="agent-title"
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && !open) setPanelPresent(false);
+      }}>
       <header className="agent-head">
         <span className="agent-mark"><Mark size={17} /></span>
         <div><h2 id="agent-title" tabIndex={-1} ref={title}>{name}</h2><p>{scope || "Local workspace"}</p></div>

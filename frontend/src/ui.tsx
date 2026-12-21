@@ -1,5 +1,5 @@
 import { Activity, CircleAlert, CircleHelp, LoaderCircle, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { items, object, str, words, type LogLine } from "./api";
 import { useBrand } from "./brand";
 import { bindu, letterA } from "./brands/atandra/mark";
@@ -110,15 +110,45 @@ export function Section({ title, hint, action, children, className = "" }: {
   return <section className={`card ${className}`}><header className="card-head"><div><h2>{title}</h2>{hint && <p>{hint}</p>}</div>{action}</header>{children}</section>;
 }
 
-export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Dialog({ title, children, close, variant }: {
+  title: string; children: ReactNode; close: () => void; variant?: "search";
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const exit = useRef<Animation | null>(null);
   useEffect(() => {
     const el = ref.current;
     el?.showModal();
-    return () => el?.close();
+    return () => {
+      exit.current?.cancel();
+      exit.current = null;
+      el?.close();
+    };
   }, []);
-  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <header className="dialog-head"><h2 id="dialog-title">{title}</h2><button className="icon-btn" aria-label="Close dialog" onClick={close}><X size={18} /></button></header>
+
+  function dismiss() {
+    const element = ref.current;
+    if (!element || exit.current) return;
+    const finish = () => {
+      element.close();
+      close();
+    };
+    if (!element.animate) { finish(); return; }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const current = getComputedStyle(element);
+    const start = { opacity: current.opacity, transform: current.transform };
+    const end = variant === "search" ? "scale(.96)" : "translateY(5px) scale(.985)";
+    element.dataset.closing = "";
+    const animation = element.animate([
+      start,
+      { opacity: 0, transform: reduced ? "none" : end },
+    ], { duration: reduced ? 100 : 150, easing: "cubic-bezier(.23, 1, .32, 1)", fill: "forwards" });
+    exit.current = animation;
+    void animation.finished.then(finish, () => undefined);
+  }
+
+  return <dialog ref={ref} data-variant={variant} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); dismiss(); }}>
+    <header className="dialog-head"><h2 id={titleId}>{title}</h2><button type="button" className="icon-btn" aria-label="Close dialog" onClick={dismiss}><X size={18} /></button></header>
     {children}
   </dialog>;
 }
@@ -158,7 +188,7 @@ export function DataView({ value }: { value: unknown }) {
   }
   const structured = parsed !== null && typeof parsed === "object";
   return <div className="readable-data"><ReadableValue value={parsed} />
-    {structured && <details className="technical-details" onToggle={(event) => setRaw(event.currentTarget.open)}><summary>View raw data</summary>
+    {structured && <details className="technical-details" onToggle={(event) => { if (event.currentTarget.open) setRaw(true); }}><summary>View raw data</summary>
       {raw && <pre className="data-view">{JSON.stringify(parsed, null, 2)}</pre>}
     </details>}
   </div>;
