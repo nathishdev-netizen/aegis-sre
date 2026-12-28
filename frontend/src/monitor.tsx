@@ -13,6 +13,10 @@ import { usePageFilters } from "./workspace";
 
 export type Ask = (prompt: string, label?: string) => void;
 
+/** One wording for run outcomes everywhere they are listed. */
+export const outcomeLabel = (name: string) =>
+  name === "hollow" ? "completed, step skipped" : name === "achieved" ? "completed" : name;
+
 function incidentTitle(incident: Incident) {
   const signal = incident.signals?.find((entry) => entry.id === incident.ranked_cause) || incident.signals?.[0];
   return str(items<string>(signal?.evidence)[0]) || str(signal?.metric) || incident.evidence?.[0] || "Incident " + incident.id;
@@ -27,7 +31,7 @@ function Contains({ children }: { children: React.ReactNode }) { return <div cla
 export function IncidentTable({ rows }: { rows: Incident[] }) {
   return rows.length ? <Contains><table className="incident-table"><thead><tr><th>Finding</th><th>Severity</th><th>Status</th><th>Observed</th></tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id}><td><Link className="entity-link" to={`/incidents/${encodeURIComponent(row.id)}`}>
-      <span>{incidentTitle(row)}</span><small>{row.id}</small></Link>{row.opened_at && <small className="incident-time">{row.opened_at}</small>}</td><td><Status value={row.severity} /></td>
+      <span>{incidentTitle(row)}</span><small>{row.id}</small></Link></td><td><Status value={row.severity} /></td>
       <td><Status value={row.status} /></td><td className="mono">{row.opened_at || "—"}</td></tr>)}</tbody></table></Contains>
     : <Empty title="No incidents to show">Findings appear here when a signal is detected.</Empty>;
 }
@@ -44,7 +48,7 @@ export function Overview({ canManageSources }: { canManageSources: boolean }) {
   const metrics = [
     { label: "Active incidents", value: active, icon: CircleAlert, link: "/incidents", attention: active > 0 },
     { label: "Recent runs", value: runs.length, icon: GitBranch, link: "/runs" },
-    { label: "Hollow runs", value: hollow, icon: Waypoints, link: "/runs?verdict=hollow" },
+    { label: "Completed, step skipped", value: hollow, icon: Waypoints, link: "/runs?verdict=hollow" },
     { label: "Events observed", value: Number(aegis.stats?.events ?? logs.length), icon: Activity, link: "/logs" },
   ];
   return <>
@@ -70,7 +74,7 @@ export function Overview({ canManageSources }: { canManageSources: boolean }) {
         <Section title="Run verdicts" action={<Link className="text-button" to="/runs">View runs</Link>}>
           {runs.length ? <div className="verdict-bars">{["achieved", "degraded", "failed", "hollow", "unknown"].map((name) => {
             const total = runs.filter((run) => run.verdict === name).length;
-            return <Link to={`/runs?verdict=${name}`} className="bar-row" key={name}><span>{name}</span><span className="bar"><i style={{ width: `${total / runs.length * 100}%` }} /></span><b>{total}</b></Link>;
+            return <Link to={`/runs?verdict=${name}`} className="bar-row" key={name}><span>{outcomeLabel(name)}</span><span className="bar"><i style={{ width: `${total / runs.length * 100}%` }} /></span><b>{total}</b></Link>;
           })}</div> : <Empty title="No verdicts yet">Run evidence appears after the source has enough activity.</Empty>}
         </Section>
         <Section title="Live activity" action={<Link className="text-button" to="/logs">View logs</Link>}>
@@ -105,6 +109,7 @@ function IncidentAssignmentControl({ incidentId, openedAt, isAdmin }: { incident
   const [selection, setSelection] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   async function load() {
     if (!api) return;
     try {
@@ -126,13 +131,14 @@ function IncidentAssignmentControl({ incidentId, openedAt, isAdmin }: { incident
       await api.setIncidentAssignment({ incident_id: incidentId, opened_at: openedAt,
         assignee_type: type || null, assignee_id: rest.join(":") || null });
       await load();
+      setSaved(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save assignment"); }
     finally { setBusy(false); }
   }
   return <div className="incident-assignment inset">
     <strong>Assigned to</strong>
     {isAdmin ? <>
-      <select aria-label="Assign incident" value={selection} onChange={(event) => setSelection(event.target.value)}>
+      <select aria-label="Assign incident" value={selection} onChange={(event) => { setSelection(event.target.value); setSaved(false); }}>
         <option value="">Unassigned</option>
         {items<Data>(options.users).length > 0 && <optgroup label="Users">{items<Data>(options.users).map((user) =>
           <option key={str(user.id)} value={`user:${str(user.id)}`}>{str(user.name)} · {str(user.email)}</option>)}</optgroup>}
@@ -140,6 +146,7 @@ function IncidentAssignmentControl({ incidentId, openedAt, isAdmin }: { incident
           <option key={str(team.id)} value={`team:${str(team.id)}`}>{str(team.name)}</option>)}</optgroup>}
       </select>
       <button className="button compact" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save assignment"}</button>
+      {saved && <small className="muted" role="status">Saved</small>}
     </> : <span>{str(assignment.assignee_name) || "Unassigned"}</span>}
     {error && <small className="auth-error" role="alert">{error}</small>}
   </div>;
@@ -181,11 +188,11 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
     <Section title={incidentTitle(row)} hint={`Observed ${row.opened_at || "in this session"}`} action={<div className="stack-inline"><Status value={row.severity} /><Status value={row.status} /></div>}>
       <div className="inset stack-inline"><button className="button primary" onClick={() => ask(`investigate ${id}`, `Investigate ${id}`)}><Sparkles size={16} /> Investigate</button>
         <button className="button" onClick={() => ask(`explain ${id}`, `Explain ${id}`)}>Explain</button>
-        <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button>
+        {isAdmin && <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button>}
         <PinButton kind="incident" target={id} /></div>
       <IncidentAssignmentControl incidentId={row.id} openedAt={row.opened_at || ""} isAdmin={isAdmin} />
       {snapshot.aegis.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
-      <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", "Fix"].map((name) =>
+      <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", ...(isAdmin ? ["Fix"] : [])].map((name) =>
         <button key={name} type="button" className={tab === name ? "selected" : ""} aria-pressed={tab === name}
           onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>
       <div className="incident-view" key={tab}>
@@ -193,7 +200,7 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
           {!!traces.length && <div className="inset stack-inline">{traces.map((trace) => <Link className="button compact" key={trace} to={`/runs/${encodeURIComponent(trace)}`}>Run {trace}</Link>)}</div>}
           {!!signals.length && <ul className="key-list">{signals.map((signal, index) => <li key={str(signal.id) || index}><span>
             <strong>{str(signal.detector) || "Signal"}</strong> <small>{str(signal.metric)}</small></span>
-            {!!signal.template_id && <button className="button compact" onClick={() => action("suppress", { template_id: signal.template_id })}>Review suppression</button>}</li>)}</ul>}
+            {isAdmin && !!signal.template_id && <button className="button compact" onClick={() => action("suppress", { template_id: signal.template_id })}>Review suppression</button>}</li>)}</ul>}
           {!!row.hypothesis && <details className="inset"><summary>Recorded hypothesis</summary><DataView value={row.hypothesis} /></details>}</>}
         {tab === "Timeline" && (row.timeline?.length ? <div className="inset"><IncidentLine rows={row.timeline.map((event) => ({
           ts: str(event.ts || event.at || event.time), detail: str(event.text || event.label || event.event || event.detail) || JSON.stringify(event) }))} /></div>
@@ -203,7 +210,7 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
           <form className="toolbar bare" onSubmit={(event) => { event.preventDefault(); void query("history", { query: history }); }}>
             <SearchBox value={history} onChange={setHistory} placeholder="Search past incidents" />
             <button className="button" disabled={!history.trim() || loading}>Search history</button></form></div>}
-        {tab === "Fix" && <div className="inset stack">
+        {tab === "Fix" && isAdmin && <div className="inset stack">
           <div className="stack-inline"><button className="button primary" onClick={() => action("draft_fix", { incident_id: id })}>Draft fix</button>
             <button className="button" disabled={loading} onClick={() => void query("proposal")}>View proposal</button>
             <button className="button" onClick={() => action("apply_fix", { incident_id: id })}>Review apply</button>
@@ -237,7 +244,7 @@ export function Runs({ verdict = "" }: { verdict?: string }) {
     <div className="toolbar"><SearchBox value={search} onChange={(search) => setFilters({ search })} placeholder="Search runs" />
       <select aria-label="Run outcome" value={filter} onChange={(e) => setFilters({ verdict: e.target.value })}><option value="">All outcomes</option>
         {["achieved", "hollow", "failed", "incomplete", "degraded", "unknown"].map((name) => <option key={name} value={name}>
-          {name === "hollow" ? "completed, step skipped" : name === "achieved" ? "completed" : name}</option>)}</select></div>
+          {outcomeLabel(name)}</option>)}</select></div>
     {rows.length ? <Contains><table><thead><tr><th>Run</th><th>Steps</th><th>Outcome</th><th>Duration</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.trace_id}><td><Link className="entity-link" to={`/runs/${encodeURIComponent(row.trace_id)}`}>
         <span className="mono">{row.trace_id}</span><small>{strips[row.trace_id]?.missing.length ? `Skipped ${strips[row.trace_id].missing.join(", ")}` : row.service}</small></Link></td>
@@ -291,7 +298,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
   </>;
 }
 
-export function Logs() {
+export function Logs({ isAdmin = false }: { isAdmin?: boolean }) {
   const { snapshot, action, api } = useSession();
   const live = snapshot.aegis.events ?? snapshot.runtime.log_lines ?? [];
   const [paused, setPaused] = useState<LogLine[] | null>(null);
@@ -303,7 +310,7 @@ export function Logs() {
     && (row.text || row.message || row.line || "").toLowerCase().includes(text.toLowerCase()));
   return <Section title="Event stream" hint={`${rows.length} events in the current window`}
     action={<div className="stack-inline"><button className="button compact" onClick={() => setPaused(paused ? null : [...live])}>{paused ? "Resume display" : "Pause display"}</button>
-      <button className="button compact" disabled={!api} onClick={() => action("ingest")}><FileText size={15} /> Add line</button></div>}>
+      {isAdmin && <button className="button compact" disabled={!api} onClick={() => action("ingest")}><FileText size={15} /> Add line</button>}</div>}>
     <div className="toolbar"><SearchBox value={text} onChange={(text) => setFilters({ text })} placeholder="Filter messages" />
       <select aria-label="Log level" value={level} onChange={(e) => setFilters({ level: e.target.value })}><option value="">All levels</option>{level && !levels.includes(level) && <option>{level}</option>}{levels.map((item) => <option key={item}>{item}</option>)}</select>
       <select aria-label="Log service" value={service} onChange={(e) => setFilters({ service: e.target.value })}><option value="">All services</option>{service && !services.includes(service) && <option>{service}</option>}{services.map((item) => <option key={item}>{item}</option>)}</select>

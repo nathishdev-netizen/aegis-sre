@@ -294,8 +294,11 @@ class AegisApp:
         undifferentiated stream."""
         return self.registry.services(str(name))
 
-    def stream_provider(self, name: str, service: str = "") -> dict:
-        """Attach the pipeline to a provider instead of a local file."""
+    def stream_provider(self, name: str, service: str = "", project: str = "") -> dict:
+        """Attach the pipeline to a provider instead of a local file.
+
+        `project` keeps the records in a chosen project; without one, the
+        connector and its services name the project, as before projects existed."""
         name = str(name).strip()
         if not name:
             # Stopping must tear the source DOWN, not just stop polling it.
@@ -330,7 +333,7 @@ class AegisApp:
         # de-duplicated so the same choice always lands in the same project.
         chosen = sorted({part.strip() for part in str(service or "").split(",") if part.strip()})
         service = ",".join(chosen)
-        project = f"{name}:{'+'.join(chosen)}" if chosen else name
+        project = project or (f"{name}:{'+'.join(chosen)}" if chosen else name)
         with self._lock:
             # Reset before the initial pull, so its records remain available to chat.
             if self.runtime is not None:

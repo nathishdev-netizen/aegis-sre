@@ -1,149 +1,278 @@
 # Aegis architecture overview and roadmap
 
-**Purpose:** explain how Aegis is built today, what a production-ready version should look like, why each technology fits, and which alternatives make sense in different situations.
+**Purpose:** describe what Aegis is today, the experience it should give the people who use it, what stands between the two, and how to build each missing piece.
 
-**Status:** the “Today” column describes this repository. The “Recommended direction” and roadmap are proposals, not claims that those changes have already been built. Reviewed 19 December 2026.
+**Status:** reviewed against the code on 28 December 2026. "Built" means it exists in this repository and has tests. Everything under "Target experience" and "Technical plan" is a proposal.
 
 ## In one minute
 
-Aegis reads configured log sources, turns their contents into structured events, detects unusual behavior, and presents incidents and investigation tools in a web app. The current hosted stack is React in the browser, Nginx for static files and proxying, a Node gateway for browser sessions and CopilotKit Runtime, and a Python service for Aegis analysis and APIs.
+Aegis reads log sources, turns them into structured events, finds runs that failed or skipped a step, groups problems into incidents, and helps an operator investigate and fix them. A chat assistant works across every screen. Every change it or a person proposes waits for an administrator's approval.
 
-The current deployment is a **single-host, local-first system**. SQLite databases and files hold state on local disk or a persistent Docker volume. The app does not currently use PostgreSQL or a cloud database. It has one Python worker and one active project context per process. This is suitable for development and a small installation; it needs more shared state and isolation before scaling to multiple application instances or customers.
+The stack is React in the browser, Nginx for static files, a Node gateway for sign-in and the CopilotKit Runtime, and a single Python service that owns the analysis engine and all business rules. State lives in SQLite files on one host.
 
-**Recommended first release.** Serve one internal organization. Keep React, Node/CopilotKit, and the Python engine. Fix signed-in chat, make project scope explicit, and give incidents durable IDs before migrating shared records to managed PostgreSQL. Keep SQLite for local use. Treat support for multiple customer organizations and availability across hosts as separate release milestones.
+The organizing unit is now the **project**: a named group of log sources and the repositories their code lives in. The next steps are to make incidents, chat history and reports durable per project, to give sign-in sessions a shared store, and to let the engine watch more than one project at a time.
 
-## Current request and data flow
+## How it works today
 
 ```mermaid
 flowchart LR
-    U[Browser] --> WEB[Nginx: React app]
-    WEB --> GW[Node gateway: session and CopilotKit Runtime]
-    GW --> API[Python FastAPI and AG-UI]
-    API --> ENG[Aegis engine]
-    ENG --> SRC[Configured log files or connectors]
-    ENG --> DB[(SQLite databases and state files)]
+    U[Browser: React app] --> WEB[Nginx]
+    WEB --> GW[Node gateway: sign-in sessions, API allow-list, CopilotKit Runtime]
+    GW -->|operator token + signed identity| API[Python: FastAPI and AG-UI]
+    API --> OPS[Operations: approvals, projects, assignments]
+    API --> ENG[Aegis engine: one active project]
+    ENG --> SRC[Log files or one connector]
+    ENG --> STORE[(Per-project store.db)]
+    OPS --> OPSDB[(operations.db)]
+    API --> ACCESS[(access.db: users, grants, teams)]
     API --> MODEL[Optional model providers]
 ```
 
-The CopilotKit chat flow goes through the Node Runtime to Aegis’s Python AG-UI endpoint. The React app uses CopilotKit’s headless APIs and Aegis’s custom chat and agent behavior. Dashboard data and incident assignment also use Aegis HTTP APIs; the chat framework does not replace those APIs or the analysis engine.
+- The gateway serves only the API paths it lists. With sign-in on, it holds sessions and signs the user's ID with the current time on every request. Python rejects a signature older than two minutes.
+- Python checks the user's role and project access on every request. The browser hiding a button is never the only check.
+- Every write goes through **prepare → review → approve → execute**. A request expires after five minutes and records who asked for it and who decided.
+- The engine runs **one project at a time**. Opening a project stops the one that was open.
 
-## Production gaps found in the code
+## What has been built
 
-These findings come from static inspection. The release gates below describe the runtime checks needed to close them.
-
-| Priority | What exists today | Required change |
+| Area | What exists | Where |
 |---|---|---|
-| Blocker · Signed-in chat | The AG-UI handler calls `access(request)` without retaining the returned user. When authentication is enabled, a nonempty chat run reads the undefined `user` variable and reaches the generic run error. [AG-UI handler](../aegis/agui.py#L380) | Retain the authenticated actor and use it for role checks. Verify Admin and Member behavior through the actual CopilotKit gateway. |
-| Blocker · Project isolation | Access checks use the engine’s shared active project. Assignment handlers read it separately from authorization. The engine has one active pipeline, and the operations worker locks its state directory. [Project access](../aegis/agui.py#L151), [assignment handlers](../aegis/agui.py#L302), [engine state](../aegis/server.py#L194), [worker lock](../aegis/agent_actions.py#L103) | Resolve and authorize an explicit project ID for each request, stream, agent run, and job. Carry that context through execution and storage. Verify isolation before running additional replicas. |
-| High · Incident ownership | Assignment rows persist, but the API only resolves incidents from the latest 20 live rows. The assignment key combines project, short incident ID, and observed timestamp. [Assignment storage](../aegis/agent_actions.py#L491), [live incident lookup](../aegis/agent_actions.py#L913) | Persist incidents with stable IDs. Record assignment, reassignment, and clearing as history. During migration, reconcile legacy records and report assignments that cannot be matched unambiguously. |
-| High · Sessions and approvals | Gateway sessions, login throttling, and the CopilotKit runner are in memory. Approval records are tied to a worker boot, and startup marks pending and executing approvals as stale or interrupted. [Gateway state](../gateway/server.ts#L36), [approval startup handling](../aegis/agent_actions.py#L109) | Give hosted sessions a shared, revocable store. Define how open streams respond to revocation. Record requester and reviewer identities and reconcile interrupted actions before allowing retries. |
-| High · Ingestion recovery | The file collector tracks its offset and inode in memory. Detection also uses in-process pipeline state. [File collector](../aegis/l1_ingestion/file_collector.py#L55), [project pipeline](../aegis/pipeline.py#L32) | Persist source checkpoints and define how detector state is rebuilt. Prove that restart and replay preserve progress and avoid duplicate incident effects before distributing ingestion. |
+| Projects | Projects are stored records with a stable ID (also the data folder name), a display name, their sources and linked repositories. A project reads several log files together, or one connector on its own. Existing data folders were adopted under their original names on first start. | [projects.py](../aegis/projects.py), [agent_actions.py](../aegis/agent_actions.py) |
+| Project actions | Create, rename, add or remove a source, link or unlink a repository, open, forget. Each one is reviewed. The chat assistant can propose them too. | `project_*` actions |
+| Project UI | A project switcher in the sidebar. A Projects section on Sources showing each project's sources, repositories and, with sign-in on, the people who can access it. | [main.tsx](../frontend/src/main.tsx), [manage.tsx](../frontend/src/manage.tsx) |
+| Fixes use the project's repository | Draft fix, Apply, Analyze and Build code graph use the repository linked to the open project, or the only configured repository. The review shows which one. | `project_repo()` |
+| Restart | After a restart, the project that was open (all its files, or its connector) is opened again. | `resume_watching()` |
+| Sign-in | Email and password, Admin and Member roles, per-project access for Members, teams. Chat works when signed in. If the gateway has sign-in on and Python has it off, Python refuses requests instead of treating everyone as an administrator. | [agui.py](../aegis/agui.py), [user_access.py](../aegis/user_access.py), [gateway/server.ts](../gateway/server.ts) |
+| Member experience | Members see Monitor screens and chat. Fix controls, suppression and log injection are hidden, and the browser does not request approvals they cannot read. Python enforces the same rules. | [monitor.tsx](../frontend/src/monitor.tsx), [session.tsx](../frontend/src/session.tsx) |
+| Approvals | Each request records who asked and who decided, including "assistant for <user>" when chat prepared it. An approval waits briefly for the engine lock instead of failing while the dashboard refreshes. | `prepare()`, `decide()` |
+| Incident assignment | An incident can be assigned to a user or team who can access the project. The lookup covers every incident the engine holds, not only the newest 20. | [agui.py](../aegis/agui.py) |
+| Tests | 703 tests pass. They include sign-in on (admin and member chat, stale identity, mismatched settings) and projects. A developer's `.env` no longer changes test results. | [tests/](../tests/) |
 
-## Technology choices
+## Target experience
 
-| Layer | What it does | In the repository today | Recommended direction | Why this choice | Alternatives and when they fit |
-|---|---|---|---|---|---|
-| Web UI | Shows incidents, evidence, project views, admin screens, and chat | React 19, TypeScript, Vite; static assets served by Nginx | Keep React and TypeScript; serve static assets behind the production HTTPS proxy/CDN | The UI is already established and does not need a rewrite to become production-capable | Next.js or another full-stack framework only if server-rendering, SEO, or a unified web deployment becomes a concrete need |
-| Web edge | Serves the UI and forwards same-origin API and streaming requests | Nginx in the Compose stack | Keep Nginx for a single host; use a managed HTTPS load balancer and CDN when hosted on AWS | The current same-origin setup simplifies cookies and keeps internal services private | Cloudflare, an AWS load balancer, or another reverse proxy can fill this role; preserve streaming and session cookies |
-| Browser gateway | Handles browser sessions, API proxying, and CopilotKit Runtime | Node.js 24; `gateway/server.ts`; session and login-throttle state are in memory | Keep it initially. Before multiple replicas, move session/revocation state to a shared service or use a deliberate stateless session design | CopilotKit Runtime is already integrated here, and this keeps browser credentials out of Python and the browser bundle | Move gateway responsibilities into Python only if the operational cost of a second runtime outweighs the CopilotKit integration benefit |
-| Agent protocol | Streams user/agent messages, tool activity, and state | CopilotKit Runtime in Node connects to Python through AG-UI | Keep AG-UI as the boundary between the chat UI/runtime and Aegis’s Python agent | It allows the UI and agent implementation to evolve separately while keeping Aegis domain logic in Python | Direct browser-to-agent connections can be useful in development; avoid exposing service credentials or filesystem access to the browser |
-| API and domain logic | Enforces access and runs Aegis analysis and operations | Python 3.12 image, FastAPI/Uvicorn, Aegis modules | Keep Python as the owner of analysis, incident, and operational rules. Define stable, versioned API contracts | Aegis’s engine and ingestion logic are already Python; a rewrite would add risk without fixing the main scale limits | A single-language backend is possible later, but would require reimplementing or wrapping the Python engine |
-| Ingestion | Reads log sources and turns them into events | Direct file/provider connectors and in-process polling; source paths are configured for each deployment | Keep local file ingestion for local mode. For hosted ingestion, introduce explicit source adapters and separate workers; add OTLP/Collector support where customers use OpenTelemetry | Separating source reading from web requests lets ingestion retry and scale without tying up the dashboard | Fluent Bit, Vector, or OpenTelemetry Collector may fit particular source ecosystems; each still needs a supported Aegis adapter and data contract |
-| Analysis engine | Normalizes/redacts events, links runs, detects signals, and forms incidents | Aegis L1–L8 Python pipeline with in-memory working state and a project-bound pipeline | Preserve the pipeline/domain modules; move long-lived checkpoints and multi-project coordination out of process before running multiple workers | This keeps the product’s existing analysis behavior while making runtime state replaceable | Replacing the engine with a commercial observability backend would change the product rather than merely modernize its hosting |
-| Transactional database | Stores users, projects, grants, assignments, approvals, configuration, and audit | Separate SQLite files: `access.db`, per-project `store.db`, `operations.db`; some state is JSON or in memory | Use managed PostgreSQL as the production system of record for shared users, organizations/projects, grants, incident workflow, assignments, approvals, and audit. Keep SQLite for local/offline mode where useful | These records relate to each other and need consistent concurrent updates. PostgreSQL provides multi-session transaction and concurrency controls | MySQL is a reasonable relational alternative. SQLite remains excellent for device-local/single-process workloads, but has one writer at a time per database file. See [SQLite guidance](https://www.sqlite.org/whentouse.html) and [PostgreSQL concurrency control](https://www.postgresql.org/docs/current/mvcc.html) |
-| High-volume analytics | Searches large volumes of time-indexed event data | Project SQLite stores derived templates, counts, durations, suppressions, and incident history; raw input generally stays at the source | Start with PostgreSQL for product metadata and moderate derived data. Benchmark real workload before selecting a separate analytical database | Avoid running multiple databases before query volume proves a need | ClickHouse or a cloud data warehouse can be added for high-volume analytical scans; they should not own transactional user and assignment records |
-| Raw/archive storage | Retains original files or evidence when required | Sources remain external; Docker inputs are mounted read-only; not all raw logs are copied into Aegis | Retain only what product and customer policies require. If Aegis must retain raw archives, use encrypted object storage with tenant separation and lifecycle deletion | Raw logs can contain personal or secret data and grow much faster than structured incident records | S3 is a natural fit on AWS; Azure Blob or another object store is equivalent. Do not treat object storage as a relational database |
-| Background work | Retries and buffers ingestion and notifications | No durable shared queue in the hosted path; work is primarily handled in the Python process | Add a durable queue when ingestion or notifications need independent retries and scaling. On AWS, begin with SQS | Queues decouple producers and consumers and absorb bursts. AWS recommends SQS for components with different availability needs; see [SQS guidance](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-integrating-microservices/sqs.html) | Kafka/MSK is appropriate when replayable high-throughput streams, ordering, or many independent consumers justify its operations. Do not introduce it just for fashion |
-| Authentication | Proves who signed in and maps them to Aegis permissions | Email/password bootstrap, Admin/Member roles, project grants, gateway cookie, signed user identity to Python | For hosted staff use, integrate an OIDC identity provider such as Microsoft Entra ID; keep Aegis roles and project grants in its own database. Use shared/revocable sessions before horizontal scaling | The identity provider owns sign-in and MFA; Aegis owns application-specific access | Other OIDC providers work. Self-managed passwords remain suitable for local/offline installations |
-| Authorization | Controls which actions and project data are available | Python checks identity, role, and project grants; assignment teams are separate from project grants | Put `organization_id` and `project_id` on all tenant-owned records and enforce authorization in every backend path. Consider PostgreSQL row-level security as defense in depth | It makes the customer/project boundary explicit in code and data | Separate database per customer gives stronger isolation but adds cost and migrations. PostgreSQL RLS can help, but is not a replacement for application checks; see [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) |
-| Cache/session store | Shares short-lived state between app instances | Gateway sessions and login attempt counters are in process memory | Add Redis only when multiple instances require shared session, cache, or publish/subscribe state | A dedicated cache is useful for ephemeral shared data, not the authoritative user or incident database | PostgreSQL can hold sessions at small scale; signed cookies can avoid a session lookup but need a revocation strategy |
-| Deployment | Builds and runs the web, gateway, and Python services | Docker Compose on one host; named volume stores Aegis data | Keep Compose for local and small single-host setups. If production needs host failover or independent scaling, use ECS/Fargate or another managed container platform | The current Compose setup is simple and can run production on one server; high availability requires more than a Compose file | Kubernetes/EKS only when team skills and orchestration needs justify its additional operational burden. Docker documents Compose for single-server production use [here](https://docs.docker.com/compose/how-tos/production/) |
-| Observability | Shows whether Aegis itself is healthy and where requests fail | Health endpoints, service logs, application-level Aegis metrics; no complete distributed tracing pipeline is evident in the stack config | Add structured service logs, metrics, traces, dashboards, alerting, and tested SLOs. OpenTelemetry Collector can receive, process, and export Aegis service telemetry | Operators need visibility into the Aegis platform separately from the customer logs Aegis analyzes | A hosted observability platform or self-managed Prometheus/Grafana stack can receive OTel data; the [Collector](https://opentelemetry.io/docs/collector/architecture/) supports configurable pipelines |
-| Schema evolution | Changes database structure safely between versions | SQLite tables are created/upgraded in application code across modules; no shared production migration system is present | Introduce versioned migrations before PostgreSQL rollout, plus a repeatable SQLite-to-PostgreSQL import and rollback plan | Schema changes need to be auditable, deployable, and recoverable across environments | Alembic is a natural Python option if SQLAlchemy is adopted; SQL migrations can also be managed directly with another migration tool |
-
-## Recommended hosted architecture
-
-The diagram shows the later hosted topology. The first internal release can run on one host. Add the queue, separate workers, and a dedicated cache when load or availability requirements justify them.
+### Structure
 
 ```mermaid
 flowchart TB
-    U[User browser] --> EDGE[HTTPS edge / CDN]
-    EDGE --> WEB[React app]
-    WEB --> GW[Node gateway: sessions, API proxy, CopilotKit Runtime]
-    GW --> API[Python API: identity context and domain rules]
-    API --> PG[(Managed PostgreSQL)]
-    API --> AGENT[Aegis analysis and incident services]
-    AGENT --> PG
-    SRC[Files, connectors, OTLP] --> ADAPTER[Source adapters / optional OTel Collector]
-    ADAPTER --> Q[Durable queue when needed]
-    Q --> WORKER[Python ingestion workers]
-    WORKER --> PG
-    WORKER -. optional raw archive .-> OBJ[(Encrypted object storage)]
-    API --> LLM[Approved model providers]
-    GW --> CACHE[(Shared sessions/cache only if needed)]
-    API --> OBS[OpenTelemetry / logs / metrics / traces]
-    GW --> OBS
-    WORKER --> OBS
+    ORG[Organization - later, only for more than one company] --> P1[Project: Checkout]
+    ORG --> P2[Project: Payments]
+    P1 --> S1[Sources: log files, or one connector]
+    P1 --> R1[Repositories: one used for fixes]
+    P1 --> PE1[People and teams]
+    P1 --> I1[Incidents, runs, expected flow]
+    P1 --> C1[Chat history and handoff report]
 ```
 
-The API remains the policy enforcement point: the browser can hide controls, but every data read and write is authorized on the server. The gateway forwards verified identity; Python checks the account, role, and project access. The database stores the durable application records. The queue is for asynchronous work, not a replacement for the database. Object storage is only for explicitly retained files or archives.
+Everything a person sees and does belongs to one project. Users and teams are set up once and given access to projects.
 
-## Data model to design before migration
+### Roles
 
-This is a domain outline, not a final SQL schema. The IDs and relationships should be settled before moving data.
+| Role | Can do |
+|---|---|
+| Administrator | Everything: projects, sources, repositories, people, approvals, fixes, audit |
+| Member | Read the projects they were given: overview, incidents, runs, logs, chat. Add to the handoff report. Be assigned incidents. |
+| Organization admin (later) | Administrator rights limited to one organization's projects and people |
 
-| Entity | Important fields/relationships | Purpose |
+### The day-to-day flow
+
+1. **Sign in** and land on the project you used last, on the Ask page.
+2. **Switch projects** from the sidebar. Each project shows whether it needs attention (open incidents, failed runs), including projects that aren't open, once several projects can be watched at once.
+3. **Ask.** The Ask page lists what Aegis noticed and answers questions with findings, the runs behind them and what to do next. The conversation is kept with the project, so you can come back to it after a restart or from another browser.
+4. **Monitor.** Overview, Incidents, Runs and Logs. An incident keeps the same ID and link for its whole life, and its history stays after it resolves.
+5. **Own the incident.** Each project has a responsible team. New incidents go to that team, and the person or team assigned is notified. Reassignments are recorded.
+6. **Fix.** The Fix tab is a guided sequence: draft → review the patch → apply → verify against live errors → record whether it worked. Each step shows where you are and what comes next.
+7. **Hand off.** Anyone with access adds findings, runs and incidents to the project's handoff report. The report is stored with the project and shared by everyone on it.
+8. **Set up** (administrators). One project settings view: sources, repositories (and which source comes from which repository), people and teams, expected flow, retention.
+9. **Across projects** (later). A workspace view ranks the projects that need attention, and the assistant can answer "which project should I look at first?"
+
+### Principles that stay
+
+- Aegis asks before it starts reading a source or changes anything.
+- The server enforces every permission. Hiding a control is a courtesy, not a check.
+- Members never see server file paths, credentials or other projects' data.
+
+## Gap between today and the target
+
+| # | Pending | Why it matters | Size | Depends on |
+|---|---|---|---|---|
+| 1 | Fix tab as a guided sequence | Today the six buttons have no order. | S | — |
+| 2 | Hide server paths from Members | Chat answers show paths such as `/srv/…/app.log`. | S | — |
+| 3 | Continuous integration | No pipeline runs the tests on every change. | S | — |
+| 4 | Project carried on every request | Requests are checked against whichever project is open, so a switch in one tab can affect another. | S | — |
+| 5 | One application database with versioned migrations | Users and projects are in different files, and each module creates its own tables. | M | — |
+| 6 | Shared, revocable sign-in sessions | A gateway restart signs everyone out. Deactivating a user does not end open sessions. | M | 5 |
+| 7 | Durable incidents | IDs restart at `INC-1` each run, links break, only retained incidents can be opened. | M | 5 helps |
+| 8 | Shared handoff report per project | The report lives in one browser's storage. | S–M | 5 |
+| 9 | Chat history per project | Conversations are held in the gateway's memory. | M | 5 |
+| 10 | Team routing and notifications | Nobody is told when an incident opens or is assigned to them. | M | 5, 7 |
+| 11 | Repository per source | A project with several codebases cannot pick the right one for a fix. | S | 7 |
+| 12 | A file and a connector in one project | The engine replaces its pipeline when it reads a connector. | M–L | — |
+| 13 | Several projects watched at once, workspace view | Only the open project is watched. | L | 4, 5, 12 |
+| 14 | Organizations | Needed only when one install serves more than one company. | M | 5, 6 |
+| 15 | PostgreSQL and more than one server | Needed for hosting with failover or scale. | L | 5, 6, 13 |
+| 16 | Platform safeguards | Secrets in `.env`, code actions with push rights, model data policy, Aegis's own telemetry. | M | — |
+
+## Technical plan
+
+Each item lists the approach, the changes to data and APIs, what the screens need, and the check that says it's done.
+
+### 1. Fix tab as a guided sequence
+
+- **Approach:** frontend only. Work out the current step from data the incident already has: approvals for `draft_fix`, `apply_fix` and `record_outcome` on this incident, the proposal from the `proposal` query, and the recorded outcome.
+- **UI:** a five-step rail (Draft, Review patch, Apply, Verify, Record outcome). Only the next step's button is primary. Later steps are disabled with a reason ("Draft a fix first"). "Reset attempt limit" moves to a menu.
+- **Done when:** an incident with no draft shows only "Draft fix" as available, and each completed approval moves the rail forward without a reload.
+
+### 2. Hide server paths from Members
+
+- **Approach:** where the assistant and the overview describe the watched source, use the configured source ID and project name instead of the file path. Keep the path in administrator-only views (Sources, Audit).
+- **Done when:** a test signed in as a Member asks "What is being watched?" and the answer contains the project and source names but no `/`-rooted path.
+
+### 3. Continuous integration
+
+- **Approach:** a GitHub Actions workflow on pull requests: install Python dependencies, run `pytest`, run `tsc --noEmit` and `npm run build` for the frontend, and type-check the gateway.
+- **Done when:** a pull request shows the three checks, and a failing test blocks merging.
+
+### 4. Project carried on every request
+
+- **Approach:** the browser sends the project it is showing as an `X-Aegis-Project` header on API calls, and as context on chat runs. Python compares it with the open project and returns `409 Project changed` when they differ. The browser then refreshes to the open project instead of showing another project's data. This is the first half of project isolation; the second half is item 13.
+- **Changes:** the gateway passes the header through; `check_scope` in [agent_actions.py](../aegis/agent_actions.py) already compares projects for chat and can be reused.
+- **Done when:** with two tabs on different projects, a request from the older tab is refused and that tab updates.
+
+### 5. One application database with versioned migrations
+
+- **Approach:** a single `app.db` for shared records: users, project access, teams, projects, project sources and repositories, approvals, incident assignments, and later sessions, reports and chat threads. Per-project `store.db` files stay as they are, because they hold high-volume derived data for one project.
+- **Migrations:** a `schema_migrations` table and numbered SQL files in `aegis/migrations/`, applied in order at startup inside a transaction. A plain runner is enough for SQLite. Alembic becomes the natural choice if SQLAlchemy is adopted with PostgreSQL (item 15).
+- **Moving existing installs:** on first start with the new version, back up `access.db` and `operations.db`, copy their rows into `app.db`, record the import, and keep the old files read-only for one release. Add a foreign key from project access to projects, so access can only be granted to real projects.
+- **Done when:** a fresh install and an upgraded install produce the same schema, a restore from backup works on a clean host, and a downgrade path (restore the backup) is documented.
+
+### 6. Shared, revocable sign-in sessions
+
+- **Approach:** store sessions in `app.db`: a hash of the session token, user ID, created, expires, last seen, revoked at. The gateway checks a session through a Python endpoint and caches the answer for up to 30 seconds. Login throttling can stay in gateway memory on a single host.
+- **Revocation:** deactivating a user, changing their role or removing their access revokes their sessions. Open live-update streams are re-checked every minute and closed when the session is no longer valid.
+- **More than one gateway:** the same table works with PostgreSQL. A cache such as Redis is only needed if the lookups become a measured bottleneck.
+- **Done when:** sessions survive a gateway restart; a deactivated user's open dashboard stops receiving data within a minute.
+
+### 7. Durable incidents
+
+- **Constraint:** the archive deliberately keys incidents on `INC-n@opened_at`, so replaying the same log updates the same rows instead of duplicating them. A counter that continues across runs would break that: a replay would create new IDs for the same incidents.
+- **Approach:** derive the ID from what the incident is: a short hash of the project, the time the incident opened (taken from the log, so it is the same on replay) and its ranked cause. Display it as `INC-7K2Q` instead of `INC-3`.
+- **Storage:** write live incidents to an `incidents` table in the project's `store.db` whenever they change, not only when they resolve. The incident list and incident pages read from it, with paging, so links work after a restart and for any age. Assignments and approvals refer to the stable ID.
+- **Moving existing records:** map assignments and archived incidents from `(INC-n, opened_at)` to the new ID with one lookup. Report any that cannot be matched.
+- **Done when:** replaying a log gives the same IDs; an incident and its assignee survive a restart; an old incident's link still opens.
+
+### 8. Shared handoff report per project
+
+- **Approach:** a `report_items` table in `app.db`: ID, project, the item (the same block the page shows today), who added it, when. Endpoints to list, add and remove items for one project, added to the gateway allow-list. Members may add items to projects they can access.
+- **Moving existing reports:** on first load, the browser offers to upload what is in its local storage, then clears it.
+- **Done when:** two people on the same project see the same report, and it survives clearing the browser.
+
+### 9. Chat history per project
+
+- **Approach:** Aegis records the conversation itself, because Python already receives every chat run with its messages and knows the user and project. Store threads (ID, project, user, title, updated) and their messages in `app.db`. Add endpoints to list a project's threads and open one, and wire them to the History and New chat buttons the chat panel already has. The CopilotKit runner can stay in memory, since it only needs to hold the running conversation.
+- **Alternative:** CopilotKit's runtime exposes an `AgentRunner` base class, so a custom runner could persist threads in the gateway. Keeping it in Python keeps project access checks in one place.
+- **Done when:** a conversation can be reopened after a restart; Members only see their own threads in projects they can access.
+
+### 10. Team routing and notifications
+
+- **Approach:** a `project_teams` table (project, team, role). A new incident is assigned to the project's responsible team automatically. Assignment changes are stored as history rows (who, from, to, when, reason) instead of replacing one row.
+- **Delivery:** an outbox table written in the same transaction as the assignment, and a worker that sends to the chosen channel (email, Slack or Teams) with retries and a record of failures.
+- **Done when:** opening an incident notifies the project's team once; a failed delivery is retried and visible to administrators.
+
+### 11. Repository per source
+
+- **Approach:** add an optional repository to each project source. Every raw record already carries its `source_id` and `service` ([events.py](../aegis/contracts/events.py)), so an incident can name the source its cause came from, and Draft fix can pick that source's repository before falling back to the project's.
+- **Done when:** in a project with two sources linked to two repositories, a fix for each source's incident is drafted in the right repository.
+
+### 12. A file and a connector in one project
+
+- **Approach:** today a project reads files through collectors, but a connector replaces the whole pipeline. Give connectors the same shape as file collectors: something the pipeline polls for new records. Then the pipeline reads any mix of sources, and connector polling stops being a separate path in the engine.
+- **Watch for:** connector polling costs money and quota, so polling intervals and limits stay per connector. The project registry's "one connector on its own" rule is removed only when this lands.
+- **Done when:** one project reads a log file and a connector service, and a run that spans both is joined.
+
+### 13. Several projects watched at once, workspace view
+
+- **Approach:** the engine holds one pipeline per open project instead of one in total, with a lock per project instead of the single global lock. The project from item 4 selects which pipeline a request uses. Live updates are sent per project.
+- **Limits:** a cap on watched projects and on memory per project, with the least recently used project paused first.
+- **Workspace view:** a summary endpoint (open incidents, failed and skipped-step runs, last event time per project) feeds the switcher's attention markers and a workspace page. The assistant gets a read-only tool over the same summary.
+- **Done when:** two projects ingest at the same time, two people on different projects see only their own data, and pausing one does not affect the other.
+
+### 14. Organizations
+
+- **Approach:** an `organizations` table and organization membership with an organization-admin role. Projects already carry `organization_id = "default"`, so no data moves. Every query for shared records filters by organization as well as project.
+- **Done when:** an organization admin can manage only their organization's projects and people, and tests check isolation across APIs, live updates, chat and stored records.
+
+### 15. PostgreSQL and more than one server
+
+- **Approach:** after item 5, run the same migrations against managed PostgreSQL for `app.db`'s contents. Per-project `store.db` stays with the worker that owns the project, through a lease, until high-volume storage is measured.
+- **Running several servers:** needs shared sessions (item 6), per-project pipelines with leases (item 13), and live updates that reach the right server. Docker Compose remains the single-host option. For several servers, use a managed container platform such as ECS on AWS.
+- **Done when:** a rehearsed migration from SQLite passes count and relationship checks, and a restore and rollback have been run.
+
+### 16. Platform safeguards
+
+- **Secrets:** move tokens, model provider keys and repository credentials out of `.env` into a secrets manager (AWS Secrets Manager or SSM on AWS) when hosting.
+- **Code actions:** applying a fix runs project tests and can push with the operator's GitHub account. Run tests in a separate container with no network by default, limit push rights to fix branches, and record every push in the audit log.
+- **Model data:** document what log content goes to model providers. Make sure redaction runs before every model call and that the budget is shared when there are several workers.
+- **Aegis's own telemetry:** structured logs, metrics and traces through OpenTelemetry, with alerts on ingestion lag, approval failures and gateway errors.
+
+## Delivery stages
+
+| Stage | Work | Release check |
 |---|---|---|
-| Organization | `id`, `name`, `created_at` | Customer or company boundary if Aegis will serve multiple organizations |
-| Project | `id`, `organization_id`, `name`, `created_at` | Boundary for sources, incidents, grants, and project settings |
-| User | `id`, identity-provider issuer and subject, email, display name, active status | Aegis user linked to a stable OIDC identity, with email used as profile data |
-| Role / project grant | `user_id`, `project_id`, role, granted by, timestamps | Authorization within a project; avoid treating a team label as a permission |
-| Team / membership | `team_id`, `organization_id`, name; membership links to users | Routing and incident assignment group |
-| Source | `id`, `project_id`, source type, external reference, status, retention settings | Configured log/telemetry input without putting provider secrets in ordinary rows |
-| Incident | `id`, `project_id`, source/run identity, severity, status, opened/resolved times, evidence reference | Durable incident record independent of one process’s memory |
-| Assignment event | `incident_id`, target user or team, actor, timestamp, previous target, reason | Preserves reassignment history and supports notification/escalation later |
-| Approval | `id`, `project_id`, operation, requester, reviewer, decision, expiry, result reference | Reviewed actions and their outcomes |
-| Audit event | `id`, organization/project, actor, action, target, timestamp, safe metadata | Security and operational accountability; append-only behavior is preferred |
-| Ingestion checkpoint | `source_id`, cursor/offset, worker lease, updated time | Lets a worker resume without reprocessing or losing data |
+| 1. Quick wins | Items 1, 2, 3, 4 | CI is green; a Member sees no server paths; two tabs on different projects cannot mix data. |
+| 2. Foundation | Items 5, 6 | An upgraded install keeps every user, project and approval; sessions survive a gateway restart; revoking a user ends their access within a minute. |
+| 3. Durable work | Items 7, 8, 9 | Incident links, handoff reports and conversations survive restarts and are shared within a project. |
+| 4. Ownership | Items 10, 11 | New incidents reach the responsible team; fixes use the right repository per source. |
+| 5. Scale the engine | Items 12, 13 | Several projects and mixed sources run together without affecting each other. |
+| 6. Hosting | Items 14, 15, 16 | Organization isolation is tested; failover and restore are rehearsed. |
 
-Raw log payloads should not be added to these tables by default. Keep a retention policy, encryption, redaction rules, and deletion behavior explicit for every data type.
+## Technology choices
 
-## How to build it in stages
+| Layer | Today | Direction | Alternatives |
+|---|---|---|---|
+| Web UI | React 19, TypeScript, Vite, served by Nginx | Keep. | A full-stack framework only if server rendering becomes a real need. |
+| Web edge | Nginx in Compose | Keep for one host; a managed HTTPS load balancer when hosted. | Any reverse proxy that keeps streaming and cookies working. |
+| Gateway | Node 24, CopilotKit Runtime 1.91, sessions in memory | Keep. Move sessions to the database (item 6). | Folding the gateway into Python only if running two runtimes costs more than CopilotKit saves. |
+| Agent protocol | AG-UI between the runtime and Python | Keep as the boundary. | Direct browser-to-agent only in development. |
+| API and domain | Python 3.12, FastAPI, Uvicorn, one worker | Keep Python as the owner of analysis and rules. | Rewriting the engine adds risk without fixing the scale limits. |
+| Shared records | SQLite: `access.db`, `operations.db` | One `app.db` with migrations (item 5), then PostgreSQL when hosting (item 15). | MySQL is a reasonable relational alternative. A document database does not fit the relationships between users, projects, teams and incidents. |
+| Per-project data | SQLite `store.db` per project | Keep until volume is measured. | ClickHouse or a warehouse for large analytical scans; never for users or assignments. |
+| Background work | In-process | An outbox and worker for notifications (item 10); a queue such as SQS when ingestion is split out. | Kafka only when replayable high-volume streams justify running it. |
+| Sign-in | Email and password, roles, project access, teams | Keep for local installs; add an OIDC provider (for example Microsoft Entra ID) for hosted staff use. Aegis keeps roles and project access. | Any OIDC provider. |
+| Deployment | Docker Compose on one host | Keep for one host; a managed container platform for failover. | Kubernetes only when the team and the workload need it. |
 
-| Stage | Build | Release gate |
-|---|---|---|
-| 1. Verify the existing app | Fix signed-in chat. Exercise roles through the browser and gateway. Inventory SQLite files, JSON state, and external data sources. Establish acceptable recovery time and data loss for the internal release. | Admin and Member chat complete through CopilotKit. A Member can read an authorized project and is denied administrative actions. A backup restores on a clean host within the agreed recovery targets. |
-| 2. Establish project scope | Assign stable project and source IDs. Bind HTTP requests, SSE streams, chat runs, and jobs to a server-authorized project context. Scope stored records and approvals to that same context. | Two users can use different projects concurrently. Cross-project reads and writes are denied, and switching projects in one browser leaves the other user’s work intact. |
-| 3. Persist incidents and ownership | Give each incident a durable ID. Store current ownership and assignment history with the actor and timestamp. Validate eligible assignees against project access and mark assignments that need reassignment when their target becomes ineligible. | An incident and its assignee can be read after a restart and after leaving the latest incident view. Assignment, reassignment, and clearing each leave a history entry. |
-| 4. Rehearse and cut over PostgreSQL | Introduce versioned migrations and import shared users, grants, teams, incidents, assignments, approvals, audit records, and configuration. Reconcile legacy project and incident references. Rehearse both restore and cutover rollback, including how writes after cutover will be handled. | Compare source and destination counts and verify relationships and representative records. Report unmatched legacy assignments and resolve or explicitly accept them before cutover. Restore the migrated database and verify that users can see their projects and incidents. |
-| 5. Cut over hosted identity and sessions | Connect the chosen OIDC provider, bind accounts to stable provider identities, and keep project grants in Aegis. Store hosted sessions centrally and define revocation for active streams. Audit permission changes and approval decisions. | Sign-in, logout, deactivation, and grant changes work through the hosted gateway. A revoked account loses access on new requests and existing streams within the agreed time. |
-| 6. Add handoff delivery and scale ingestion | Add acknowledgement and notifications on top of assignment history. Measure ingestion lag and dashboard stream load. Add durable checkpoints and introduce a queue and separate workers when the measurements justify them. Monitor retries, backlog, and delivery failures. | Replaying a batch after a crash preserves source progress and produces no duplicate incident effects. Verify file rotation, duplicate or out-of-order deliveries, and notification retries. [AWS SQS standard queue behavior](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues.html) |
+## Data model
 
-Before accepting multiple customer organizations, verify tenant isolation across APIs, streams, jobs, and stored records. Before promising availability across hosts, exercise failover and rollback against the agreed recovery targets.
+Built today (SQLite):
 
-## Key recommendations and non-goals
+| Table | Holds |
+|---|---|
+| `projects` | ID (stable, also the data folder name), name, `organization_id` (always `default` for now), created time |
+| `project_sources` | project, kind (`file` or `connector`), source reference, connector services, order |
+| `project_repos` | project, repository, whether it is used for fixes |
+| `approvals` | operation, parameters, preview, project, status, expiry, decision, `requested_by`, `decided_by`, result |
+| `incident_assignments` | project, incident ID, opened time, assignee (user or team), who changed it, when |
+| `users`, `user_projects`, `teams`, `team_members` | accounts, roles, project access, teams (in `access.db`) |
+| `incident_archive` (per project) | incidents keyed `INC-n@opened_at`, cause, outcome, fix snapshot |
 
-- **Choose PostgreSQL for shared production transactions.** Keep SQLite as a useful local/offline option; don’t force one database to serve every deployment mode before the migration path is designed.
-- **Do not adopt NoSQL as the general application database.** User/project/team/incident relationships and transactional workflow fit relational storage. Add a specialized store only for a demonstrated need such as high-volume analytical scans, full-text search, or cache/session throughput.
-- **Do not start with Kafka or Kubernetes by default.** A managed queue and managed container service are simpler starting points if hosted scale requires them. Add heavier infrastructure only against measured requirements.
-- **Do not store all raw logs indefinitely.** Decide which evidence must be retained, where it lives, how it is encrypted and redacted, and when it is deleted.
-- **Do not treat assignment teams as access groups.** Membership can route work; project grants determine who may read the project.
-- **Do not call the current Compose stack highly available.** It is a valid single-host deployment with persistent local state. Host failure, restore time, and redundancy need separate provisions.
+Planned: `schema_migrations`, `sessions`, `incidents` (per project, durable IDs), `assignment_events`, `project_teams`, `report_items`, `chat_threads`, `chat_messages`, `notification_outbox`, `organizations`, `organization_members`.
 
-## Decisions needed before implementation
+Raw log lines are not copied into these tables. Retention, encryption and deletion should be decided per data type before hosting.
 
-1. The roadmap assumes one internal organization for the first release. Confirm customer isolation requirements before committing to a shared hosted deployment.
-2. Is AWS the intended long-term hosting provider? Repository deployment docs currently describe EC2/Compose, but this document does not assume that is a final cloud decision.
-3. Must Aegis retain raw logs, or should it retain only derived events, evidence, and incident summaries?
-4. Is Microsoft Entra ID the required login provider, or should any OIDC-compatible provider be supported?
-5. What are the expected source count, event rate, retention period, and recovery targets? These determine whether PostgreSQL is sufficient for analytics and when queues or a columnar store are justified.
+## Decisions needed
 
-## Primary references
+1. **Hosting:** will Aegis stay on one server, or be hosted with failover? This decides when items 6 and 15 are needed and whether AWS is the target.
+2. **Companies:** will one install serve more than one company? If not, item 14 waits.
+3. **Incident IDs:** is a short hash such as `INC-7K2Q` acceptable in place of `INC-3`? Item 7 depends on it.
+4. **Opening a project:** keep the approval step for every switch, or let administrators switch without review once a project's sources were approved?
+5. **Notifications:** email, Slack or Teams first?
+6. **Raw logs:** must Aegis keep raw logs, or only derived events, evidence and incident summaries?
+7. **Model providers:** which providers may receive log content, and is redaction before every call required?
+
+## References
 
 - [SQLite: Appropriate Uses For SQLite](https://www.sqlite.org/whentouse.html)
 - [PostgreSQL: Concurrency Control](https://www.postgresql.org/docs/current/mvcc.html)
 - [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
 - [Docker: Use Compose in production](https://docs.docker.com/compose/how-tos/production/)
 - [AWS Prescriptive Guidance: Amazon SQS](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-integrating-microservices/sqs.html)
-- [Amazon RDS: Multi-AZ DB instances](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html)
 - [OpenTelemetry Collector architecture](https://opentelemetry.io/docs/collector/architecture/)

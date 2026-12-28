@@ -1,15 +1,67 @@
-import { Database, FileDown, GitBranch, Plug, Radio, RefreshCw, Server, ShieldCheck, WandSparkles } from "lucide-react";
+import { Database, FileDown, FolderPlus, GitBranch, Plug, Radio, RefreshCw, Server, ShieldCheck, WandSparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, items, object, str, timeLabel, words, type Data } from "./api";
+import { ApiError, items, object, sourceLabel, str, timeLabel, words, type Data, type ProjectSource } from "./api";
 import { useSession } from "./session";
+import { ProjectAccess, useAuth } from "./auth";
 import { actionLabels } from "./reviews";
 import { Busy, DataView, Empty, Notice, Section, Status } from "./ui";
 import { Brief } from "./brief";
 import { affectedRoutes, CodeFlow, SimulationReport, type Entry } from "./codeflow";
 
+/** Each project with what it reads and the code it comes from. */
+function Projects() {
+  const { api, snapshot, action } = useSession();
+  const auth = useAuth();
+  const managesPeople = auth.enabled && auth.user?.role === "admin";
+  const projects = snapshot.projects ?? [];
+  const current = snapshot.aegis.project || "";
+  const fileRef = (source: ProjectSource) => source.kind === "file"
+    ? { kind: "file", source_id: source.ref } : { kind: "connector", connector: source.ref, service: source.service };
+  return <Section title="Projects" hint="A project reads its sources together and drafts fixes in its linked repository."
+    action={<button className="button compact primary" disabled={!api} onClick={() => action("project_create")}><FolderPlus size={15} /> New project</button>}>
+    {projects.length ? <ul className="project-list">{projects.map((project) => {
+      const live = project.id === current;
+      return <li key={project.id} className="project-row">
+        <div className="project-row-head">
+          <div><strong>{project.name}</strong>{project.name !== project.id && <small className="mono muted"> {project.id}</small>}</div>
+          <div className="stack-inline">
+            {live ? <Status value="live" /> : <button className="button compact primary" disabled={!api || !project.sources.length}
+              onClick={() => action("project_open", { project_id: project.id })}>Open</button>}
+            <button className="button compact" disabled={!api} onClick={() => action("project_rename", { project_id: project.id, name: project.name })}>Rename</button>
+            <button className="button compact danger-quiet" disabled={!api} onClick={() => action("project_remove", { project_id: project.id })}>Forget</button>
+          </div>
+        </div>
+        <div className="project-parts">
+          <div><p className="part-label">Sources</p>
+            {project.sources.length ? <ul className="key-list">{project.sources.map((source) => <li key={`${source.kind}:${source.ref}:${source.service}`}>
+              <span className="stack-inline">{source.kind === "file" ? <Database size={16} /> : <Plug size={16} />}{sourceLabel(source)}</span>
+              <button className="button compact" onClick={() => action("project_source_remove", { project_id: project.id, ...fileRef(source) })}>Remove</button>
+            </li>)}</ul> : <p className="muted">No sources yet. Add a log file or a connector to start reading.</p>}
+            <button className="text-button" disabled={!api} onClick={() => action("project_source_add", { project_id: project.id })}>Add source</button>
+          </div>
+          <div><p className="part-label">Repositories</p>
+            {project.repositories.length ? <ul className="key-list">{project.repositories.map((repo) => <li key={repo.repo_id}>
+              <span className="stack-inline"><GitBranch size={16} />{repo.repo_id}{repo.default && <small className="muted">used for fixes</small>}</span>
+              <div className="stack-inline">
+                {!repo.default && <button className="button compact" onClick={() => action("project_repo_link", { project_id: project.id, repo_id: repo.repo_id, default: true })}>Use for fixes</button>}
+                <button className="button compact" onClick={() => action("project_repo_unlink", { project_id: project.id, repo_id: repo.repo_id })}>Unlink</button>
+              </div>
+            </li>)}</ul> : <p className="muted">No repository linked. Fixes will ask which repository to use.</p>}
+            <button className="text-button" disabled={!api || !snapshot.repositories.length}
+              onClick={() => action("project_repo_link", { project_id: project.id })}>Link repository</button>
+          </div>
+          {managesPeople && <ProjectAccess project={project.id} />}
+        </div>
+      </li>;
+    })}</ul> : <Empty title="No projects yet">Create a project, or watch a log file below to start one named after it.</Empty>}
+  </Section>;
+}
+
 export function Sources() {
   const { api, snapshot, action, approvals, review } = useSession();
+  const reading = new Set((snapshot.projects ?? []).find((project) => project.id === snapshot.aegis.project)?.sources
+    .filter((source) => source.kind === "file").map((source) => source.ref));
   const [ports, setPorts] = useState<Data[]>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -23,11 +75,12 @@ export function Sources() {
 
   return <>
     {!api && <Notice>Source controls become available when the backend is online.</Notice>}
-    <Section title="Log files" hint="Files configured on the server." action={snapshot.aegis.attached
+    <Projects />
+    <Section title="Log files" hint="Files configured on the server. Watch file opens a project named after the file." action={snapshot.aegis.attached
       ? <button className="button compact" onClick={() => action("detach")}>Stop watching</button> : undefined}>
       {snapshot.sources.length ? <ul className="key-list">{snapshot.sources.map((id) => <li key={id}><span className="stack-inline"><Database size={17} />{id}
-        {snapshot.aegis.project === id && <Status value="live" />}</span><div className="stack-inline">
-        {snapshot.aegis.attached && snapshot.aegis.project !== id && <button className="button compact" onClick={() => action("combine", { source_id: id })}>Combine</button>}
+        {(snapshot.aegis.project === id || reading.has(id)) && <Status value="live" />}</span><div className="stack-inline">
+        {snapshot.aegis.attached && snapshot.aegis.project !== id && !reading.has(id) && <button className="button compact" onClick={() => action("combine", { source_id: id })}>Combine</button>}
         <button className="button compact primary" onClick={() => action("attach_source", { source_id: id })}>Watch file</button></div></li>)}</ul>
         : <Empty title="No log files configured">Add a file to AEGIS_AGENT_SOURCES in the backend environment.</Empty>}
     </Section>

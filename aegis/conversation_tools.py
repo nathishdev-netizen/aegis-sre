@@ -56,8 +56,11 @@ def object_schema(properties=None, required=None):
 
 
 class Tools:
-    def __init__(self, agent, focus, request_key, allow_actions=True):
+    def __init__(self, agent, focus, request_key, allow_actions=True, actor=None):
         self.agent, self.focus, self.request_key = agent, focus, request_key
+        # Who the assistant is asking for; recorded on anything it prepares.
+        who = (actor or {}).get("email") or (actor or {}).get("name") or ""
+        self.requested_by = f"assistant for {who}" if who else "assistant"
         self.allow_actions = allow_actions
         self.project, self.revision = None, None
         self.action_names = set(agent.action_schemas)
@@ -218,7 +221,8 @@ class Tools:
         if not isinstance(arguments, dict) or any(key in arguments for key in ("secret", "api_key", "token", "password")):
             raise ValueError("Credentials must be entered in the dashboard form, never in chat")
         key = self.request_key + ":" + name + ":" + json.dumps(arguments, sort_keys=True)
-        pending = self.agent.prepare(name, arguments, _project=self.project, _revision=self.revision, _request_key=key)
+        pending = self.agent.prepare(name, arguments, _project=self.project, _revision=self.revision, _request_key=key,
+                                     _actor=self.requested_by)
         return Turn("I've prepared the request for your review. Nothing will run until you approve it.",
                     [{"kind": "review", "approval_id": pending["id"], "operation": name,
                       "summary": "Review " + name.replace("_", " ")}], {"pending_approval": pending})

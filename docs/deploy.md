@@ -43,4 +43,4 @@ docker compose down              # Stop the stack and keep the volume
 
 Before updating, record the deployed revision and back up the volume and required inputs and configuration. Stop application writes before taking a file-level copy of SQLite state. Keep a protected backup off the host and rehearse restoring it on a separate host. `docker compose down --volumes` removes the data volume. [Docker volume backup and restore](https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes)
 
-After an update, check service health, sign in, and confirm a configured source produces live dashboard data. The roadmap tracks the known blocker in signed-in chat and the remaining release checks.
+After an update, check service health, sign in, ask the assistant a question, and confirm a configured source produces live dashboard data. The roadmap tracks the remaining release checks.

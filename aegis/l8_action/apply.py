@@ -381,6 +381,16 @@ class PatchApplier:
         fast_nodes: list[str] = []
         measuring = False
         if fast_only:
+            # No project test touching the change needs no runner at all: the
+            # reproducer is the only check there is, whatever the suite runs on.
+            files = fasttests.relevant_files(suite_dir, self.repo, targets)
+            if not files:
+                return ApplyResult(
+                    True, False,
+                    "applied - checked by its reproducer only: no test in "
+                    "your project mentions the code this patch changed",
+                    files=targets, suite="reproducer",
+                    backup_path=str(backup))
             # Only pytest can run a chosen list of test ids and report per-test
             # durations. Falling through to the FULL suite here would spend the
             # user's money on the one request that explicitly asked not to -
@@ -395,21 +405,11 @@ class PatchApplier:
                     "(free) or run the whole suite deliberately.",
                     files=targets, suite=name)
             # Focused means the project's tests that touch THIS change - and
-            # only those. Three cases, none of which falls through to the full
+            # only those. Neither remaining case falls through to the full
             # suite (the spend this mode exists to avoid):
-            #   - no project test mentions the changed code: the reproducer is
-            #     the only check there is, so keep the patch and say so;
             #   - related tests already timed: run the quick ones;
             #   - related tests never timed: run just those files, under a
             #     short limit, and record their timings for next time.
-            files = fasttests.relevant_files(suite_dir, self.repo, targets)
-            if not files:
-                return ApplyResult(
-                    True, False,
-                    "applied - checked by its reproducer only: no test in "
-                    "your project mentions the code this patch changed",
-                    files=targets, suite="reproducer",
-                    backup_path=str(backup))
             timings = fasttests.load(self.repo, suite_dir) or {}
             unmeasured = [f for f in files
                           if not any(n.startswith(f + "::") for n in timings)]

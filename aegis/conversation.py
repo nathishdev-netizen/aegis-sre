@@ -128,10 +128,10 @@ def presentation(turn, target):
 
 
 class Conversation:
-    def __init__(self, agent, prompt, focus, messages, request_key, allow_actions=True):
+    def __init__(self, agent, prompt, focus, messages, request_key, allow_actions=True, actor=None):
         self.agent, self.prompt, self.focus = agent, prompt, focus
         self.router = agent.conversation_router
-        self.tools = Tools(agent, focus, request_key, allow_actions=allow_actions)
+        self.tools = Tools(agent, focus, request_key, allow_actions=allow_actions, actor=actor)
         self.previous = history(messages, prompt)
         self.results: dict[str, dict] = {}
         self.steps: list[dict] = []
@@ -291,5 +291,5 @@ class Conversation:
         yield self.fallback("step_limit_reached")
 
 
-def respond(agent, prompt, focus, messages, thread_id, run_id, allow_actions=True):
-    yield from Conversation(agent, prompt, focus, messages, f"{thread_id}:{run_id}", allow_actions).run()
+def respond(agent, prompt, focus, messages, thread_id, run_id, allow_actions=True, actor=None):
+    yield from Conversation(agent, prompt, focus, messages, f"{thread_id}:{run_id}", allow_actions, actor).run()

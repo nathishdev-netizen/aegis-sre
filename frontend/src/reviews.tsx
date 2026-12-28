@@ -17,6 +17,9 @@ export const actionLabels: Record<string, string> = {
   provider_check: "Check connector",
   provider_services: "Discover services", provider_stream: "Change watched connector",
   provider_remove: "Remove connector", wipe_project: "Delete project data",
+  project_open: "Open project", project_create: "Create project", project_rename: "Rename project",
+  project_source_add: "Add source to project", project_source_remove: "Remove source from project",
+  project_repo_link: "Link repository", project_repo_unlink: "Unlink repository", project_remove: "Forget project",
 };
 const impacts: Record<string, string> = {
   attach_source: "Switches the watched source for this workspace.",
@@ -37,6 +40,12 @@ const impacts: Record<string, string> = {
   repo_settings: "Which Python runs this repository's code when a fix is checked, and whether Apply patch may write into it. Leave Python blank to find a virtualenv inside the repository.",
   connector_add: "Saves the connector on the server. Its secret is kept in an owner-only file and is never shown again. An MCP connector runs the command shown in the review.",
   wipe_project: "Permanently deletes stored analysis for this project. The source log stays on disk.",
+  project_open: "Stops what is watched now and reads every source of this project.",
+  project_create: "Creates an empty project, or one that starts with the chosen log file.",
+  project_source_add: "A project reads several log files together, or one connector on its own.",
+  project_source_remove: "The project stops reading this source the next time it is opened.",
+  project_repo_link: "Analysis and fix drafts for this project use the repository you mark as used for fixes.",
+  project_remove: "Forgets the project and its sources. Its stored analysis stays on disk.",
 };
 const fieldLabels: Record<string, string> = {
   repo_id: "Repository", source_id: "Source", profile_id: "Connector profile",
@@ -47,6 +56,17 @@ const fieldLabels: Record<string, string> = {
   kind: "Type", preset: "MCP preset", logs_tool: "Tool that returns logs",
   environment: "Environment (NAME=value, comma separated, not secret)",
   secret_env: "Secret goes in variable", service_names: "Rename services (TraceName=service, …)",
+  project_id: "Project", default: "Use this repository for fixes",
+};
+const projectLabels: Record<string, Record<string, string>> = {
+  project_create: { source_id: "First log file (optional)" },
+  project_remove: { confirm_name: "Type the project id to confirm" },
+  project_source_add: { service: "Services (comma separated; blank for every service)" },
+};
+// Which project source fields apply to each kind.
+const projectSourceFields: Record<string, string[]> = {
+  file: ["project_id", "kind", "source_id"],
+  connector: ["project_id", "kind", "connector", "service"],
 };
 // Which repository fields apply to each kind.
 const repoFields: Record<string, string[]> = {
@@ -81,7 +101,9 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
   const schema = snapshot.actions[operation];
   const allFields = Object.entries(schema?.properties || {});
   const [values, setValues] = useState<Data>(() => Object.fromEntries(allFields.map(([key, property]) =>
-    [key, defaults[key] ?? property.default ?? (property.enum?.[0]) ?? (property.type === "boolean" ? false : "")])));
+    [key, defaults[key] ?? (key === "repo_id" && snapshot.project_repository ? snapshot.project_repository : undefined)
+      ?? (key === "project_id" && snapshot.aegis.project ? snapshot.aegis.project : undefined)
+      ?? property.default ?? (property.enum?.[0]) ?? (property.type === "boolean" ? false : "")])));
   // Apply: show where the fix will be pushed - the target given last time for
   // this repository, else its upstream remote - and let the operator change it.
   const repoRow = (repo: unknown) => (snapshot.repository_details || []).find((row) => row.name === str(repo));
@@ -94,16 +116,20 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
   }, [operation, values.repo_id, pushEdited]);
   const shown = operation === "connector_add"
     ? (values.kind === "mcp" && values.preset ? presetFields : connectorFields[str(values.kind)])
-    : operation === "repo_add" ? repoFields[str(values.kind)] : undefined;
+    : operation === "repo_add" ? repoFields[str(values.kind)]
+    : ["project_source_add", "project_source_remove"].includes(operation) ? projectSourceFields[str(values.kind)] : undefined;
   const repoLabelled = operation === "repo_add" || operation === "repo_settings";
   const fields = shown ? allFields.filter(([key]) => shown.includes(key)) : allFields;
   const labelFor = (key: string) => (operation === "connector_add" && connectorLabels[str(values.kind)]?.[key])
+    || projectLabels[operation]?.[key]
     || (repoLabelled && repoLabels[key]) || friendly(key);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const options: Record<string, string[]> = {
     source_id: snapshot.sources, repo_id: snapshot.repositories, profile_id: snapshot.provider_profiles,
     outcome: ["worked", "did_not_work", "wrong_diagnosis"],
+    project_id: (snapshot.projects ?? []).map((project) => project.id),
+    connector: snapshot.providers.providers.map((item) => item.name),
   };
   if (operation === "connector_add") options.preset = (snapshot.providers.presets || []).map((item) => item.id);
   if (["repo_update", "repo_remove", "repo_settings"].includes(operation)) {
@@ -210,6 +236,23 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
   </form></Dialog>;
 }
 
+// What a project change does, in the order a reviewer reads it.
+const projectChangeLabels: [string, string][] = [
+  ["project", "Project name"], ["new_name", "New name"], ["sources", "Reads"], ["adds", "Adds"], ["removes", "Removes"],
+  ["links", "Links"], ["used_for_fixes", "Used for fixes"], ["unlinks", "Unlinks"], ["stops_watching", "Stops watching"],
+  ["name", "Name"], ["source", "First source"], ["keeps_data", "Stored data"],
+];
+
+function ProjectChange({ review }: { review: Data }) {
+  const rows = projectChangeLabels.filter(([key]) => review[key] !== undefined);
+  if (!rows.length) return null;
+  return <dl className="details">{rows.map(([key, label]) => {
+    const value = review[key];
+    return <div key={key}><dt>{label}</dt><dd>{Array.isArray(value) ? value.join(", ") || "none yet"
+      : typeof value === "boolean" ? value ? "Yes" : "No" : str(value)}</dd></div>;
+  })}</dl>;
+}
+
 function Published({ value }: { value: unknown }) {
   const p = object(value);
   if (!p.branch && !p.detail) return null;
@@ -285,9 +328,13 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
       <div className="review-meta"><Status value={record.status} /><span>{record.project || "Local workspace"}</span>
         {pending && <span><Clock3 size={14} /> Expires {timeLabel(record.expires_at)}</span>}</div>
       {impacts[operation] && <p className="muted">{impacts[operation]}</p>}
+      {(record.requested_by || record.decided_by) && <p className="muted">
+        {record.requested_by && <>Requested by {record.requested_by}</>}{record.requested_by && record.decided_by && " · "}
+        {record.decided_by && <>{record.decision === "reject" ? "Rejected" : "Decided"} by {record.decided_by}</>}</p>}
       {!!Object.keys(args).length && <dl className="details">{Object.entries(args).map(([key, value]) => <div key={key}>
         <dt>{friendly(key)}</dt><dd>{typeof value === "boolean" ? value ? "Yes" : "No" : str(value) || (value === "" ? "—" : JSON.stringify(value))}</dd></div>)}</dl>}
       {Array.isArray(record.review.files) && <p className="muted">Affected files: {record.review.files.join(", ")}</p>}
+      {operation.startsWith("project_") && <ProjectChange review={record.review} />}
       {patch && <Diff patch={patch} />}
       {!!after && <PurposeDiff before={before} after={after} />}
       {record.status === "executing" && <Busy label="Action is running on the backend…" />}

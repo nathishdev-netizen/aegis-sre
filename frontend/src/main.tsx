@@ -1,14 +1,14 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, GitBranch, LayoutGrid, LogOut, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, Users, X } from "lucide-react";
+import { Activity, Braces, ChevronDown, ChevronRight, ClipboardCheck, Database, FileSearch, FileText, FolderPlus, GitBranch, LayoutGrid, LogOut, Menu, MessageSquareText, Moon, Palette, Radio, Search, Sun, Terminal, TriangleAlert, Users, X } from "lucide-react";
 import { AgentSurface, type AgentMode } from "./agent-ui";
 import { isWorkspaceTurn, useAgentStore } from "./agent-store";
 import { AppearanceDialog } from "./appearance";
 import { loadBrand, reportName, useBrand } from "./brand";
 import { CaseFile, ReportPage, type Insight } from "./casefile";
 import { useReport } from "./report";
-import type { Data, Snapshot } from "./api";
+import { sourceLabel, type Data, type Snapshot } from "./api";
 import { Audit, Project, Sources } from "./manage";
 import { IncidentDetail, Incidents, Logs, Overview, RunDetail, Runs } from "./monitor";
 import { ActionDialog, ReviewDialog, ReviewsPage } from "./reviews";
@@ -16,7 +16,7 @@ import { PageAnswer } from "./page-answer";
 import { setWorkspaceProject } from "./workspace";
 import { SessionProvider, useConnection, useSession } from "./session";
 import { AuthBoundary, UserAdminPage, type AuthUser } from "./auth";
-import { ConnectionLoading, Dialog, Empty, Mark, Notice, Splash } from "./ui";
+import { ConnectionLoading, Dialog, Empty, Mark, Notice, Splash, Status } from "./ui";
 import "@fontsource-variable/figtree";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
@@ -39,7 +39,27 @@ const views = [
   { path: "/audit", label: "Audit", icon: FileSearch, hint: "Review recorded decisions and download run reports." },
 ];
 
-type Modal = { kind: "search" } | { kind: "appearance" } | { kind: "review"; id: string } | { kind: "action"; operation: string; defaults: Data };
+type Modal = { kind: "search" } | { kind: "appearance" } | { kind: "projects" } | { kind: "review"; id: string } | { kind: "action"; operation: string; defaults: Data };
+
+/** Pick the project to watch. Opening one is reviewed like any other source change. */
+function ProjectSwitcher({ close }: { close: () => void }) {
+  const { snapshot, action } = useSession();
+  const projects = snapshot.projects ?? [];
+  const current = snapshot.aegis.project || "";
+  return <Dialog title="Projects" close={close}><div className="dialog-body">
+    {projects.length ? <ul className="key-list project-picks">{projects.map((project) => <li key={project.id}>
+      <span className="project-pick"><strong>{project.name}</strong>
+        <small className="muted">{project.sources.length ? project.sources.map(sourceLabel).join(", ") : "No sources yet"}</small></span>
+      {project.id === current ? <Status value="live" />
+        : <button type="button" className="button compact primary" disabled={!project.sources.length}
+          onClick={() => action("project_open", { project_id: project.id })}>Open</button>}
+    </li>)}</ul> : <Empty title="No projects yet">A project groups the log files or connector you watch with the code they come from.</Empty>}
+    <div className="dialog-actions">
+      <Link className="button" to="/sources" onClick={close}>Manage projects</Link>
+      <button type="button" className="button primary" onClick={() => action("project_create")}><FolderPlus size={16} /> New project</button>
+    </div>
+  </div></Dialog>;
+}
 
 function SearchDialog({ close }: { close: () => void }) {
   const { snapshot } = useSession();
@@ -111,10 +131,11 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
   const location = useLocation();
   const scroll = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setModal(null), []);
-  const status = useConnection();
-  const { api, snapshot, connection, error, approvals } = status;
   const isAdmin = !auth.enabled || auth.user?.role === "admin";
+  const status = useConnection(isAdmin);
+  const { api, snapshot, connection, error, approvals } = status;
   const sourceScope = snapshot.aegis.project || snapshot.aegis.source?.label || "";
+  const projectName = (snapshot.projects ?? []).find((row) => row.id === snapshot.aegis.project)?.name || snapshot.aegis.project;
   const view = views.find((row) => row.path !== "/" && location.pathname.startsWith(row.path)) || views[0];
   const agent = useAgentStore();
   const showAnswer = location.pathname === "/";
@@ -204,11 +225,15 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
           ? <span className="brand-wordmark"><BrandLogo />{brand.tagline && <small>{brand.tagline}</small>}</span>
           : <>{brand.logo ? <BrandLogo /> : <span className="orb brand-orb" aria-hidden="true"><Mark size={19} /></span>}
             <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></>}</Link>
-        <Link className="workspace-picker" to={isAdmin ? "/sources" : "/overview"} aria-label={isAdmin ? "Manage current source" : "View project overview"} onClick={() => setNavOpen(false)}>
-          <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || (!api && !error ? "Preparing workspace" : "Local workspace")}</strong>
+        {(() => {
+          const picker = <><span className="workspace-glyph"><Radio size={17} /></span><span><strong>{projectName || (!api && !error ? "Preparing workspace" : "No project open")}</strong>
             <small>{!api ? error ? "Connection unavailable" : connection === "setting-up" ? "Restoring sources…" : "Connecting…"
-              : snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
-        </Link>
+              : snapshot.aegis.attached ? "Watching" : "Choose a project"}</small></span><ChevronDown size={15} /></>;
+          return isAdmin
+            ? <button type="button" className="workspace-picker" aria-label="Switch project" aria-haspopup="dialog" disabled={!api}
+              onClick={() => { setNavOpen(false); setModal({ kind: "projects" }); }}>{picker}</button>
+            : <Link className="workspace-picker" to="/overview" aria-label="View project overview" onClick={() => setNavOpen(false)}>{picker}</Link>;
+        })()}
         <nav aria-label="Workspace">
           {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : path === "/report" ? reportName(brand) : label}
             {path === "/report" && report.pins.length > 0 && <span className="nav-count">{report.pins.length}</span>}</NavLink>)}
@@ -247,7 +272,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
               <Route path="/incidents/:id" element={<IncidentDetail key={sourceScope + location.pathname} ask={ask} isAdmin={isAdmin} />} />
               <Route path="/runs" element={<Runs key={location.search} verdict={new URLSearchParams(location.search).get("verdict") || ""} />} />
               <Route path="/runs/:id" element={<RunDetail key={sourceScope + location.pathname} ask={ask} />} />
-              <Route path="/logs" element={<Logs key={sourceScope} />} />
+              <Route path="/logs" element={<Logs key={sourceScope} isAdmin={isAdmin} />} />
               <Route path="/project" element={isAdmin ? <Project key={sourceScope} /> : <Navigate to="/" replace />} />
               <Route path="/reviews" element={isAdmin ? <ReviewsPage /> : <Navigate to="/" replace />} />
               <Route path="/sources" element={isAdmin ? <Sources /> : <Navigate to="/" replace />} />
@@ -275,6 +300,7 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
       </aside>}
       {modal?.kind === "search" && <SearchDialog close={close} />}
       {modal?.kind === "appearance" && <AppearanceDialog close={close} />}
+      {modal?.kind === "projects" && <ProjectSwitcher close={close} />}
       {modal?.kind === "action" && <ActionDialog key={modal.operation} operation={modal.operation} defaults={modal.defaults} close={close} />}
       {modal?.kind === "review" && <ReviewDialog key={modal.id} id={modal.id} close={close} />}
     </div>

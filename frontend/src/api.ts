@@ -62,8 +62,25 @@ export interface Approval {
   status: string;
   expires_at: number;
   decided_at?: number;
+  decision?: string;
+  requested_by?: string;
+  decided_by?: string;
   result?: Data;
 }
+
+export interface ProjectSource { kind: "file" | "connector"; ref: string; service: string }
+
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  organization_id: string;
+  created_at: number;
+  sources: ProjectSource[];
+  repositories: { repo_id: string; default: boolean }[];
+}
+
+export const sourceLabel = (source: ProjectSource) => source.kind === "file" ? source.ref
+  : `${source.ref} · ${source.service ? source.service.replaceAll(",", ", ") : "every service"}`;
 
 export interface Snapshot {
   suggestions?: {
@@ -100,6 +117,9 @@ export interface Snapshot {
     baselines?: Data;
   };
   sources: string[];
+  projects: ProjectInfo[];
+  /** The repository fixes and analysis use when none is chosen. */
+  project_repository?: string;
   repositories: string[];
   repository_details?: { name: string; kind: string; target: string; branch?: string; writable: boolean; has_token: boolean; present: boolean; python?: string; push_to?: string; push_as?: string; push_accounts?: string[] }[];
   providers: {
@@ -113,7 +133,7 @@ export interface Snapshot {
 }
 
 export const emptySnapshot: Snapshot = {
-  aegis: { attached: false }, runtime: {}, sources: [], repositories: [],
+  aegis: { attached: false }, runtime: {}, sources: [], projects: [], repositories: [],
   providers: { providers: [] }, provider_profiles: [], actions: {}, queries: [],
 };
 

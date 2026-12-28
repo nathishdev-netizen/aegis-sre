@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 export type AuthUser = {
   id: string; email: string; name: string; role: "admin" | "member";
@@ -6,6 +6,10 @@ export type AuthUser = {
 };
 
 type AuthState = { enabled: boolean; user: AuthUser | null; logout: () => Promise<void> };
+
+const AuthContext = createContext<AuthState>({ enabled: false, user: null, logout: async () => {} });
+/** Who is signed in, for screens below the app shell. */
+export const useAuth = () => useContext(AuthContext);
 type Props = { children: (state: AuthState) => ReactNode };
 
 async function request(path: string, body?: unknown, method = "POST") {
@@ -67,10 +71,52 @@ export function AuthBoundary({ children }: Props) {
 
   if (!ready) return <div className="auth-shell"><p>Connecting…</p></div>;
   if (error && !enabled) return <div className="auth-shell"><section className="auth-card"><h1>Could not reach Aegis</h1><p role="alert">{error}</p></section></div>;
-  if (!enabled) return <>{children({ enabled: false, user: null, logout })}</>;
+  if (!enabled) return <AuthContext.Provider value={{ enabled: false, user: null, logout }}>{children({ enabled: false, user: null, logout })}</AuthContext.Provider>;
   if (user?.must_change_password) return <PasswordForm error={error} busy={busy} submit={changePassword} />;
   if (!user) return <LoginForm error={error} busy={busy} submit={login} />;
-  return <>{children({ enabled, user, logout })}</>;
+  return <AuthContext.Provider value={{ enabled, user, logout }}>{children({ enabled, user, logout })}</AuthContext.Provider>;
+}
+
+/** Who may see one project: members are granted it here; administrators see every project. */
+export function ProjectAccess({ project }: { project: string }) {
+  const [users, setUsers] = useState<AuthUser[]>();
+  const [adding, setAdding] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    try { setUsers(await request("/api/auth/users", undefined, "GET") as AuthUser[]); setError(""); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load people"); }
+  }
+  useEffect(() => { void load(); }, [project]);
+  async function change(user: AuthUser, granted: boolean) {
+    setBusy(true); setError("");
+    const projects = granted ? [...new Set([...user.projects, project])] : user.projects.filter((item) => item !== project);
+    try { await request(`/api/auth/users/${user.id}`, { projects }, "PATCH"); setAdding(""); await load(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not change access"); }
+    finally { setBusy(false); }
+  }
+  const members = (users || []).filter((user) => user.role === "member" && user.active);
+  const granted = members.filter((user) => user.projects.includes(project));
+  const others = members.filter((user) => !user.projects.includes(project));
+  const admins = (users || []).filter((user) => user.role === "admin" && user.active).length;
+  return <div><p className="part-label">People with access</p>
+    {!users && !error ? <p className="muted">Loading…</p> : <>
+      {granted.length ? <ul className="key-list">{granted.map((user) => <li key={user.id}>
+        <span className="project-pick"><span>{user.name}</span><small className="muted">{user.email}</small></span>
+        <button className="button compact" disabled={busy} onClick={() => void change(user, false)}>Remove</button>
+      </li>)}</ul> : <p className="muted">No members yet.</p>}
+      <small className="muted">{admins === 1 ? "1 administrator also sees" : `${admins} administrators also see`} every project.</small>
+      {others.length > 0 && <form className="toolbar bare" onSubmit={(event) => { event.preventDefault();
+        const user = others.find((row) => row.id === adding); if (user) void change(user, true); }}>
+        <select aria-label="Give a member access" value={adding} onChange={(event) => setAdding(event.target.value)}>
+          <option value="">Choose a member</option>
+          {others.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.email}</option>)}
+        </select>
+        <button className="button compact" disabled={busy || !adding}>Give access</button>
+      </form>}
+    </>}
+    {error && <p className="auth-error" role="alert">{error}</p>}
+  </div>;
 }
 
 function LoginForm({ error, busy, submit }: { error: string; busy: boolean; submit: (email: string, password: string) => void }) {

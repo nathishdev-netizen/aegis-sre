@@ -181,17 +181,26 @@ def ground(text: str, facts: dict[str, Any]) -> tuple[str, list[str]]:
     caller reports it rather than hiding it.
     """
     known = _known_identifiers(facts)
-    kept: list[str] = []
+    lines: list[str] = []
     dropped: list[str] = []
-    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
-        cited = {a or b for a, b in _IDENT.findall(sentence)}
-        bad = {c for c in cited
-               if c and not any(c in k or k in c for k in known)}
-        if bad:
-            dropped.append(f"{sentence[:80]} (named: {', '.join(sorted(bad))})")
-        else:
-            kept.append(sentence)
-    return " ".join(kept), dropped
+    # Bold is asked for nowhere and shows as literal asterisks on the page.
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text.strip())
+    # Line by line, so headings and numbered steps stay on lines of their own.
+    for line in text.split("\n"):
+        kept: list[str] = []
+        for sentence in re.split(r"(?<=[.!?])\s+", line.strip()):
+            if not sentence:
+                continue
+            cited = {a or b for a, b in _IDENT.findall(sentence)}
+            bad = {c for c in cited
+                   if c and not any(c in k or k in c for k in known)}
+            if bad:
+                dropped.append(f"{sentence[:80]} (named: {', '.join(sorted(bad))})")
+            else:
+                kept.append(sentence)
+        if kept or (lines and lines[-1]):
+            lines.append(" ".join(kept))
+    return "\n".join(lines).strip(), dropped
 
 
 _SUMMARY_PROMPT = """Write a short summary of a software project for someone who has never seen it - an engineer or a manager. You know ONLY the facts below: what was extracted from its code, and how it has been behaving in its logs. Do not invent purposes, components or numbers the facts do not support.
