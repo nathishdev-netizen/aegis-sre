@@ -31,25 +31,25 @@ def configure(server=False):
     path.chmod(0o600)
     load_env()
     additions = {}
-    for key in ("AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_TOKEN"):
+    for key in ("ATANDRA_OPERATOR_TOKEN", "ATANDRA_GATEWAY_TOKEN"):
         if not os.environ.get(key):
             additions[key] = secrets.token_urlsafe(32)
-    if not os.environ.get("AEGIS_DATA_DIR"):
-        additions["AEGIS_DATA_DIR"] = str(ROOT / "private/stack-data")
-    if not os.environ.get("AEGIS_AUTH_ENABLED"):
-        additions["AEGIS_AUTH_ENABLED"] = "true"
-    if os.environ.get("AEGIS_AUTH_ENABLED", additions.get("AEGIS_AUTH_ENABLED")) == "true":
-        if not os.environ.get("AEGIS_INITIAL_ADMIN_EMAIL"):
-            additions["AEGIS_INITIAL_ADMIN_EMAIL"] = "admin@localhost"
-        if not os.environ.get("AEGIS_INITIAL_ADMIN_PASSWORD"):
-            additions["AEGIS_INITIAL_ADMIN_PASSWORD"] = secrets.token_urlsafe(20)
-    if "AEGIS_AGENT_SOURCES" not in os.environ:
-        additions["AEGIS_AGENT_SOURCES"] = '{"shipyard":"examples/shipyard.log"}'
+    if not os.environ.get("ATANDRA_DATA_DIR"):
+        additions["ATANDRA_DATA_DIR"] = str(ROOT / "private/stack-data")
+    if not os.environ.get("ATANDRA_AUTH_ENABLED"):
+        additions["ATANDRA_AUTH_ENABLED"] = "true"
+    if os.environ.get("ATANDRA_AUTH_ENABLED", additions.get("ATANDRA_AUTH_ENABLED")) == "true":
+        if not os.environ.get("ATANDRA_INITIAL_ADMIN_EMAIL"):
+            additions["ATANDRA_INITIAL_ADMIN_EMAIL"] = "admin@localhost"
+        if not os.environ.get("ATANDRA_INITIAL_ADMIN_PASSWORD"):
+            additions["ATANDRA_INITIAL_ADMIN_PASSWORD"] = secrets.token_urlsafe(20)
+    if "ATANDRA_AGENT_SOURCES" not in os.environ:
+        additions["ATANDRA_AGENT_SOURCES"] = '{"shipyard":"examples/shipyard.log"}'
     if server:
-        if "AEGIS_DOCKER_SOURCES" not in os.environ:
-            additions["AEGIS_DOCKER_SOURCES"] = '{"shipyard":"/opt/aegis/examples/shipyard.log"}'
-        if "AEGIS_DOCKER_REPOS" not in os.environ:
-            additions["AEGIS_DOCKER_REPOS"] = "{}"
+        if "ATANDRA_DOCKER_SOURCES" not in os.environ:
+            additions["ATANDRA_DOCKER_SOURCES"] = '{"shipyard":"/opt/atandra/examples/shipyard.log"}'
+        if "ATANDRA_DOCKER_REPOS" not in os.environ:
+            additions["ATANDRA_DOCKER_REPOS"] = "{}"
     if additions:
         # Replace empty settings in place; duplicate .env entries have different semantics across parsers.
         lines = path.read_text().splitlines()
@@ -58,9 +58,9 @@ def configure(server=False):
             lines.append(f"{key}={value}")
         path.write_text("\n".join(lines) + "\n")
         os.environ.update(additions)
-        if "AEGIS_INITIAL_ADMIN_PASSWORD" in additions:
-            print(f"Initial Aegis admin: {os.environ['AEGIS_INITIAL_ADMIN_EMAIL']} (temporary password is saved in {path})", flush=True)
-    operator, gateway = (os.environ[key] for key in ("AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_TOKEN"))
+        if "ATANDRA_INITIAL_ADMIN_PASSWORD" in additions:
+            print(f"Initial Atandra admin: {os.environ['ATANDRA_INITIAL_ADMIN_EMAIL']} (temporary password is saved in {path})", flush=True)
+    operator, gateway = (os.environ[key] for key in ("ATANDRA_OPERATOR_TOKEN", "ATANDRA_GATEWAY_TOKEN"))
     if min(len(operator), len(gateway)) < 32 or operator == gateway:
         raise RuntimeError("Set two different tokens of at least 32 characters in .env.")
     if server:
@@ -70,9 +70,9 @@ def configure(server=False):
         login = directory / "login.txt"
         login.touch(mode=0o600, exist_ok=True)
         login.chmod(0o600)
-        login.write_text(f"Email: {os.environ['AEGIS_INITIAL_ADMIN_EMAIL']}\nTemporary password: {os.environ['AEGIS_INITIAL_ADMIN_PASSWORD']}\n")
+        login.write_text(f"Email: {os.environ['ATANDRA_INITIAL_ADMIN_EMAIL']}\nTemporary password: {os.environ['ATANDRA_INITIAL_ADMIN_PASSWORD']}\n")
         (ROOT / "private/docker-input").mkdir(parents=True, exist_ok=True)
-        print(f"Initial Aegis login saved to {login}; the temporary password must be changed at first sign-in.", flush=True)
+        print(f"Initial Atandra login saved to {login}; the temporary password must be changed at first sign-in.", flush=True)
 
 
 def prerequisites():
@@ -119,13 +119,13 @@ def wait_ready(url, process, token=""):
 def local():
     prerequisites()
     configure()
-    ports = [int(os.environ.get("AEGIS_AGENT_PORT", "8601")),
-             int(os.environ.get("AEGIS_GATEWAY_PORT", "8200")),
-             int(os.environ.get("AEGIS_FRONTEND_PORT", "5173"))]
+    ports = [int(os.environ.get("ATANDRA_AGENT_PORT", "8601")),
+             int(os.environ.get("ATANDRA_GATEWAY_PORT", "8200")),
+             int(os.environ.get("ATANDRA_FRONTEND_PORT", "5173"))]
     if len(set(ports)) != len(ports):
         raise RuntimeError("Python, gateway and frontend ports must be different.")
-    if os.environ.get("AEGIS_GATEWAY_HOST", "127.0.0.1") != "127.0.0.1" or os.environ.get("AEGIS_AGENT_URL"):
-        raise RuntimeError("For local mode, unset AEGIS_AGENT_URL and leave AEGIS_GATEWAY_HOST at 127.0.0.1.")
+    if os.environ.get("ATANDRA_GATEWAY_HOST", "127.0.0.1") != "127.0.0.1" or os.environ.get("ATANDRA_AGENT_URL"):
+        raise RuntimeError("For local mode, unset ATANDRA_AGENT_URL and leave ATANDRA_GATEWAY_HOST at 127.0.0.1.")
     for port in ports:
         with socket.socket() as probe:
             try:
@@ -153,12 +153,12 @@ def local():
 
     previous = signal.signal(signal.SIGTERM, stop)
     try:
-        python = start([PYTHON, "-m", "uvicorn", "aegis.agui:create_app", "--factory",
+        python = start([PYTHON, "-m", "uvicorn", "atandra.agui:create_app", "--factory",
                         "--host", "127.0.0.1", "--port", ports[0]])
         # Connector restoration holds the operations lock; dashboard state can return 409
         # while the HTTP service is already ready to accept gateway/frontend connections.
         wait_ready(f"http://127.0.0.1:{ports[0]}/internal/healthz", python,
-                   os.environ["AEGIS_GATEWAY_TOKEN"])
+                   os.environ["ATANDRA_GATEWAY_TOKEN"])
         gateway = start(["node", "--env-file=.env", "gateway/server.ts"])
         wait_ready(f"http://127.0.0.1:{ports[1]}/healthz", gateway)
         frontend = start(["npm", "run", "dev", "--prefix", "frontend"])
@@ -191,8 +191,8 @@ def server():
     run(["docker", "compose", "version"])
     configure(server=True)
     run(["docker", "compose", "up", "--build", "--detach", "--wait", "--wait-timeout", "180"])
-    port = os.environ.get("AEGIS_WEB_PORT", "8080")
-    print(f"Open http://127.0.0.1:{port}. Initial Aegis login is in private/deploy/login.txt.", flush=True)
+    port = os.environ.get("ATANDRA_WEB_PORT", "8080")
+    print(f"Open http://127.0.0.1:{port}. Initial Atandra login is in private/deploy/login.txt.", flush=True)
 
 
 def main():

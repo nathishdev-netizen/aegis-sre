@@ -1,0 +1,23 @@
+# Install:
+#   sudo install -m 644 atandra-teams-bridge.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now atandra-teams-bridge
+#
+# Runs as ubuntu so `claude -p` uses ubuntu's Claude login and ~/gmail-ops.
+[Unit]
+Description=Teams bridge for the gmail-ops agent team
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/gmail-ops
+EnvironmentFile=/etc/atandra/teams.env
+Environment=HOME=/home/ubuntu
+Environment=PATH=/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/atandra/examples/gmail-ops/server/teams-bridge.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

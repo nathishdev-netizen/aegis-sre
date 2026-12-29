@@ -17,7 +17,7 @@ type Session = {
 export const SessionContext = createContext<Session | null>(null);
 export function useSession(): Session {
   const context = useContext(SessionContext);
-  if (!context) throw new Error("Missing Aegis session");
+  if (!context) throw new Error("Missing Atandra session");
   return context;
 }
 

@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from aegis.agent_actions import LocalOperations
-from aegis.canvas import plan
-from aegis.contracts.events import RawRecord
-from aegis.l1_ingestion.providers import ProviderRegistry
-from aegis.server import AegisApp
+from atandra.agent_actions import LocalOperations
+from atandra.canvas import plan
+from atandra.contracts.events import RawRecord
+from atandra.l1_ingestion.providers import ProviderRegistry
+from atandra.server import AtandraApp
 
 
 class Provider:
@@ -33,7 +33,7 @@ class Provider:
 def agent(tmp_path, monkeypatch):
     from app.core import llm
     monkeypatch.setattr(llm, "is_available", lambda: False)
-    engine = AegisApp()
+    engine = AtandraApp()
     engine._stop.set()
     engine._thread.join(timeout=2)
     engine.registry = ProviderRegistry(tmp_path / "providers.json")
@@ -168,7 +168,7 @@ def test_partial_connector_failure_is_not_hidden_by_a_later_success(agent, monke
 
 def test_legacy_runtime_feed_is_preserved_when_no_scoped_runtime_is_injected(agent, monkeypatch):
     operations, _ = agent
-    from aegis import server
+    from atandra import server
     fed = []
     monkeypatch.setattr(server, "_v1_runtime", lambda: SimpleNamespace(
         ingest_line=lambda line, source: fed.append(line)))
@@ -197,7 +197,7 @@ def test_report_distinguishes_ingested_logs_from_missing_run_results():
 
 
 def test_source_word_does_not_override_an_incident_question():
-    from aegis.canvas import Planner
+    from atandra.canvas import Planner
     assert not Planner(None, "Show failed runs from the connected source", {}).source_question()
     assert not Planner(None, "Why is the watched service failing?", {}).source_question()
 
@@ -258,16 +258,16 @@ def test_late_model_headline_cannot_overwrite_a_new_source(agent, monkeypatch, q
 
 def test_agui_stream_contains_the_source_answer_and_render_blocks(agent, monkeypatch, tmp_path):
     from ag_ui.core import RunAgentInput
-    from aegis.agui import create_app
+    from atandra.agui import create_app
     operations, _ = agent
     operations.provider_stream("paideia", "chatbot")
-    monkeypatch.setenv("AEGIS_OPERATOR_TOKEN", "a" * 40)
-    monkeypatch.setenv("AEGIS_GATEWAY_TOKEN", "b" * 40)
-    monkeypatch.setenv("AEGIS_AGENT_SOURCES", "{}")
-    monkeypatch.setenv("AEGIS_AGENT_REPOS", "{}")
-    monkeypatch.setenv("AEGIS_AGENT_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ATANDRA_OPERATOR_TOKEN", "a" * 40)
+    monkeypatch.setenv("ATANDRA_GATEWAY_TOKEN", "b" * 40)
+    monkeypatch.setenv("ATANDRA_AGENT_SOURCES", "{}")
+    monkeypatch.setenv("ATANDRA_AGENT_REPOS", "{}")
+    monkeypatch.setenv("ATANDRA_AGENT_STATE_DIR", str(tmp_path))
     app = create_app()
-    endpoint = next(route.endpoint for route in app.routes if route.path == "/internal/ag-ui/aegis")
+    endpoint = next(route.endpoint for route in app.routes if route.path == "/internal/ag-ui/atandra")
     request = SimpleNamespace(headers={"authorization": "Bearer " + "b" * 40},
                               app=SimpleNamespace(state=SimpleNamespace(agent=operations)))
     response = endpoint(request, RunAgentInput(thread_id="test-thread", run_id="test-run", state={},
@@ -310,7 +310,7 @@ def test_conversation_rejects_stale_source_reads_and_preparations(agent):
 
 
 def test_conversation_catalogue_keeps_secrets_and_approval_decisions_out_of_tools(agent):
-    from aegis.conversation_tools import Tools
+    from atandra.conversation_tools import Tools
     operations, _ = agent
     tools = Tools(operations, {}, "thread:run").catalogue()
     names = {item["function"]["name"] for item in tools}

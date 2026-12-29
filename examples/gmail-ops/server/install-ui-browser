@@ -2,16 +2,16 @@
 # One-time install of the headless browser the email-inspector uses to look
 # at the Destiin UI app. Run as the user that runs Claude Code (not root).
 #
-# Everything lands in ~/.aegis-browser: a private Node (only if the server has
+# Everything lands in ~/.atandra-browser: a private Node (only if the server has
 # no Node 18+), the pinned Playwright MCP package and its Chromium. Nothing is
 # installed system-wide, so other apps on the server keep their Node.
 #
 # Chromium also needs a few system libraries. If the login step fails with
 # "missing dependencies", run once:
-#   sudo ~/.aegis-browser/node_modules/.bin/playwright install-deps chromium
+#   sudo ~/.atandra-browser/node_modules/.bin/playwright install-deps chromium
 set -euo pipefail
 
-HOME_DIR="$HOME/.aegis-browser"
+HOME_DIR="$HOME/.atandra-browser"
 NODE_VERSION="v22.12.0"
 MCP_VERSION="0.0.84"
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -40,4 +40,4 @@ npm install --no-fund --no-audit --save-exact "@playwright/mcp@$MCP_VERSION"
 ./node_modules/.bin/playwright install chromium
 
 install -m 644 "$SRC/ui-login.mjs" "$HOME_DIR/ui-login.mjs"
-echo "Installed in $HOME_DIR. Next: put the UI login in /etc/aegis/ui.env, then run aegis-ui-login."
+echo "Installed in $HOME_DIR. Next: put the UI login in /etc/atandra/ui.env, then run atandra-ui-login."

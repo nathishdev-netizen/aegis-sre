@@ -3,7 +3,7 @@
 
 Claude Code runs this before every browser tool call (PreToolUse). Any call
 that carries a URL must point at the UI app's origin (UI_URL in
-/etc/aegis/ui.env), or be a data:text/html page (how a reply email is
+/etc/atandra/ui.env), or be a data:text/html page (how a reply email is
 rendered) or about:blank. Anything else is refused with exit code 2, which
 Claude Code reports back to the agent as the reason.
 
@@ -13,7 +13,7 @@ import json
 import sys
 from urllib.parse import urlsplit
 
-ENV_FILE = "/etc/aegis/ui.env"
+ENV_FILE = "/etc/atandra/ui.env"
 
 
 def allowed_origin() -> str:

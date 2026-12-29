@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aegis.canvas import Turn
-from aegis.presentation import SCHEMA, choose_presentation
+from atandra.canvas import Turn
+from atandra.presentation import SCHEMA, choose_presentation
 
 
 def operations(router=None):
@@ -86,10 +86,10 @@ def test_provider_failure_cannot_hide_a_valid_answer():
 
 
 def test_governed_model_request_uses_a_strict_schema_and_bounded_output(tmp_path, monkeypatch):
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("AEGIS_MODEL_PRESENT_RESPONSE", "groq:openai/gpt-oss-120b")
+    monkeypatch.setenv("ATANDRA_MODEL_PRESENT_RESPONSE", "groq:openai/gpt-oss-120b")
     requests = []
     def transport(url, headers, body, timeout):
         requests.append(body)

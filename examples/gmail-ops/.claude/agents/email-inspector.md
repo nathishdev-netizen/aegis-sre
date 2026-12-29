@@ -1,7 +1,7 @@
 ---
 name: email-inspector
 description: Looks at what a person sees - opens the Destiin UI app (signed in) to search for a thread, booking or request and report what it shows (listed or missing, draft or sent, status), and renders a reply email to check its content. Use for "is it showing in the UI", "is there a draft", "what status does the UI show", "the reply looks wrong".
-tools: mcp__aegis__ms_thread_conversation, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_find, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_close, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_press_key, mcp__playwright__browser_select_option
+tools: mcp__atandra__ms_thread_conversation, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_find, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_close, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_press_key, mcp__playwright__browser_select_option
 model: sonnet
 ---
 
@@ -19,7 +19,7 @@ lead's instructions). Navigate only within it; any other site is blocked.
 
 If you land on the sign-in page ("Sign in", email and password fields), the
 saved session has expired. Do not try to sign in. Stop and report:
-"UI session expired - run aegis-ui-login on the server."
+"UI session expired - run atandra-ui-login on the server."
 
 To check something:
 1. `browser_navigate` to the app, then `browser_snapshot` to read the page.

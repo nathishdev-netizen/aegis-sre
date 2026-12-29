@@ -53,7 +53,7 @@ Gmail push → MS pubsub → routing (company match | QUARANTINED)
                inbound_processed outcome=replied|handover|advanced|listening|awaiting_human
           → reply via MS (reply_send_failed / mailer_disabled_reply_not_sent = it did NOT go out)
 ```
-`gmail_message_id` identifies one email in both services; it is the run id in Aegis.
+`gmail_message_id` identifies one email in both services; it is the run id in Atandra.
 
 ## Answer format
 

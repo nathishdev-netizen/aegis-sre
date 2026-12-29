@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Aegis</title>
+  <title>Atandra</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap">
@@ -292,7 +292,7 @@
       transition: border-color .12s, background .12s, filter .12s; }
     .btn:hover { border-color: var(--text); background: var(--surface-2); }
     .btn:active { filter: brightness(.96); }
-    .aegis-bundle { max-height: 320px; overflow: auto; font-size: 12px;
+    .atandra-bundle { max-height: 320px; overflow: auto; font-size: 12px;
       background: var(--surface-2, var(--surface)); border: 1px solid var(--line);
       border-radius: 8px; padding: 10px 12px; white-space: pre-wrap;
       margin: 8px 0 0; }
@@ -799,7 +799,7 @@
 <div class="app">
   <aside class="rail">
     <div class="rail-head">
-      <div class="wordmark">Aegis</div>
+      <div class="wordmark">Atandra</div>
       <div class="rail-sub" id="sourcePath">no source</div>
     </div>
     <nav class="nav">
@@ -900,7 +900,7 @@
             </div>
           </section>
 
-          <div class="funnel" id="aegisFunnel"></div>
+          <div class="funnel" id="atandraFunnel"></div>
           <div class="stats" id="statsPills" style="margin-top:12px"></div>
           <div class="card" id="overviewQuality" hidden style="margin-top:12px"></div>
     <div class="card" id="depBanner" hidden style="margin-top:12px"></div>
@@ -947,11 +947,11 @@
         <div class="lede">Every completed run, judged against what a run of this kind is
           supposed to do. <b class="v-hollow">Finished, achieved nothing</b> is the one
           worth looking for — a run that errored nowhere and still did not do its job.</div>
-        <div id="aegisRunsPanel" hidden>
-          <div class="runs" id="aegisVerdicts"></div>
-          <div class="hint" id="aegisVerdictNote" style="margin-top:10px"></div>
+        <div id="atandraRunsPanel" hidden>
+          <div class="runs" id="atandraVerdicts"></div>
+          <div class="hint" id="atandraVerdictNote" style="margin-top:10px"></div>
         </div>
-        <div class="empty" data-aegis-empty hidden>No source attached.
+        <div class="empty" data-atandra-empty hidden>No source attached.
           <a href="#/settings">Choose one</a> and completed runs are judged here.</div>
       </div>
 
@@ -960,8 +960,8 @@
         <div class="section-title">Incidents</div>
         <div class="lede">One incident per story, cause ranked first. Expand for members,
           precedents from past incidents, a grounded explanation, and a draft fix.</div>
-        <div id="aegisIncidentsPanel" hidden><div id="aegisIncidents"></div></div>
-        <div class="empty" data-aegis-empty hidden>No source attached.
+        <div id="atandraIncidentsPanel" hidden><div id="atandraIncidents"></div></div>
+        <div class="empty" data-atandra-empty hidden>No source attached.
           <a href="#/settings">Choose one</a> — grouped incidents appear here, not forty alerts.</div>
       </div>
 
@@ -978,7 +978,7 @@
             <a class="btn primary" href="api/audit/download?window=month">Download last month</a>
           </div>
         </div>
-        <div class="empty" data-aegis-empty hidden>No source attached.
+        <div class="empty" data-atandra-empty hidden>No source attached.
           <a href="#/settings">Choose one</a> — a report needs history to report on.</div>
       </div>
 
@@ -1077,14 +1077,14 @@
           <div id="simOut" style="margin-top:10px"></div>
         </div>
 
-        <div id="aegisSpecPanel" hidden>
+        <div id="atandraSpecPanel" hidden>
           <div class="section-title">Flow spec</div>
           <div class="lede">What a run is supposed to do, learned from this project's own runs.
-            Human-editable: <span class="mono faint" id="aegisSpecPath"></span></div>
+            Human-editable: <span class="mono faint" id="atandraSpecPath"></span></div>
           <div class="card">
-            <div class="steps" id="aegisSpec"></div>
+            <div class="steps" id="atandraSpec"></div>
             <div style="margin-top:12px">
-              <button class="btn" id="aegisMarkBtn" hidden>Mark purpose steps · 1 model call</button>
+              <button class="btn" id="atandraMarkBtn" hidden>Mark purpose steps · 1 model call</button>
             </div>
           </div>
         </div>
@@ -1121,26 +1121,26 @@
               <th class="num">p95</th><th class="num">samples</th></tr></thead>
             <tbody id="dataBaselines"></tbody></table></div>
         </div>
-        <div class="empty" data-aegis-empty hidden>No source attached.
+        <div class="empty" data-atandra-empty hidden>No source attached.
           <a href="#/settings">Choose one</a> — learned shapes and timings appear here.</div>
       </div>
 
       <!-- ============ IMPROVE ============ -->
       <div class="view" data-view-panel="improve" hidden>
-        <div id="aegisImprovePanel" hidden>
+        <div id="atandraImprovePanel" hidden>
           <div class="section-title">What to log next</div>
           <div class="lede">Gaps the analysis actually hit, each with the measurement that
             proves it. These pair with the instrumentation skill.</div>
-          <div class="card" id="aegisGaps"></div>
+          <div class="card" id="atandraGaps"></div>
 
           <div class="section-title">Recurring patterns</div>
           <div class="lede">A theme across incidents is a candidate for a fix at the source.</div>
-          <div class="card" id="aegisPatterns"></div>
+          <div class="card" id="atandraPatterns"></div>
 
           <div class="section-title">Quiet notes <span class="faint">· paging nobody</span></div>
-          <div class="card"><div id="aegisNotes" class="muted"></div></div>
+          <div class="card"><div id="atandraNotes" class="muted"></div></div>
         </div>
-        <div class="empty" data-aegis-empty hidden>No source attached.
+        <div class="empty" data-atandra-empty hidden>No source attached.
           <a href="#/settings">Choose one</a> — the analysis will say what logging it misses.</div>
       </div>
 
@@ -1163,8 +1163,8 @@
           <div id="ports" style="display:flex;flex-wrap:wrap;gap:8px"></div>
         </div>
         <div class="section-title" style="margin-top:18px">Stored data</div>
-        <div class="lede">Everything Aegis learned, per project — kept under
-          ~/.aegis/projects/, never inside your repos. Deleting removes baselines,
+        <div class="lede">Everything Atandra learned, per project — kept under
+          ~/.atandra/projects/, never inside your repos. Deleting removes baselines,
           incidents and memory for that project only; your log files are never touched.</div>
         <div class="card" id="storedProjects"><div class="muted">nothing stored yet</div></div>
       </div>
@@ -1174,7 +1174,7 @@
         <div class="section-title">Connectors</div>
         <div class="lede">Local ports show you <b>now, in detail</b>. Connectors add
           <b>history and breadth</b> — weeks of baselines, LLM spans, the services you do not
-          run locally. Credentials live at ~/.aegis/providers.json (0600) and are sent only
+          run locally. Credentials live at ~/.atandra/providers.json (0600) and are sent only
           to the provider they belong to.</div>
         <div class="card" id="connList"></div>
 
@@ -1806,11 +1806,11 @@
     }
     async function refreshPorts() {
       await fetch('api/ports/refresh', { method: 'POST' });
-      // The Aegis suggestions are cached for polling; an explicit Refresh
+      // The Atandra suggestions are cached for polling; an explicit Refresh
       // must look again rather than re-show what the cache already had.
       try {
-        const reply = await fetch('api/aegis/sources?force=1');
-        if (window.aegisApplySources) window.aegisApplySources(await reply.json());
+        const reply = await fetch('api/atandra/sources?force=1');
+        if (window.atandraApplySources) window.atandraApplySources(await reply.json());
       } catch (err) { /* bridge off; the v1 list still refreshed */ }
     }
     async function tracePort(port) {
@@ -1861,43 +1861,43 @@
     render();
   </script>
 <script>
-/* --- Aegis: run-quality intelligence, self-contained. If the bridge is
+/* --- Atandra: run-quality intelligence, self-contained. If the bridge is
    unavailable the panel simply stays hidden and v1 behaves as always. --- */
 (function () {
   "use strict";
 
-  function aegisEl(id) { return document.getElementById(id); }
-  function aegisEsc(value) {
+  function atandraEl(id) { return document.getElementById(id); }
+  function atandraEsc(value) {
     return String(value == null ? "" : value).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
     });
   }
 
-  var aegisOpen = {};
-  var aegisBusy = {};
-  var aegisFixBusy = {};
-  var aegisInvBusy = {};
-  var aegisFixOut = {};
-  var aegisProposal = {};
+  var atandraOpen = {};
+  var atandraBusy = {};
+  var atandraFixBusy = {};
+  var atandraInvBusy = {};
+  var atandraFixOut = {};
+  var atandraProposal = {};
   // The apply RESULT has to live in state, not in the DOM. It used to be
   // written straight into the #apply-<id> div, which the 3-second
-  // aegisRefresh() then re-rendered away - so the answer (often "your repo
+  // atandraRefresh() then re-rendered away - so the answer (often "your repo
   // has uncommitted changes, commit or stash first") appeared and vanished
   // within a frame, and the button looked like it did nothing at all.
-  var aegisApplyOut = {};
-  var aegisApplyBusy = {};
-  var aegisRepoDraft = {};
+  var atandraApplyOut = {};
+  var atandraApplyBusy = {};
+  var atandraRepoDraft = {};
 
   // Which verdict cards the reader has opened. Kept outside the render so a
   // three-second refresh does not close what they were reading.
-  var aegisVerdictOpen = {};
+  var atandraVerdictOpen = {};
 
   document.addEventListener("click", function (event) {
     var card = event.target.closest("[data-verdict]");
     if (!card) return;
     var id = card.getAttribute("data-verdict");
-    aegisVerdictOpen[id] = !aegisVerdictOpen[id];
-    aegisRefresh();
+    atandraVerdictOpen[id] = !atandraVerdictOpen[id];
+    atandraRefresh();
   });
 
   function renderVerdicts(state) {
@@ -1912,10 +1912,10 @@
     verdicts.forEach(function (v) { reasons[v.reason || ""] = 1; });
     var oneReason = verdicts.length > 1 && Object.keys(reasons).length === 1;
 
-    aegisEl("aegisVerdicts").innerHTML = verdicts.map(function (v) {
-      var v_ = aegisEsc(v.verdict);
-      var id = aegisEsc(v.trace_id || v.opened_at);
-      var open = !!aegisVerdictOpen[id];
+    atandraEl("atandraVerdicts").innerHTML = verdicts.map(function (v) {
+      var v_ = atandraEsc(v.verdict);
+      var id = atandraEsc(v.trace_id || v.opened_at);
+      var open = !!atandraVerdictOpen[id];
       // A card that says "hollow" and stops leaves the reader holding the
       // question it just raised: which run, and where did it stop? Both are
       // one click away rather than nowhere.
@@ -1926,7 +1926,7 @@
           body += '<div class="vd-sec">What a run of this kind must do</div>';
           body += expected.map(function (e) {
             return '<div class="vd-exp ' + (e.ran ? "ran" : "missed") + '">' +
-              (e.ran ? "\u2713 " : "\u2717 ") + aegisEsc(e.label) +
+              (e.ran ? "\u2713 " : "\u2717 ") + atandraEsc(e.label) +
               (e.ran ? "" : ' <span class="faint">- never ran</span>') + "</div>";
           }).join("");
         }
@@ -1936,7 +1936,7 @@
             steps.length + " step(s)</div>";
           body += steps.map(function (st) {
             return '<div class="vd-step"><span class="vd-ts">' +
-              aegisEsc(st.ts || "") + "</span>" + aegisEsc(st.text) + "</div>";
+              atandraEsc(st.ts || "") + "</span>" + atandraEsc(st.text) + "</div>";
           }).join("");
         }
         if (!expected.length && !steps.length) {
@@ -1945,27 +1945,27 @@
       }
       return '<div class="run ' + v_ + (open ? " open" : "") +
         '" data-verdict="' + id + '"><div class="head">' +
-        '<span class="tag v-' + v_ + '">' + aegisEsc(verdictLabel(v_)) + "</span>" +
-        '<span class="meta">@' + aegisEsc(v.opened_at) + " \u00b7 " +
-        aegisEsc(v.duration_s) + "s \u00b7 " + aegisEsc(v.events || 0) +
+        '<span class="tag v-' + v_ + '">' + atandraEsc(verdictLabel(v_)) + "</span>" +
+        '<span class="meta">@' + atandraEsc(v.opened_at) + " \u00b7 " +
+        atandraEsc(v.duration_s) + "s \u00b7 " + atandraEsc(v.events || 0) +
         " events</span></div>" +
-        (oneReason ? runGist(v) : "<p>" + aegisEsc(v.reason) + "</p>") +
+        (oneReason ? runGist(v) : "<p>" + atandraEsc(v.reason) + "</p>") +
         '<div class="vd-more">' + (open ? "hide the run \u25b4"
                                         : "show what it did \u25be") + "</div>" +
         (body ? '<div class="vd-body">' + body + "</div>" : "") + "</div>";
     }).join("");
     var marked = state.spec && state.spec.purpose_marked;
-    aegisEl("aegisVerdictNote").textContent = verdicts.length && !marked ?
-      "None of these " + verdicts.length + " runs is judged yet. Aegis can see " +
+    atandraEl("atandraVerdictNote").textContent = verdicts.length && !marked ?
+      "None of these " + verdicts.length + " runs is judged yet. Atandra can see " +
       "what each one DID, but not what it was supposed to do - so it cannot say " +
       "whether any of them worked. Mark the steps that matter (button on the " +
       "right) and every run after that is judged against them." : "";
-    aegisEl("aegisMarkBtn").hidden = !(state.spec && state.spec.exists && !marked);
+    atandraEl("atandraMarkBtn").hidden = !(state.spec && state.spec.exists && !marked);
   }
 
   // The verdict in the reader's words. The raw enum was printed as-is, so a run
   // nobody could judge announced itself as "UNKNOWN" - which sounds like a
-  // failure of the run rather than a gap in what Aegis was told to look for.
+  // failure of the run rather than a gap in what Atandra was told to look for.
   var VERDICT_LABEL = {
     achieved: "Did its job",
     hollow:   "Finished, achieved nothing",
@@ -1984,9 +1984,9 @@
     var steps = v.steps || [];
     var first = steps.length ? (steps[0].text || "") : "";
     if (!who && !first) return "";
-    return '<p class="vd-gist">' + (who ? "<b>" + aegisEsc(who) + "</b>" : "") +
+    return '<p class="vd-gist">' + (who ? "<b>" + atandraEsc(who) + "</b>" : "") +
       (who && first ? " \u00b7 " : "") +
-      aegisEsc(first.length > 110 ? first.slice(0, 110) + "\u2026" : first) +
+      atandraEsc(first.length > 110 ? first.slice(0, 110) + "\u2026" : first) +
       "</p>";
   }
 
@@ -1994,36 +1994,36 @@
     if (!h) return "";
     var out = '<div class="hyp"><span class="tag ' +
       (h.verified ? "ok" : "bad") + '">' +
-      (h.verified ? "GROUNDED · " + aegisEsc(h.confidence)
+      (h.verified ? "GROUNDED · " + atandraEsc(h.confidence)
                   : "UNVERIFIED - citations were fabricated") + "</span>" +
-      "<div style='margin-top:6px'>" + aegisEsc(h.statement) + "</div>";
+      "<div style='margin-top:6px'>" + atandraEsc(h.statement) + "</div>";
     (h.evidence_refs || []).slice(0, 3).forEach(function (r) {
-      out += '<div class="ev">' + aegisEsc(r.slice(0, 105)) + "</div>";
+      out += '<div class="ev">' + atandraEsc(r.slice(0, 105)) + "</div>";
     });
     if (h.trace && h.trace.length) {
       out += '<div class="note-line"><b>investigated in ' +
-        aegisEsc(h.steps_taken) + " step(s)</b> · " +
-        aegisEsc(h.stopped_because || "") + "</div>";
+        atandraEsc(h.steps_taken) + " step(s)</b> · " +
+        atandraEsc(h.stopped_because || "") + "</div>";
       h.trace.forEach(function (t) {
         out += '<div class="hint" style="padding-left:10px">' +
-          aegisEsc(t.step) + ". " + aegisEsc(t.tool) + " — " +
-          aegisEsc((t.why || "").slice(0, 70)) + "</div>";
+          atandraEsc(t.step) + ". " + atandraEsc(t.tool) + " — " +
+          atandraEsc((t.why || "").slice(0, 70)) + "</div>";
       });
     }
     (h.ruled_out || []).forEach(function (r) {
       out += '<div class="hint" style="padding-left:10px">ruled out: ' +
-        aegisEsc(r.slice(0, 90)) + "</div>";
+        atandraEsc(r.slice(0, 90)) + "</div>";
     });
     if (h.immediate_action) out += '<div class="note-line"><b>now</b> · ' +
-      aegisEsc(h.immediate_action) + "</div>";
+      atandraEsc(h.immediate_action) + "</div>";
     if (h.durable_fix) out += '<div class="note-line"><b>later</b> · ' +
-      aegisEsc(h.durable_fix) + "</div>";
+      atandraEsc(h.durable_fix) + "</div>";
     return out + "</div>";
   }
 
   // What a patch actually DOES, read off the diff itself - no model call, so
   // it costs nothing and can never describe a change the diff does not make.
-  // Shown before either route (apply it yourself, or let Aegis apply it),
+  // Shown before either route (apply it yourself, or let Atandra apply it),
   // because "here is a diff" is not an explanation and both choices deserve
   // one.
   function explainPatch(patch) {
@@ -2105,22 +2105,22 @@
   // Rendered from state on every refresh, so the answer survives the
   // 3-second re-render instead of being wiped by it.
   function applyResultHtml(id) {
-    var r = aegisApplyOut[id];
+    var r = atandraApplyOut[id];
     if (!r) return "";
-    var html = '<div class="aegis-fix-out' + (r.ok ? " ok" : "") + '">' +
-      aegisEsc(r.text || "") + "</div>";
+    var html = '<div class="atandra-fix-out' + (r.ok ? " ok" : "") + '">' +
+      atandraEsc(r.text || "") + "</div>";
     if ((r.files || []).length) {
       html += '<div class="hint">files changed: ' +
-        r.files.map(aegisEsc).join(", ") + "</div>";
+        r.files.map(atandraEsc).join(", ") + "</div>";
     }
     if (r.suite_output) {
-      html += '<pre class="aegis-bundle">' + aegisEsc(r.suite_output) + "</pre>";
+      html += '<pre class="atandra-bundle">' + atandraEsc(r.suite_output) + "</pre>";
     }
     if (r.ok && r.backup_path) {
       html += '<div class="row" style="gap:8px;margin-top:6px">' +
-        '<button class="btn" data-aegis-revert="' + aegisEsc(id) +
-        '" data-backup="' + aegisEsc(r.backup_path) +
-        '" data-files="' + aegisEsc((r.files || []).join("|")) +
+        '<button class="btn" data-atandra-revert="' + atandraEsc(id) +
+        '" data-backup="' + atandraEsc(r.backup_path) +
+        '" data-files="' + atandraEsc((r.files || []).join("|")) +
         '">Undo this change</button></div>';
     }
     return html;
@@ -2129,11 +2129,11 @@
   function explainPatchHtml(patch) {
     var e = explainPatch(patch);
     return '<div class="note-line" style="margin-top:10px"><b>what this fix does</b>' +
-      ' · ' + aegisEsc(e.files.join(", ") || "one file") +
-      ' · ' + aegisEsc(e.lines) + " lines</div>" +
+      ' · ' + atandraEsc(e.files.join(", ") || "one file") +
+      ' · ' + atandraEsc(e.lines) + " lines</div>" +
       '<ul style="margin:4px 0 0;padding-left:18px">' +
       e.points.map(function (p) {
-        return "<li>" + aegisEsc(p) + "</li>";
+        return "<li>" + atandraEsc(p) + "</li>";
       }).join("") + "</ul>";
   }
 
@@ -2145,13 +2145,13 @@
     if (!report || !(report.gaps || []).length) return "";
     return '<div class="note-line" style="margin-top:8px"><b>what would have ' +
       'let me answer this</b></div>' +
-      (report.detail ? '<div class="hint">' + aegisEsc(report.detail) + "</div>" : "") +
+      (report.detail ? '<div class="hint">' + atandraEsc(report.detail) + "</div>" : "") +
       '<ul style="margin:6px 0 0;padding-left:18px">' +
       report.gaps.map(function (g) {
-        return "<li><code>" + aegisEsc(g.file) + ":" + aegisEsc(g.line) +
-          "</code>" + (g.function ? " in " + aegisEsc(g.function) + "()" : "") +
-          '<div class="hint">' + aegisEsc(g.why) + "</div>" +
-          '<div class="hint"><b>add:</b> ' + aegisEsc(g.suggestion) + "</div></li>";
+        return "<li><code>" + atandraEsc(g.file) + ":" + atandraEsc(g.line) +
+          "</code>" + (g.function ? " in " + atandraEsc(g.function) + "()" : "") +
+          '<div class="hint">' + atandraEsc(g.why) + "</div>" +
+          '<div class="hint"><b>add:</b> ' + atandraEsc(g.suggestion) + "</div></li>";
       }).join("") + "</ul>";
   }
 
@@ -2163,7 +2163,7 @@
       // which state this is and what happens next.
       var watching = state.attached;
       var seen = ((state.stats || {}).events) || 0;
-      aegisEl("aegisIncidents").innerHTML =
+      atandraEl("atandraIncidents").innerHTML =
         '<div class="empty-state">' +
         '<div class="empty-title">' +
           (watching ? "No incidents open" : "Nothing is being watched yet") +
@@ -2171,7 +2171,7 @@
         '<div class="empty-sub">' +
           (watching
             ? (seen
-               ? "Aegis has read " + seen + " event" + (seen === 1 ? "" : "s") +
+               ? "Atandra has read " + seen + " event" + (seen === 1 ? "" : "s") +
                  " and found nothing worth paging you about. It keeps watching."
                : "Watching. Nothing has arrived on this source yet.")
             : "Attach a log file or stream a connector, and anything that goes " +
@@ -2183,22 +2183,22 @@
       return;
     }
     var model = state.model || {};
-    aegisEl("aegisIncidents").innerHTML = incidents.map(function (inc) {
+    atandraEl("atandraIncidents").innerHTML = incidents.map(function (inc) {
       var causeLine = "";
       (inc.signals || []).forEach(function (sg) {
         if (sg.id === inc.ranked_cause && sg.evidence && sg.evidence[0])
           causeLine = sg.evidence[0];
       });
       var body = "";
-      if (aegisOpen[inc.id]) {
+      if (atandraOpen[inc.id]) {
         body = '<div class="body">' + (inc.signals || []).map(function (sg) {
           var isCause = sg.id === inc.ranked_cause;
           var line = sg.evidence && sg.evidence[0] ? sg.evidence[0] : sg.metric;
           return '<div class="mem' + (isCause ? " cause" : "") + '">' +
-            '<span class="det">' + aegisEsc(sg.detector) + "</span>" +
-            '<span class="at">@' + aegisEsc(sg.started_at) + "</span>" +
-            '<span class="txt">' + aegisEsc(String(line).slice(0, 95)) + "</span>" +
-            (isCause ? '<span class="aegis-cause-badge">RANKED CAUSE</span>' : "") +
+            '<span class="det">' + atandraEsc(sg.detector) + "</span>" +
+            '<span class="at">@' + atandraEsc(sg.started_at) + "</span>" +
+            '<span class="txt">' + atandraEsc(String(line).slice(0, 95)) + "</span>" +
+            (isCause ? '<span class="atandra-cause-badge">RANKED CAUSE</span>' : "") +
             "</div>";
         }).join("");
         // The link between "the spec says a run does this" and "this
@@ -2206,7 +2206,7 @@
         // signal and the user could not tell WHERE in the flow it broke.
         if ((inc.deviations || []).length) {
           body += '<div class="dev-block"><div class="dev-head">deviated from ' +
-            (inc.affected_flows || []).map(aegisEsc).join(", ") + "</div>" +
+            (inc.affected_flows || []).map(atandraEsc).join(", ") + "</div>" +
             inc.deviations.map(function (d) {
               var what = d.type === "purpose_never_ran"
                 ? "the run finished without ever doing what it exists to do"
@@ -2214,43 +2214,43 @@
                 ? "a step that runs in almost every other run did not run"
                 : String(d.type).replace(/_/g, " ");
               return '<div class="dev-row"><span class="dev-kind">' +
-                aegisEsc(what) + "</span>" +
+                atandraEsc(what) + "</span>" +
                 (d.trace_id ? '<span class="faint"> \u00b7 run ' +
-                  aegisEsc(String(d.trace_id).slice(0, 8)) + "</span>" : "") +
+                  atandraEsc(String(d.trace_id).slice(0, 8)) + "</span>" : "") +
                 (d.detail ? '<div class="dev-detail">' +
-                  aegisEsc(d.detail) + "</div>" : "") + "</div>";
+                  atandraEsc(d.detail) + "</div>" : "") + "</div>";
             }).join("") + "</div>";
         }
         body += '<div class="note-line"><b>why ranked:</b> ' +
-          (inc.cause_why || []).map(aegisEsc).join(" · ") + "</div>";
+          (inc.cause_why || []).map(atandraEsc).join(" · ") + "</div>";
         if (inc.precedents && inc.precedents.length) {
           body += '<div class="prec"><b>memory:</b> ' +
             inc.precedents.map(function (pr) {
-              return aegisEsc(pr.id) + " (sim " + aegisEsc(pr.similarity) +
-                ", outcome: " + aegisEsc(pr.outcome) + ")";
+              return atandraEsc(pr.id) + " (sim " + atandraEsc(pr.similarity) +
+                ", outcome: " + atandraEsc(pr.outcome) + ")";
             }).join(" · ") + " - precedent, not conclusion</div>";
         }
-        var busy = !!aegisBusy[inc.id];
-        var invBusy = !!aegisInvBusy[inc.id];
+        var busy = !!atandraBusy[inc.id];
+        var invBusy = !!atandraInvBusy[inc.id];
         body += '<div class="row" style="margin-top:10px;gap:8px">' +
-          '<button class="btn" data-aegis-explain="' + aegisEsc(inc.id) + '"' +
+          '<button class="btn" data-atandra-explain="' + atandraEsc(inc.id) + '"' +
           (model.available && !busy ? "" : " disabled") + ">" +
           (busy ? "asking…" : "Explain · 1 call") + "</button>" +
-          '<button class="btn primary" data-aegis-investigate="' + aegisEsc(inc.id) + '"' +
+          '<button class="btn primary" data-atandra-investigate="' + atandraEsc(inc.id) + '"' +
           (model.available && !invBusy ? "" : " disabled") + ">" +
           (invBusy ? "investigating…" : "Investigate · runs tools") + "</button></div>" +
           hypBlock(inc.hypothesis);
         // The one label no code can infer: did the fix actually work? Without
         // it every precedent reads "outcome: not recorded" forever.
-        var fixBusy = !!aegisFixBusy[inc.id];
+        var fixBusy = !!atandraFixBusy[inc.id];
         body += '<div class="note-line" style="margin-top:12px;"><b>propose a fix</b>' +
           " (draft only - your repo is read, never written)</div>" +
           '<label class="field-label" style="margin-top:10px">Repository path</label>' +
-          '<div class="aegis-fix-row">' +
-          '<input class="input" placeholder="/path/to/the/service\u2019s repo" data-aegis-repo="' +
-          aegisEsc(inc.id) + '" value="' +
-          aegisEsc(aegisRepoDraft[inc.id] || inc.repo_hint || savedRepo()) + '">' +
-          '<button class="btn" data-aegis-fix="' + aegisEsc(inc.id) + '"' +
+          '<div class="atandra-fix-row">' +
+          '<input class="input" placeholder="/path/to/the/service\u2019s repo" data-atandra-repo="' +
+          atandraEsc(inc.id) + '" value="' +
+          atandraEsc(atandraRepoDraft[inc.id] || inc.repo_hint || savedRepo()) + '">' +
+          '<button class="btn" data-atandra-fix="' + atandraEsc(inc.id) + '"' +
           (model.available && !fixBusy ? "" : " disabled") + ">" +
           (fixBusy ? "working…" : "Propose fix") + "</button></div>";
         // A remembered path from another checkout of the same project sent
@@ -2258,40 +2258,40 @@
         // the traceback names a different tree than the box remembered, say
         // which one is in the field.
         if (inc.repo_hint && savedRepo() && inc.repo_hint !== savedRepo()
-            && !aegisRepoDraft[inc.id]) {
+            && !atandraRepoDraft[inc.id]) {
           body += '<div class="hint">using the path this incident\u2019s own ' +
             'traceback names, not the one remembered from before.</div>';
         }
-        var fixResult = aegisFixOut[inc.id];
+        var fixResult = atandraFixOut[inc.id];
         if (fixResult) {
-          body += '<div class="aegis-fix-out' + (fixResult.ok ? " ok" : "") + '">' +
-            aegisEsc(fixResult.text) + "</div>";
-          // When Aegis could not explain this, the useful answer is not "fix it
+          body += '<div class="atandra-fix-out' + (fixResult.ok ? " ok" : "") + '">' +
+            atandraEsc(fixResult.text) + "</div>";
+          // When Atandra could not explain this, the useful answer is not "fix it
           // by hand" - it is which line's absence stopped it. Shown with the
           // failure, not hidden behind another click, because it is the only
           // actionable thing in that reply.
           body += gapReportHtml(fixResult.gaps);
         }
-        var bundle = aegisProposal[inc.id];
+        var bundle = atandraProposal[inc.id];
         if (bundle && bundle.ok) {
           body += '<div class="note-line"><b>proposal</b> · ' +
-            aegisEsc(bundle.path) + "</div>" +
-            '<pre class="aegis-bundle">' + aegisEsc(bundle.proposal) + "</pre>" +
+            atandraEsc(bundle.path) + "</div>" +
+            '<pre class="atandra-bundle">' + atandraEsc(bundle.proposal) + "</pre>" +
             (bundle.patch ?
               // Explain BEFORE offering either route: a diff is evidence, not
               // an explanation, and the choice between doing it yourself and
-              // letting Aegis do it is only meaningful once you know what is
+              // letting Atandra do it is only meaningful once you know what is
               // being proposed.
               explainPatchHtml(bundle.patch) +
               '<div class="note-line" style="margin-top:12px"><b>how do you want to apply it?</b></div>' +
               '<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">' +
-              '<button class="btn" data-aegis-copy-patch="' + aegisEsc(inc.id) +
+              '<button class="btn" data-atandra-copy-patch="' + atandraEsc(inc.id) +
               '">I\u2019ll do it myself \u00b7 copy the patch</button>' +
               // The proposal says what it WOULD do; this is where you say do
               // it. Offered only when there is a patch to apply, and it
               // undoes itself if your own tests disagree - which is what
               // makes saying yes reasonable.
-              // Two apply routes, because verifying is not free. Aegis's own
+              // Two apply routes, because verifying is not free. Atandra's own
               // reproducer costs nothing and proves the patch does what it
               // claimed. The project's suite proves more - but on a real
               // project it can be live LLM and database calls, run TWICE
@@ -2304,26 +2304,26 @@
               // cheap. The second route is the same thing plus the tests that
               // cost money, which stays a deliberate choice.
               // ONE button. The choice between "fast" and "whole suite" was
-              // Aegis's problem to solve, not something to hand the user as a
+              // Atandra's problem to solve, not something to hand the user as a
               // question they cannot answer without knowing which of their 136
               // tests cost money. It runs the tests that exercise the code this
               // patch changed - relevance first, then only the ones measured
               // cheap enough to be free.
-              '<button class="btn primary" data-aegis-apply-fast="' +
-              aegisEsc(inc.id) + '"' +
-              (aegisApplyBusy[inc.id] ? " disabled" : "") + ">" +
-              (aegisApplyBusy[inc.id] ? "applying and testing\u2026"
+              '<button class="btn primary" data-atandra-apply-fast="' +
+              atandraEsc(inc.id) + '"' +
+              (atandraApplyBusy[inc.id] ? " disabled" : "") + ">" +
+              (atandraApplyBusy[inc.id] ? "applying and testing\u2026"
                  : "Apply \u00b7 run the tests for this code") +
               "</button></div>" +
               '<div class="hint" style="margin-top:4px">Your repo is only ' +
               'written when you click - and never while it has uncommitted ' +
-              'changes, unless you say so. Aegis re-runs its own reproducer, ' +
+              'changes, unless you say so. Atandra re-runs its own reproducer, ' +
               'then your tests for the code it changed, and reverts if either ' +
               'disagrees.</div>' +
               applyResultHtml(inc.id) : "");
         } else if (fixResult && fixResult.ok) {
           body += '<div class="row" style="margin-top:6px">' +
-            '<button class="btn" data-aegis-proposal="' + aegisEsc(inc.id) +
+            '<button class="btn" data-atandra-proposal="' + atandraEsc(inc.id) +
             '">View full proposal</button></div>';
         }
         // The one label no code can infer: did the fix actually work? Asked
@@ -2332,41 +2332,41 @@
         // fix", on nothing more than a hypothesis existing) it is a question
         // nobody can answer yet, and an answer given before the test is worse
         // than none: memory cites it at the next similar incident.
-        var applied = (aegisApplyOut[inc.id] || {}).ok;
+        var applied = (atandraApplyOut[inc.id] || {}).ok;
         if (inc.outcome) {
           body += '<div class="note-line" style="margin-top:12px"><b>outcome recorded</b> · ' +
-            aegisEsc(inc.outcome.replace(/_/g, " ")) + "</div>";
+            atandraEsc(inc.outcome.replace(/_/g, " ")) + "</div>";
         } else if (applied || (bundle && bundle.ok)) {
           body += '<div class="note-line" style="margin-top:14px"><b>did this fix hold up?</b>' +
             " (teaches memory - future similar incidents cite it)</div>" +
             '<div class="row" style="gap:8px;margin-top:6px">' +
             ["worked", "did_not_work", "wrong_diagnosis"].map(function (o) {
-              return '<button class="btn" data-aegis-outcome="' +
-                aegisEsc(inc.id) + "|" + o + '">' +
+              return '<button class="btn" data-atandra-outcome="' +
+                atandraEsc(inc.id) + "|" + o + '">' +
                 o.replace(/_/g, " ") + "</button>";
             }).join("") + "</div>";
         }
         body += "</div>";
       }
-      return '<div class="inc sev-' + aegisEsc(inc.severity) +
-        (aegisOpen[inc.id] ? " open" : "") + '"><div class="head" data-aegis-toggle="' +
-        aegisEsc(inc.id) + '">' +
-        '<span class="tag sev-tag ' + aegisEsc(inc.severity) + '">' +
-        aegisEsc(inc.severity) + "</span><b>" + aegisEsc(inc.id) + "</b>" +
-        '<span class="hint">' + aegisEsc(inc.status) + "</span>" +
-        '<span class="when">' + aegisEsc((inc.signals || []).length) +
-        " signals · @" + aegisEsc(inc.opened_at) + "</span></div>" +
-        '<div class="cause">' + aegisEsc(causeLine.slice(0, 120)) + "</div>" +
+      return '<div class="inc sev-' + atandraEsc(inc.severity) +
+        (atandraOpen[inc.id] ? " open" : "") + '"><div class="head" data-atandra-toggle="' +
+        atandraEsc(inc.id) + '">' +
+        '<span class="tag sev-tag ' + atandraEsc(inc.severity) + '">' +
+        atandraEsc(inc.severity) + "</span><b>" + atandraEsc(inc.id) + "</b>" +
+        '<span class="hint">' + atandraEsc(inc.status) + "</span>" +
+        '<span class="when">' + atandraEsc((inc.signals || []).length) +
+        " signals · @" + atandraEsc(inc.opened_at) + "</span></div>" +
+        '<div class="cause">' + atandraEsc(causeLine.slice(0, 120)) + "</div>" +
         body + "</div>";
     }).join("");
   }
 
   function renderFunnel(state) {
     var funnel = state.funnel || [];
-    aegisEl("aegisFunnel").innerHTML = funnel.map(function (pair, index) {
+    atandraEl("atandraFunnel").innerHTML = funnel.map(function (pair, index) {
       return (index ? '<span class="arr">›</span>' : "") +
-        '<span class="step"><b>' + aegisEsc(pair[1]) + "</b> " +
-        aegisEsc(pair[0]) + "</span>";
+        '<span class="step"><b>' + atandraEsc(pair[1]) + "</b> " +
+        atandraEsc(pair[0]) + "</span>";
     }).join("");
   }
 
@@ -2438,11 +2438,11 @@
     var attached = !!state.attached;
     var stats = state.stats || {};
 
-    var card = aegisEl("nowVerdict");
-    var stateEl = aegisEl("nowState");
-    var lineEl = aegisEl("nowLine");
-    var subEl = aegisEl("nowSub");
-    var actsEl = aegisEl("nowActs");
+    var card = atandraEl("nowVerdict");
+    var stateEl = atandraEl("nowState");
+    var lineEl = atandraEl("nowLine");
+    var subEl = atandraEl("nowSub");
+    var actsEl = atandraEl("nowActs");
     if (!card) return;
 
     var ranked = nowWorst(incidents);
@@ -2469,8 +2469,8 @@
         sub += " <b>" + others + " other " +
                (others === 1 ? "incident" : "incidents") + "</b> also open.";
       }
-      acts = '<a class="btn primary" href="#/incidents" data-aegis-goto="' +
-             aegisEsc(worst.id) + '">Open ' + aegisEsc(worst.id) + "</a>";
+      acts = '<a class="btn primary" href="#/incidents" data-atandra-goto="' +
+             atandraEsc(worst.id) + '">Open ' + atandraEsc(worst.id) + "</a>";
     } else if (!stats.events) {
       tone = ""; label = "Listening";
       head = "Connected, nothing has arrived yet.";
@@ -2490,7 +2490,7 @@
     actsEl.innerHTML = acts;
 
     // Numbers, only when they mean something.
-    var metrics = aegisEl("nowMetrics");
+    var metrics = atandraEl("nowMetrics");
     if (metrics) {
       var cells = [];
       if (attached && stats.events) {
@@ -2502,16 +2502,16 @@
       }
       metrics.hidden = !cells.length;
       metrics.innerHTML = cells.map(function (c) {
-        return '<div class="nm"><div class="k">' + aegisEsc(c[0]) +
-          '</div><div class="v ' + c[2] + '">' + aegisEsc(c[1]) + "</div></div>";
+        return '<div class="nm"><div class="k">' + atandraEsc(c[0]) +
+          '</div><div class="v ' + c[2] + '">' + atandraEsc(c[1]) + "</div></div>";
       }).join("");
     }
 
     // Now answers one question, so it does not repeat the list. When other
     // incidents are open it says so in a line and sends you to the page that
     // actually handles them.
-    var quiet = aegisEl("nowQuiet");
-    var more = aegisEl("nowMore");
+    var quiet = atandraEl("nowQuiet");
+    var more = atandraEl("nowMore");
     if (quiet) {
       quiet.hidden = !!live.length || !attached;
       if (!live.length && attached) {
@@ -2561,15 +2561,15 @@
                    (node.band === "entry" && !node.observed);
     return '<button class="pf-node' + (declared ? " declared" : "") +
       (pfSelected === node.id ? " sel" : "") +
-      '" data-pf="' + aegisEsc(node.id) + '">' +
-      '<span class="nm">' + aegisEsc(node.label) + "</span>" +
+      '" data-pf="' + atandraEsc(node.id) + '">' +
+      '<span class="nm">' + atandraEsc(node.label) + "</span>" +
       (meta.length ? '<span class="meta">' + meta.join(" \u00b7 ") + "</span>" : "") +
       "</button>";
   }
 
   function renderProjectFlow(state) {
-    var card = aegisEl("pfCard");
-    var empty = aegisEl("pfEmpty");
+    var card = atandraEl("pfCard");
+    var empty = atandraEl("pfEmpty");
     if (!card || !empty) return;
     var flow = state.project_flow;
     pfData = flow;
@@ -2579,7 +2579,7 @@
     card.hidden = false; empty.hidden = true;
 
     var counts = flow.counts || {};
-    aegisEl("pfCounts").innerHTML =
+    atandraEl("pfCounts").innerHTML =
       "<span><b>" + (counts.entry || 0) + "</b> ways in</span>" +
       "<span><b>" + (counts.work || 0) + "</b> measured operations</span>" +
       "<span><b>" + (counts.depends || 0) + "</b> dependencies</span>" +
@@ -2588,7 +2588,7 @@
 
     var titles = { entry: "ways in", work: "the work it does",
                    depends: "what it leans on" };
-    aegisEl("pfBands").innerHTML = (flow.bands || []).map(function (band, i) {
+    atandraEl("pfBands").innerHTML = (flow.bands || []).map(function (band, i) {
       var nodes = flow.nodes.filter(function (n) { return n.band === band; });
       // A band with nothing in it used to vanish, so the three-part shape
       // the lede promises silently became two and looked broken. An empty
@@ -2603,12 +2603,12 @@
           depends: "No outbound calls found in the analyzed code."
         };
         return '<div class="pf-band"><div class="pf-band-name">' +
-          (i ? "\u2193 " : "") + aegisEsc(titles[band] || band) + "</div>" +
+          (i ? "\u2193 " : "") + atandraEsc(titles[band] || band) + "</div>" +
           '<div class="pf-band-empty">' +
-          aegisEsc(whyEmpty[band] || "Nothing here yet.") + "</div></div>";
+          atandraEsc(whyEmpty[band] || "Nothing here yet.") + "</div></div>";
       }
       return '<div class="pf-band"><div class="pf-band-name">' +
-        (i ? "\u2193 " : "") + aegisEsc(titles[band] || band) + "</div>" +
+        (i ? "\u2193 " : "") + atandraEsc(titles[band] || band) + "</div>" +
         '<div class="pf-row">' + nodes.map(pfNodeHtml).join("") + "</div></div>";
     }).join("");
 
@@ -2621,7 +2621,7 @@
   // answered with 25 raw strings including duplicates and test fixtures.
   // The flow already knows the real targets; offer them, riskiest first.
   function renderSimChoices(flow) {
-    var box = aegisEl("simChoices");
+    var box = atandraEl("simChoices");
     if (!box) return;
     var nodes = (flow && flow.nodes) || [];
     var targets = nodes.filter(function (n) {
@@ -2634,55 +2634,55 @@
              ((b.observed ? 1 : 0) - (a.observed ? 1 : 0));
     });
     box.innerHTML = targets.slice(0, 8).map(function (n) {
-      return '<button class="btn sim-choice" data-sim="' + aegisEsc(n.label) +
-        '">' + aegisEsc(n.label) +
+      return '<button class="btn sim-choice" data-sim="' + atandraEsc(n.label) +
+        '">' + atandraEsc(n.label) +
         (n.unguarded ? ' <span class="v-degraded">\u00b7 unguarded</span>' : "") +
         "</button>";
     }).join("");
   }
 
   function renderPfDetail() {
-    var box = aegisEl("pfDetail");
+    var box = atandraEl("pfDetail");
     if (!box || !pfData) return;
     var node = (pfData.nodes || []).filter(function (n) {
       return n.id === pfSelected; })[0];
     if (!node) { box.hidden = true; return; }
     box.hidden = false;
-    var html = "<h4>" + aegisEsc(node.label) + "</h4>";
+    var html = "<h4>" + atandraEsc(node.label) + "</h4>";
 
     if (node.median_ms != null) {
       html += '<div class="note-line">Normally <b>' +
         Math.round(node.median_ms) + "ms</b>, p95 <b>" +
         Math.round(node.p95_ms || 0) + "ms</b> over " +
-        aegisEsc(node.samples) + " runs" +
+        atandraEsc(node.samples) + " runs" +
         (node.spread >= 5 ? " \u2014 a spread of " + node.spread +
           "\u00d7, which is the shape of an occasional hang" : "") + "</div>";
     }
     if (node.source) {
       html += '<div class="note-line">Source: <span class="mono">' +
-        aegisEsc(node.source) + "</span></div>";
+        atandraEsc(node.source) + "</span></div>";
     }
     (node.call_sites || []).forEach(function (site) {
       html += '<div class="note-line"><span class="mono">' +
-        aegisEsc(site.source) + "</span> in " + aegisEsc(site.function) +
+        atandraEsc(site.source) + "</span> in " + atandraEsc(site.function) +
         "() \u2014 " + (site.guarded ? "guarded" : "<b>not guarded</b>") +
         ", " + (site.has_timeout ? "has timeout" : "<b>no timeout</b>") + "</div>";
     });
     if ((node.incidents || []).length) {
       html += '<div class="note-line">Incidents here: ' +
-        node.incidents.map(aegisEsc).join(", ") + "</div>";
+        node.incidents.map(atandraEsc).join(", ") + "</div>";
     }
     if ((node.log_lines || []).length) {
       html += '<div class="note-line" style="margin-top:8px">Log lines:</div>' +
         node.log_lines.map(function (line) {
-          return '<div class="pf-ev">' + aegisEsc(line) + "</div>";
+          return '<div class="pf-ev">' + atandraEsc(line) + "</div>";
         }).join("");
     }
     if (node.band === "depends" || node.band === "work") {
       // The tool already knows every valid target; making the user type one
       // it could have offered is the whole of finding 18.
       html += '<div class="row" style="gap:8px;margin-top:10px">' +
-        '<button class="btn" data-pf-sim="' + aegisEsc(node.label) +
+        '<button class="btn" data-pf-sim="' + atandraEsc(node.label) +
         '">What if this goes down?</button></div>';
     }
     if (!node.observed && node.band === "depends") {
@@ -2708,7 +2708,7 @@
       }).then(function (r) { return r.json(); })
         .then(function () {
           return Promise.all(paths.slice(1).map(function (path, i) {
-            return fetch("api/aegis/combine", {
+            return fetch("api/atandra/combine", {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ path: path, service: "svc-" + (i + 2) }),
             }).then(function (r) { return r.json(); });
@@ -2717,7 +2717,7 @@
         .then(function () {
           together.disabled = false; together.textContent = "Watch together";
           location.hash = "#/now";
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function () {
           together.disabled = false; together.textContent = "Watch together";
@@ -2726,12 +2726,12 @@
     }
     var sim = event.target.closest("[data-pf-sim]");
     if (sim) {
-      var box = aegisEl("simTarget");
+      var box = atandraEl("simTarget");
       if (box) {
         box.value = sim.getAttribute("data-pf-sim");
         location.hash = "#/flow";
         box.scrollIntoView({ block: "center" });
-        var run = aegisEl("simBtn");
+        var run = atandraEl("simBtn");
         if (run) run.click();
       }
       return;
@@ -2741,7 +2741,7 @@
     var id = hit.getAttribute("data-pf");
     pfSelected = (pfSelected === id) ? null : id;
     if (pfData) {
-      aegisEl("pfBands").querySelectorAll(".pf-node").forEach(function (el) {
+      atandraEl("pfBands").querySelectorAll(".pf-node").forEach(function (el) {
         el.classList.toggle("sel",
           el.getAttribute("data-pf") === pfSelected);
       });
@@ -2750,10 +2750,10 @@
   });
 
   function renderCodeGraph(state) {
-    var row = aegisEl("cgRow");
-    var tag = aegisEl("cgTag");
-    var msg = aegisEl("cgMsg");
-    var build = aegisEl("cgBuild");
+    var row = atandraEl("cgRow");
+    var tag = atandraEl("cgTag");
+    var msg = atandraEl("cgMsg");
+    var build = atandraEl("cgBuild");
     if (!row || !tag || !msg || !build) return;
     var cg = state.code_graph;
     row.hidden = !cg;
@@ -2769,8 +2769,8 @@
   }
 
   function renderUnderstanding(state) {
-    var out = aegisEl("undOut");
-    var meta = aegisEl("undMeta");
+    var out = atandraEl("undOut");
+    var meta = atandraEl("undMeta");
     if (!out || !meta) return;
     var text = state.understanding || "";
     out.hidden = !text;
@@ -2790,7 +2790,7 @@
   // Escape first, then allow only **bold** and `code` back in - the model
   // writes both, and printing the asterisks is how prose becomes noise.
   function briefInline(text) {
-    return aegisEsc(text)
+    return atandraEsc(text)
       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
       .replace(/`([^`]+)`/g, '<span class="mono">$1</span>');
   }
@@ -2836,7 +2836,7 @@
         return bare.toUpperCase() === h; })[0];
       if (head) {
         flushSteps();
-        html += '<div class="brief-head">' + aegisEsc(bare) + "</div>";
+        html += '<div class="brief-head">' + atandraEsc(bare) + "</div>";
         return;
       }
       var step = line.match(/^(\d+)[.)]\s+(.*)$/);
@@ -2853,24 +2853,24 @@
 
   function renderSpec(state) {
     var spec = state.spec || {};
-    aegisEl("aegisSpecPath").textContent = spec.exists ? spec.path : "";
-    aegisEl("aegisSpec").innerHTML = (spec.steps || []).map(function (st) {
+    atandraEl("atandraSpecPath").textContent = spec.exists ? spec.path : "";
+    atandraEl("atandraSpec").innerHTML = (spec.steps || []).map(function (st) {
       return '<div class="step-row"><span class="p">' +
         Math.round(st.presence * 100) + '%</span><span class="l">' +
-        aegisEsc(String(st.label).slice(0, 58)) + "</span>" +
+        atandraEsc(String(st.label).slice(0, 58)) + "</span>" +
         (st.critical ? '<span class="tag v-hollow bg-hollow">CRITICAL · ' +
-          aegisEsc(st.critical_source) + "</span>" : "") + "</div>";
+          atandraEsc(st.critical_source) + "</span>" : "") + "</div>";
     }).join("") || '<div class="hint" style="padding:4px 0;">Not enough runs yet.</div>';
   }
 
   function renderPatterns(state) {
-    aegisEl("aegisPatterns").innerHTML = (state.patterns || []).map(function (pt) {
-      return '<div class="note-line">' + aegisEsc(pt.text) + "</div>";
+    atandraEl("atandraPatterns").innerHTML = (state.patterns || []).map(function (pt) {
+      return '<div class="note-line">' + atandraEsc(pt.text) + "</div>";
     }).join("") || '<div class="hint" style="padding:4px 0;">No recurring themes yet.</div>';
   }
 
   function renderQualityStrip(state) {
-    var strip = aegisEl("overviewQuality");
+    var strip = atandraEl("overviewQuality");
     if (!strip) return;
     var verdicts = state.verdicts || [];
     if (!verdicts.length) { strip.hidden = true; return; }
@@ -2883,15 +2883,15 @@
       }).join("");
     var latest = verdicts[verdicts.length - 1];
     strip.innerHTML = '<span class="qlabel">Run quality</span>' + chips +
-      '<span class="hint">latest: ' + aegisEsc(latest.verdict) + " @" +
-      aegisEsc(latest.opened_at) + "</span>" +
+      '<span class="hint">latest: ' + atandraEsc(latest.verdict) + " @" +
+      atandraEsc(latest.opened_at) + "</span>" +
       '<a href="#/runs">View runs →</a>';
     strip.hidden = false;
   }
 
   function renderNotes(state) {
     var notes = state.notes || [];
-    aegisEl("aegisNotes").textContent = notes.length ?
+    atandraEl("atandraNotes").textContent = notes.length ?
       notes.length + " low-priority first-occurrence note(s) held back from paging." :
       "None.";
   }
@@ -2903,20 +2903,20 @@
     var chain = ranked.length ? ranked : order.map(function (n) { return n.component; });
     var counts = {};
     (topo.nodes || []).forEach(function (n) { counts[n.component] = n.events; });
-    aegisEl("dataFlow").innerHTML = chain.map(function (comp, i) {
+    atandraEl("dataFlow").innerHTML = chain.map(function (comp, i) {
       return (i ? '<span class="hint">→</span>' : "") +
-        '<span class="node">' + aegisEsc(comp) +
-        ' <span class="n">' + aegisEsc(counts[comp] || 0) + "</span></span>";
+        '<span class="node">' + atandraEsc(comp) +
+        ' <span class="n">' + atandraEsc(counts[comp] || 0) + "</span></span>";
     }).join("") || '<div class="hint">Not enough traces yet.</div>';
   }
 
   function renderTemplates(state) {
     var muted = state.suppressed || [];
-    aegisEl("dataTemplates").innerHTML = (state.templates || []).map(function (t) {
+    atandraEl("dataTemplates").innerHTML = (state.templates || []).map(function (t) {
       var isMuted = muted.indexOf(t.id) >= 0;
-      return "<tr><td class='num'>" + aegisEsc(t.count) + "</td>" +
-        "<td class='code'>" + aegisEsc(String(t.pattern).slice(0, 110)) + "</td>" +
-        '<td><button class="btn ghost" data-aegis-mute="' + aegisEsc(t.id) +
+      return "<tr><td class='num'>" + atandraEsc(t.count) + "</td>" +
+        "<td class='code'>" + atandraEsc(String(t.pattern).slice(0, 110)) + "</td>" +
+        '<td><button class="btn ghost" data-atandra-mute="' + atandraEsc(t.id) +
         '" data-muted="' + (isMuted ? "1" : "") + '">' +
         (isMuted ? "unmute" : "mute") + "</button></td></tr>";
     }).join("") || '<tr><td colspan="3" class="hint">No shapes learned yet.</td></tr>';
@@ -2924,12 +2924,12 @@
 
   function renderBaselines(state) {
     var rows = (state.baselines || {}).operations || [];
-    aegisEl("dataBaselines").innerHTML = rows.map(function (b) {
-      return "<tr><td>" + aegisEsc(b.component) + "</td><td>" +
-        aegisEsc(b.operation) + "</td><td class='num'>" +
+    atandraEl("dataBaselines").innerHTML = rows.map(function (b) {
+      return "<tr><td>" + atandraEsc(b.component) + "</td><td>" +
+        atandraEsc(b.operation) + "</td><td class='num'>" +
         Math.round(b.median_ms) + "ms</td><td class='num'>" +
         Math.round(b.p95_ms) + "ms</td><td class='num'>" +
-        aegisEsc(b.count) + "</td></tr>";
+        atandraEsc(b.count) + "</td></tr>";
     }).join("") ||
     '<tr><td colspan="5" class="hint">Timings appear once an operation has ' +
     'been seen 10+ times.</td></tr>';
@@ -2944,35 +2944,35 @@
   function renderConnectors(payload) {
     var list = payload.providers || [];
     var live = payload.streaming_from || "";
-    aegisEl("connList").innerHTML = list.map(function (c) {
+    atandraEl("connList").innerHTML = list.map(function (c) {
       var streaming = c.name === live;
       // "STREAMING" next to nothing reads as healthy. A connector that is
       // reachable but returning no rows is a distinct state, and the one the
       // user has to act on: the query usually points at the wrong project.
-      var label = streaming ? "STREAMING" : aegisEsc(c.status).toUpperCase();
-      var tone = streaming ? "live" : aegisEsc(c.status);
+      var label = streaming ? "STREAMING" : atandraEsc(c.status).toUpperCase();
+      var tone = streaming ? "live" : atandraEsc(c.status);
       if (c.status === "empty") {
         label = streaming ? "STREAMING · NO DATA" : "NO DATA";
         tone = "empty";
       }
       return '<div class="conn has-acts">' +
-        '<div class="who"><span class="nm">' + aegisEsc(c.name) + "</span>" +
+        '<div class="who"><span class="nm">' + atandraEsc(c.name) + "</span>" +
         '<span class="tag st-' + tone + '">' + label + "</span></div>" +
-        '<span class="tg">' + aegisEsc(c.target) +
-        (c.detail ? " · " + aegisEsc(c.detail) : "") + "</span>" +
+        '<span class="tg">' + atandraEsc(c.target) +
+        (c.detail ? " · " + atandraEsc(c.detail) : "") + "</span>" +
         '<div class="acts">' +
-        '<button class="btn ghost" data-conn-check="' + aegisEsc(c.name) + '">Test</button>' +
+        '<button class="btn ghost" data-conn-check="' + atandraEsc(c.name) + '">Test</button>' +
         // One backend holds every service's logs, so the choice of WHICH to
         // watch is offered before the choice to stream - streaming it whole
         // groups incidents across services that share nothing but a vendor.
-        '<button class="btn" data-conn-services="' + aegisEsc(c.name) + '">' +
+        '<button class="btn" data-conn-services="' + atandraEsc(c.name) + '">' +
         (streaming ? "Change" : "Watch") + "</button>" +
         (streaming
-          ? '<button class="btn ghost" data-conn-stream="' + aegisEsc(c.name) + '">Stop</button>'
+          ? '<button class="btn ghost" data-conn-stream="' + atandraEsc(c.name) + '">Stop</button>'
           : "") +
-        '<button class="btn ghost" data-conn-remove="' + aegisEsc(c.name) + '">Remove</button>' +
+        '<button class="btn ghost" data-conn-remove="' + atandraEsc(c.name) + '">Remove</button>' +
         "</div>" +
-        '<div class="conn-services" data-conn-list="' + aegisEsc(c.name) + '" hidden></div>' +
+        '<div class="conn-services" data-conn-list="' + atandraEsc(c.name) + '" hidden></div>' +
         "</div>";
     }).join("") ||
     '<div class="hint">No connectors yet. Local ports show you now; connectors ' +
@@ -2992,7 +2992,7 @@
 
   function renderSuggestions(payload) {
     var list = payload.suggested || [];
-    var card = aegisEl("suggestCard");
+    var card = atandraEl("suggestCard");
     if (!card) return;
     if (!list.length) { card.hidden = true; return; }
     card.hidden = false;
@@ -3009,31 +3009,31 @@
       return projects[name].length > 1;
     }).map(function (name) {
       var members = projects[name];
-      return '<div class="conn"><span class="nm">' + aegisEsc(name) + "</span>" +
+      return '<div class="conn"><span class="nm">' + atandraEsc(name) + "</span>" +
         '<span class="tg">' + members.length + " services here \u2014 " +
         members.map(function (m) { return ":" + m.port; }).join(" ") +
         " \u2014 one system, so a failure in one shows up in another</span>" +
         '<button class="btn primary" data-watch-together="' +
-        aegisEsc(members.map(function (m) { return m.log_path; })
+        atandraEsc(members.map(function (m) { return m.log_path; })
                         .filter(Boolean).join("|")) +
-        '" data-project="' + aegisEsc(name) + '">Watch together</button></div>';
+        '" data-project="' + atandraEsc(name) + '">Watch together</button></div>';
     }).join("");
 
-    aegisEl("suggestList").innerHTML = together + list.map(function (p) {
+    atandraEl("suggestList").innerHTML = together + list.map(function (p) {
       return '<div class="conn">' +
         (p.recommended ? '<span class="tag v-achieved">RECOMMENDED</span>' : "") +
-        '<span class="nm">:' + aegisEsc(p.port) + "</span>" +
-        '<span class="tg">' + aegisEsc(p.process) +
-        (p.kind ? " · " + aegisEsc(p.kind) : "") + " — " +
-        aegisEsc((p.reasons || []).join("; ")) + "</span>" +
-        '<button class="btn primary" data-aegis-suggest="' +
-        aegisEsc(p.log_path) + '" data-svc="port-' + aegisEsc(p.port) +
+        '<span class="nm">:' + atandraEsc(p.port) + "</span>" +
+        '<span class="tg">' + atandraEsc(p.process) +
+        (p.kind ? " · " + atandraEsc(p.kind) : "") + " — " +
+        atandraEsc((p.reasons || []).join("; ")) + "</span>" +
+        '<button class="btn primary" data-atandra-suggest="' +
+        atandraEsc(p.log_path) + '" data-svc="port-' + atandraEsc(p.port) +
         '">Watch</button></div>';
     }).join("");
   }
 
   function renderStoredProjects(payload) {
-    var card = aegisEl("storedProjects");
+    var card = atandraEl("storedProjects");
     if (!card) return;
     var list = (payload && payload.projects) || [];
     if (!list.length) {
@@ -3041,9 +3041,9 @@
       return;
     }
     card.innerHTML = list.map(function (p) {
-      return '<div class="conn"><span class="nm">' + aegisEsc(p.name) + "</span>" +
-        '<span class="tg">' + aegisEsc(p.size_kb) + " KB on disk</span>" +
-        '<button class="btn danger" data-aegis-wipe="' + aegisEsc(p.name) +
+      return '<div class="conn"><span class="nm">' + atandraEsc(p.name) + "</span>" +
+        '<span class="tg">' + atandraEsc(p.size_kb) + " KB on disk</span>" +
+        '<button class="btn danger" data-atandra-wipe="' + atandraEsc(p.name) +
         '">Delete data</button></div>';
     }).join("");
   }
@@ -3052,20 +3052,20 @@
     renderSuggestions(payload);
     renderStoredProjects(payload);
   }
-  window.aegisApplySources = applySources;
+  window.atandraApplySources = applySources;
 
   function refreshSuggestions() {
-    fetch("api/aegis/sources").then(function (r) { return r.json(); })
+    fetch("api/atandra/sources").then(function (r) { return r.json(); })
       .then(applySources).catch(function () {});
   }
 
   function refreshConnectors() {
-    fetch("api/aegis/providers").then(function (r) { return r.json(); })
+    fetch("api/atandra/providers").then(function (r) { return r.json(); })
       .then(renderConnectors).catch(function () {});
   }
 
   function renderDependencies(state) {
-    var banner = aegisEl("depBanner");
+    var banner = atandraEl("depBanner");
     if (!banner) return;
     var watching = (state.watching || []).map(function (w) { return w.path; });
     var offers = (state.dependencies || []).filter(function (d) {
@@ -3078,16 +3078,16 @@
       "This service depends on things running on this machine:</div>" +
       offers.map(function (d) {
         return '<div class="row" style="padding:6px 0">' +
-          '<b>' + aegisEsc(d.host) + ":" + aegisEsc(d.port) + "</b>" +
-          '<span class="faint">' + aegisEsc(d.process || "") + " · seen " +
-          aegisEsc(d.evidence) + "×" +
+          '<b>' + atandraEsc(d.host) + ":" + atandraEsc(d.port) + "</b>" +
+          '<span class="faint">' + atandraEsc(d.process || "") + " · seen " +
+          atandraEsc(d.evidence) + "×" +
           (d.single_point_of_failure ? ' · <span class="tag v-failed">SPOF</span>' : "") +
           (d.guarded_in_code === false ?
             ' · <span class="tag v-degraded">UNGUARDED</span>' : "") + "</span>" +
           '<span class="grow"></span>' +
-          '<button class="btn primary" data-aegis-combine="' +
-          aegisEsc(d.combine_path) + '" data-svc="' + aegisEsc(d.host) + "-" +
-          aegisEsc(d.port) + '">Watch together</button></div>';
+          '<button class="btn primary" data-atandra-combine="' +
+          atandraEsc(d.combine_path) + '" data-svc="' + atandraEsc(d.host) + "-" +
+          atandraEsc(d.port) + '">Watch together</button></div>';
       }).join("") +
       '<div class="hint" style="margin-top:6px">Watching together joins both logs ' +
       "into one story per request - a downstream failure stops looking like this " +
@@ -3096,36 +3096,36 @@
 
   function renderGaps(state) {
     var gaps = state.gaps || [];
-    aegisEl("aegisGaps").innerHTML = gaps.length ? gaps.map(function (g) {
-      return '<div class="gap"><div class="k">' + aegisEsc(g.kind) +
-        '</div><div class="w">' + aegisEsc(g.what_to_add) +
-        '</div><div class="m">' + aegisEsc(g.measured) + "</div></div>";
+    atandraEl("atandraGaps").innerHTML = gaps.length ? gaps.map(function (g) {
+      return '<div class="gap"><div class="k">' + atandraEsc(g.kind) +
+        '</div><div class="w">' + atandraEsc(g.what_to_add) +
+        '</div><div class="m">' + atandraEsc(g.measured) + "</div></div>";
     }).join("") :
     '<div class="hint" style="padding:4px 0;">No gaps - everything claimed was grounded.</div>';
   }
 
-  var AEGIS_PANELS = ["aegisRunsPanel", "aegisIncidentsPanel",
-                      "aegisImprovePanel", "aegisSpecPanel", "dataPanel"];
+  var ATANDRA_PANELS = ["atandraRunsPanel", "atandraIncidentsPanel",
+                      "atandraImprovePanel", "atandraSpecPanel", "dataPanel"];
   // null = "not checked yet this page load" - distinct from false, so the FIRST
   // poll after a fresh load never counts as "just attached" even when something
   // was already attached before the page opened. Without this distinction, every
   // page load while a source is attached looked identical to a fresh attach and
   // silently redirected away from wherever the person actually navigated to -
   // most visibly, off the Sources page the instant they tried to use a button on it.
-  var aegisWasAttached = null;
+  var atandraWasAttached = null;
 
-  function setAegisAttached(on) {
-    AEGIS_PANELS.forEach(function (id) {
-      var node = aegisEl(id);
+  function setAtandraAttached(on) {
+    ATANDRA_PANELS.forEach(function (id) {
+      var node = atandraEl(id);
       if (node) node.hidden = !on;
     });
-    document.querySelectorAll("[data-aegis-empty]").forEach(function (node) {
+    document.querySelectorAll("[data-atandra-empty]").forEach(function (node) {
       node.hidden = on;
     });
   }
 
   function badge(id, count, show) {
-    var node = aegisEl(id);
+    var node = atandraEl(id);
     if (!node) return;
     node.hidden = !show || !count;
     node.textContent = count;
@@ -3135,36 +3135,36 @@
     // The provider pill was removed from the header at the user's request.
     // Kept as a no-op so callers stay valid; the paid/free state still shows
     // in Settings where spend decisions are actually made.
-    var pill = aegisEl("profilePill");
+    var pill = atandraEl("profilePill");
     if (pill) pill.hidden = true;
   }
 
-  function aegisRefresh() {
-    fetch("api/aegis/state").then(function (r) { return r.json(); })
+  function atandraRefresh() {
+    fetch("api/atandra/state").then(function (r) { return r.json(); })
       .then(function (state) {
         if (!state.attached) {
-          setAegisAttached(false);
-          var strip = aegisEl("overviewQuality");
+          setAtandraAttached(false);
+          var strip = atandraEl("overviewQuality");
           if (strip) strip.hidden = true;
-          var panel = aegisEl("dataPanel");
+          var panel = atandraEl("dataPanel");
           if (panel) panel.hidden = true;
-          aegisWasAttached = false;
+          atandraWasAttached = false;
           badge("navRunsBadge", 0, false);
           badge("navIncBadge", 0, false);
           badge("navImpBadge", 0, false);
           return;
         }
-        setAegisAttached(true);
+        setAtandraAttached(true);
         // Landing: attaching from the Sources view carries you to Overview - but
-        // only on a REAL transition from not-attached to attached (aegisWasAttached
+        // only on a REAL transition from not-attached to attached (atandraWasAttached
         // === false, set above), never on the first poll of a fresh page load
-        // (aegisWasAttached === null), which cannot tell "just attached" apart
+        // (atandraWasAttached === null), which cannot tell "just attached" apart
         // from "was already attached before this page opened".
-        if (aegisWasAttached === false &&
+        if (atandraWasAttached === false &&
             (location.hash === "#/settings" || location.hash === "")) {
           location.hash = "#/overview";
         }
-        aegisWasAttached = true;
+        atandraWasAttached = true;
         renderFunnel(state);
         renderVerdicts(state);
         renderIncidents(state);
@@ -3182,9 +3182,9 @@
         renderFlowGraph(state);
         renderTemplates(state);
         renderBaselines(state);
-        var dataPanel = aegisEl("dataPanel");
+        var dataPanel = atandraEl("dataPanel");
         if (dataPanel) dataPanel.hidden = false;
-        window.__aegisProject = state.project || "";
+        window.__atandraProject = state.project || "";
         var hollow = (state.verdicts || []).filter(function (v) {
           return v.verdict === "hollow" || v.verdict === "failed";
         }).length;
@@ -3195,67 +3195,67 @@
         badge("navIncBadge", open, true);
         badge("navImpBadge", (state.gaps || []).length, true);
       })
-      .catch(function () { setAegisAttached(false); });
+      .catch(function () { setAtandraAttached(false); });
   }
 
   document.addEventListener("click", function (event) {
     // "Open INC-x" from the brief or the feed: land on the Incidents tab with
     // THAT incident already expanded and scrolled to. Navigating to the list
     // and leaving the reader to find it again is the gap this closes.
-    var goto = event.target.closest("[data-aegis-goto]");
+    var goto = event.target.closest("[data-atandra-goto]");
     if (goto) {
-      var wanted = goto.getAttribute("data-aegis-goto");
-      aegisOpen[wanted] = true;
-      aegisRefresh();
+      var wanted = goto.getAttribute("data-atandra-goto");
+      atandraOpen[wanted] = true;
+      atandraRefresh();
       setTimeout(function () {
-        var card = document.querySelector('[data-aegis-toggle="' + wanted + '"]');
+        var card = document.querySelector('[data-atandra-toggle="' + wanted + '"]');
         if (card && card.scrollIntoView) {
           card.scrollIntoView({ block: "center", behavior: "smooth" });
         }
       }, 160);
       return;  // the href still carries the hash change
     }
-    var toggle = event.target.closest("[data-aegis-toggle]");
+    var toggle = event.target.closest("[data-atandra-toggle]");
     if (toggle) {
-      var id = toggle.getAttribute("data-aegis-toggle");
-      aegisOpen[id] = !aegisOpen[id];
-      aegisRefresh();
+      var id = toggle.getAttribute("data-atandra-toggle");
+      atandraOpen[id] = !atandraOpen[id];
+      atandraRefresh();
       return;
     }
-    var mute = event.target.closest("[data-aegis-mute]");
+    var mute = event.target.closest("[data-atandra-mute]");
     if (mute) {
       var undo = !!mute.getAttribute("data-muted");
       mute.disabled = true;
-      fetch("api/aegis/suppress", {
+      fetch("api/atandra/suppress", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template_id: mute.getAttribute("data-aegis-mute"),
+        body: JSON.stringify({ template_id: mute.getAttribute("data-atandra-mute"),
                                undo: undo }),
-      }).then(function () { aegisRefresh(); });
+      }).then(function () { atandraRefresh(); });
       return;
     }
-    var suggest = event.target.closest("[data-aegis-suggest]");
+    var suggest = event.target.closest("[data-atandra-suggest]");
     if (suggest) {
       suggest.disabled = true;
       suggest.textContent = "attaching…";
       fetch("api/attach", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: suggest.getAttribute("data-aegis-suggest") }),
-      }).then(function () { location.hash = "#/overview"; aegisRefresh(); })
+        body: JSON.stringify({ path: suggest.getAttribute("data-atandra-suggest") }),
+      }).then(function () { location.hash = "#/overview"; atandraRefresh(); })
         .catch(function () { suggest.textContent = "failed"; });
       return;
     }
-    var combine = event.target.closest("[data-aegis-combine]");
+    var combine = event.target.closest("[data-atandra-combine]");
     if (combine) {
       combine.disabled = true;
       combine.textContent = "joining…";
-      fetch("api/aegis/combine", {
+      fetch("api/atandra/combine", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: combine.getAttribute("data-aegis-combine"),
+        body: JSON.stringify({ path: combine.getAttribute("data-atandra-combine"),
                                service: combine.getAttribute("data-svc") }),
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
           combine.textContent = reply.ok ? "watching ✓" : (reply.detail || "failed");
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function () { combine.textContent = "failed"; });
       return;
@@ -3270,7 +3270,7 @@
       svcBtn.disabled = true;
       var was = svcBtn.textContent;
       svcBtn.textContent = "looking…";
-      fetch("api/aegis/provider/services", {
+      fetch("api/atandra/provider/services", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: svcName }),
       }).then(function (r) { return r.json(); })
@@ -3280,26 +3280,26 @@
           box.hidden = false;
           if (!rep.ok || !(rep.services || []).length) {
             box.innerHTML = '<div class="hint">' +
-              aegisEsc(rep.detail || "no services found in the last 6 hours") +
+              atandraEsc(rep.detail || "no services found in the last 6 hours") +
               "</div>";
             connPickerHtml[svcName] = box.innerHTML;
             return;
           }
           box.innerHTML = '<div class="hint" style="margin:10px 0 7px">' +
-            "Which service should Aegis watch? " +
-            aegisEsc(rep.services.length) + " found in the last 6 hours.</div>" +
+            "Which service should Atandra watch? " +
+            atandraEsc(rep.services.length) + " found in the last 6 hours.</div>" +
             rep.services.map(function (sv) {
               return '<button class="btn ghost conn-svc" data-conn-pick="' +
-                aegisEsc(svcName) + "|" + aegisEsc(sv.name) + '">' +
-                aegisEsc(sv.name) +
-                (sv.env ? ' <span class="rec-env">' + aegisEsc(sv.env) + "</span>" : "") +
-                ' <span class="hint">' + aegisEsc(sv.records) + "</span></button>";
+                atandraEsc(svcName) + "|" + atandraEsc(sv.name) + '">' +
+                atandraEsc(sv.name) +
+                (sv.env ? ' <span class="rec-env">' + atandraEsc(sv.env) + "</span>" : "") +
+                ' <span class="hint">' + atandraEsc(sv.records) + "</span></button>";
             }).join("") +
             // The escape hatch, kept with the choices rather than as a
             // separate button: sometimes you genuinely want the whole backend.
             '<button class="btn ghost conn-svc" data-conn-pick="' +
-            aegisEsc(svcName) + '|">Everything' +
-            ' <span class="hint">all ' + aegisEsc(rep.services.length) +
+            atandraEsc(svcName) + '|">Everything' +
+            ' <span class="hint">all ' + atandraEsc(rep.services.length) +
             "</span></button>";
           connPickerHtml[svcName] = box.innerHTML;
         })
@@ -3310,13 +3310,13 @@
     if (pick) {
       var parts = pick.getAttribute("data-conn-pick").split("|");
       pick.disabled = true; pick.textContent = "starting…";
-      fetch("api/aegis/provider/stream", {
+      fetch("api/atandra/provider/stream", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: parts[0], service: parts[1] }),
       }).then(function (r) { return r.json(); })
         .then(function () {
           delete connPickerHtml[parts[0]];
-          refreshConnectors(); aegisRefresh();
+          refreshConnectors(); atandraRefresh();
         })
         .catch(function () { pick.disabled = false; });
       return;
@@ -3329,12 +3329,12 @@
       var stopping = action === "stream" && connBtn.textContent.trim() === "Stop";
       connBtn.disabled = true;
       connBtn.textContent = action === "check" ? "testing…" : "…";
-      fetch("api/aegis/provider/" + action, {
+      fetch("api/atandra/provider/" + action, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: stopping ? "" : connName }),
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
-          var msg = aegisEl("connMsg");
+          var msg = atandraEl("connMsg");
           if (msg) msg.textContent = reply.ok ?
             // reply.detail now names the services and environments the sample
             // came from - a bare count could not tell prod from UAT.
@@ -3344,69 +3344,69 @@
               : "") :
             (connName + ": " + (reply.detail || "failed"));
           refreshConnectors();
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function () { refreshConnectors(); });
       return;
     }
-    var fix = event.target.closest("[data-aegis-fix]");
+    var fix = event.target.closest("[data-atandra-fix]");
     if (fix) {
-      var fixId = fix.getAttribute("data-aegis-fix");
-      var repoInput = document.querySelector('[data-aegis-repo="' + fixId + '"]');
+      var fixId = fix.getAttribute("data-atandra-fix");
+      var repoInput = document.querySelector('[data-atandra-repo="' + fixId + '"]');
       var repoPath = repoInput ? repoInput.value.trim() : "";
-      aegisRepoDraft[fixId] = repoPath;
+      atandraRepoDraft[fixId] = repoPath;
       if (!repoPath) {
-        aegisFixOut[fixId] = { ok: false, text: "give the repo path first" };
-        aegisRefresh();
+        atandraFixOut[fixId] = { ok: false, text: "give the repo path first" };
+        atandraRefresh();
         return;
       }
-      aegisFixBusy[fixId] = true;
-      aegisRefresh();
-      fetch("api/aegis/remediate", {
+      atandraFixBusy[fixId] = true;
+      atandraRefresh();
+      fetch("api/atandra/remediate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ incident_id: fixId, repo_path: repoPath }),
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
-          aegisFixBusy[fixId] = false;
-          aegisFixOut[fixId] = { ok: reply.ok, gaps: reply.gaps,
+          atandraFixBusy[fixId] = false;
+          atandraFixOut[fixId] = { ok: reply.ok, gaps: reply.gaps,
             text: (reply.status ? reply.status.toUpperCase() + " - " : "") +
                   reply.detail + (reply.bundle ? "\nbundle: " + reply.bundle : "") };
           // Pull the bundle in right away rather than leaving a second
           // "View full proposal" click between the person and the thing
           // they just asked for. The explanation of what the patch does -
-          // and the choice of applying it yourself or letting Aegis do it -
+          // and the choice of applying it yourself or letting Atandra do it -
           // both live in that block, so waiting for another click hides the
           // only part of this that is actually a decision.
           if (reply.ok) {
-            fetch("api/aegis/proposal/" + fixId, { method: "POST" })
+            fetch("api/atandra/proposal/" + fixId, { method: "POST" })
               .then(function (r) { return r.json(); })
-              .then(function (bundle) { aegisProposal[fixId] = bundle; aegisRefresh(); })
-              .catch(function () { aegisRefresh(); });
+              .then(function (bundle) { atandraProposal[fixId] = bundle; atandraRefresh(); })
+              .catch(function () { atandraRefresh(); });
           } else {
-            aegisRefresh();
+            atandraRefresh();
           }
         })
         .catch(function () {
-          aegisFixBusy[fixId] = false;
-          aegisFixOut[fixId] = { ok: false, text: "request failed" };
-          aegisRefresh();
+          atandraFixBusy[fixId] = false;
+          atandraFixOut[fixId] = { ok: false, text: "request failed" };
+          atandraRefresh();
         });
       return;
     }
-    var propBtn = event.target.closest("[data-aegis-proposal]");
+    var propBtn = event.target.closest("[data-atandra-proposal]");
     if (propBtn) {
-      var propId = propBtn.getAttribute("data-aegis-proposal");
-      fetch("api/aegis/proposal/" + propId, { method: "POST" })
+      var propId = propBtn.getAttribute("data-atandra-proposal");
+      fetch("api/atandra/proposal/" + propId, { method: "POST" })
         .then(function (r) { return r.json(); })
-        .then(function (reply) { aegisProposal[propId] = reply; aegisRefresh(); })
+        .then(function (reply) { atandraProposal[propId] = reply; atandraRefresh(); })
         .catch(function () {});
       return;
     }
-    var copyBtn = event.target.closest("[data-aegis-copy-patch]");
+    var copyBtn = event.target.closest("[data-atandra-copy-patch]");
     if (copyBtn) {
-      var copyId = copyBtn.getAttribute("data-aegis-copy-patch");
-      var stored = aegisProposal[copyId];
+      var copyId = copyBtn.getAttribute("data-atandra-copy-patch");
+      var stored = atandraProposal[copyId];
       if (stored && stored.patch && navigator.clipboard) {
         navigator.clipboard.writeText(stored.patch).then(function () {
           copyBtn.textContent = "copied";
@@ -3414,7 +3414,7 @@
       }
       return;
     }
-    var applyBtn = event.target.closest("[data-aegis-apply-fast]");
+    var applyBtn = event.target.closest("[data-atandra-apply-fast]");
     if (applyBtn) {
       // Three checks, and the difference between them is what they cost -
       // see the buttons' comment. Fast runs the project's OWN tests, but only
@@ -3422,18 +3422,18 @@
       // code without spending anything.
       var withSuite = false;
       var withFast = true;
-      var applyId = applyBtn.getAttribute("data-aegis-apply-fast");
-      var applyRepo = (aegisRepoDraft[applyId] || savedRepo() || "").trim();
+      var applyId = applyBtn.getAttribute("data-atandra-apply-fast");
+      var applyRepo = (atandraRepoDraft[applyId] || savedRepo() || "").trim();
       if (!applyRepo) {
-        aegisApplyOut[applyId] = { ok: false, text: "set the repo path above first" };
-        aegisRefresh();
+        atandraApplyOut[applyId] = { ok: false, text: "set the repo path above first" };
+        atandraRefresh();
         return;
       }
       // Writing to someone's working tree is the one step here that is hard
       // to take back by accident, so it is asked plainly and once.
       if (!window.confirm(
           "Apply this fix to " + applyRepo + "?\n\n" +
-          "Aegis will edit the files, re-run its own reproducer to prove the " +
+          "Atandra will edit the files, re-run its own reproducer to prove the " +
           "fix landed, then run your project\u2019s own tests for the code it " +
           "changed.\n\n" +
           "It picks the test files that exercise that code, and of those only " +
@@ -3442,18 +3442,18 @@
           "it is the part that would actually catch this patch.\n\n" +
           "Anything it cannot verify, it reverts.\n\n" +
           "Nothing is committed - `git diff` shows the change.")) return;
-      aegisApplyBusy[applyId] = true;
-      aegisApplyOut[applyId] = { ok: false, busy: true,
+      atandraApplyBusy[applyId] = true;
+      atandraApplyOut[applyId] = { ok: false, busy: true,
         text: "applying, checking the reproducer, then the tests for this code\u2026" };
-      aegisRefresh();
-      fetch("api/aegis/apply-fix", {
+      atandraRefresh();
+      fetch("api/atandra/apply-fix", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ incident_id: applyId, repo_path: applyRepo,
                                run_tests: withSuite, fast_only: withFast }),
       }).then(function (r) { return r.json(); })
         .then(function (rep) {
-          aegisApplyBusy[applyId] = false;
-          aegisApplyOut[applyId] = {
+          atandraApplyBusy[applyId] = false;
+          atandraApplyOut[applyId] = {
             ok: !!rep.ok,
             text: rep.detail || (rep.ok ? "applied" : "apply failed"),
             files: rep.files || [],
@@ -3461,28 +3461,28 @@
             suite_output: (!rep.ok && rep.suite_output) ? rep.suite_output : "",
             backup_path: rep.ok ? (rep.backup_path || "") : "",
           };
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function (err) {
           // Restoring the button but saying nothing made a failed request
           // look exactly like a button that does nothing.
-          aegisApplyBusy[applyId] = false;
-          aegisApplyOut[applyId] = { ok: false,
+          atandraApplyBusy[applyId] = false;
+          atandraApplyOut[applyId] = { ok: false,
             text: "could not reach the agent: " + (err && err.message ? err.message : "request failed") };
-          aegisRefresh();
+          atandraRefresh();
         });
       return;
     }
-    var revertBtn = event.target.closest("[data-aegis-revert]");
+    var revertBtn = event.target.closest("[data-atandra-revert]");
     if (revertBtn) {
-      var revId = revertBtn.getAttribute("data-aegis-revert");
+      var revId = revertBtn.getAttribute("data-atandra-revert");
       revertBtn.disabled = true;
       revertBtn.textContent = "reverting\u2026";
-      fetch("api/aegis/revert-fix", {
+      fetch("api/atandra/revert-fix", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           incident_id: revId,
-          repo_path: (aegisRepoDraft[revId] || savedRepo() || "").trim(),
+          repo_path: (atandraRepoDraft[revId] || savedRepo() || "").trim(),
           backup_path: revertBtn.getAttribute("data-backup"),
           files: (revertBtn.getAttribute("data-files") || "").split("|")
                    .filter(Boolean),
@@ -3491,95 +3491,95 @@
         .then(function (rep) {
           // Same state-not-DOM rule as apply: the refresh below re-renders
           // this whole card, so anything written into it directly is lost.
-          aegisApplyOut[revId] = { ok: !!rep.ok,
+          atandraApplyOut[revId] = { ok: !!rep.ok,
             text: rep.detail || (rep.ok ? "reverted" : "revert failed") };
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function (err) {
-          aegisApplyOut[revId] = { ok: false,
+          atandraApplyOut[revId] = { ok: false,
             text: "could not reach the agent: " +
                   (err && err.message ? err.message : "request failed") };
-          aegisRefresh();
+          atandraRefresh();
         });
       return;
     }
-    var wipeBtn = event.target.closest("[data-aegis-wipe]");
+    var wipeBtn = event.target.closest("[data-atandra-wipe]");
     if (wipeBtn) {
-      var proj = wipeBtn.getAttribute("data-aegis-wipe");
+      var proj = wipeBtn.getAttribute("data-atandra-wipe");
       if (!window.confirm("Delete everything learned about \"" + proj +
           "\"? Baselines, incidents and memory are removed. Your log files are not touched.")) return;
-      fetch("api/aegis/wipe-project", {
+      fetch("api/atandra/wipe-project", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project: proj }),
       }).then(function (r) { return r.json(); })
-        .then(function () { refreshSuggestions(); aegisRefresh(); })
+        .then(function () { refreshSuggestions(); atandraRefresh(); })
         .catch(function () {});
       return;
     }
-    var outcomeBtn = event.target.closest("[data-aegis-outcome]");
+    var outcomeBtn = event.target.closest("[data-atandra-outcome]");
     if (outcomeBtn) {
-      var parts = outcomeBtn.getAttribute("data-aegis-outcome").split("|");
-      fetch("api/aegis/outcome", {
+      var parts = outcomeBtn.getAttribute("data-atandra-outcome").split("|");
+      fetch("api/atandra/outcome", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: parts[0], outcome: parts[1] }),
       }).then(function (r) { return r.json(); })
-        .then(function () { aegisRefresh(); })
+        .then(function () { atandraRefresh(); })
         .catch(function () {});
       return;
     }
-    var investigate = event.target.closest("[data-aegis-investigate]");
+    var investigate = event.target.closest("[data-atandra-investigate]");
     if (investigate) {
-      var invId = investigate.getAttribute("data-aegis-investigate");
-      aegisInvBusy[invId] = true;
-      aegisRefresh();
-      fetch("api/aegis/investigate/" + invId, { method: "POST" })
+      var invId = investigate.getAttribute("data-atandra-investigate");
+      atandraInvBusy[invId] = true;
+      atandraRefresh();
+      fetch("api/atandra/investigate/" + invId, { method: "POST" })
         .then(function (r) { return r.json(); })
-        .then(function () { aegisInvBusy[invId] = false; aegisRefresh(); })
-        .catch(function () { aegisInvBusy[invId] = false; aegisRefresh(); });
+        .then(function () { atandraInvBusy[invId] = false; atandraRefresh(); })
+        .catch(function () { atandraInvBusy[invId] = false; atandraRefresh(); });
       return;
     }
-    var explain = event.target.closest("[data-aegis-explain]");
+    var explain = event.target.closest("[data-atandra-explain]");
     if (explain) {
-      var incId = explain.getAttribute("data-aegis-explain");
-      aegisBusy[incId] = true;
-      aegisRefresh();
-      fetch("api/aegis/explain/" + incId, { method: "POST" })
+      var incId = explain.getAttribute("data-atandra-explain");
+      atandraBusy[incId] = true;
+      atandraRefresh();
+      fetch("api/atandra/explain/" + incId, { method: "POST" })
         .then(function (r) { return r.json(); })
-        .then(function () { aegisBusy[incId] = false; aegisRefresh(); })
-        .catch(function () { aegisBusy[incId] = false; aegisRefresh(); });
+        .then(function () { atandraBusy[incId] = false; atandraRefresh(); })
+        .catch(function () { atandraBusy[incId] = false; atandraRefresh(); });
     }
   });
 
   function savedRepo() {
-    try { return localStorage.getItem("liq.repo." + (window.__aegisProject || "")) || ""; }
+    try { return localStorage.getItem("liq.repo." + (window.__atandraProject || "")) || ""; }
     catch (err) { return ""; }
   }
 
   document.addEventListener("input", function (event) {
-    var repo = event.target.closest("[data-aegis-repo]");
+    var repo = event.target.closest("[data-atandra-repo]");
     if (!repo) return;
-    aegisRepoDraft[repo.getAttribute("data-aegis-repo")] = repo.value;
-    try { localStorage.setItem("liq.repo." + (window.__aegisProject || ""), repo.value); }
+    atandraRepoDraft[repo.getAttribute("data-atandra-repo")] = repo.value;
+    try { localStorage.setItem("liq.repo." + (window.__atandraProject || ""), repo.value); }
     catch (err) { /* private mode - drafts just don't persist */ }
   });
 
-  var connKind = aegisEl("connKind");
+  var connKind = atandraEl("connKind");
   if (connKind) {
     connKind.addEventListener("change", function () {
-      var target = aegisEl("connTarget");
-      var hint = aegisEl("connHint");
+      var target = atandraEl("connTarget");
+      var hint = atandraEl("connHint");
       var kind = connKind.value;
       // Opik refuses list('trace') without a project, so ask for it here
       // rather than saving a connector that fails on every query.
-      var projectField = aegisEl("connProject");
+      var projectField = atandraEl("connProject");
       if (projectField) projectField.hidden = (kind !== "opik-mcp");
       // A server we have no preset for needs its tool named and its
       // credentials passed; smuggling the tool through the API-key box as
       // "tool:xyz" was a workaround, not an interface.
-      var toolField = aegisEl("connTool");
-      var envField = aegisEl("connEnv");
+      var toolField = atandraEl("connTool");
+      var envField = atandraEl("connEnv");
       if (toolField) toolField.hidden = (kind !== "mcp");
       if (envField) envField.hidden = (kind !== "mcp");
       if (kind === "signoz") {
@@ -3604,23 +3604,23 @@
     });
   }
 
-  var cgBuild = aegisEl("cgBuild");
+  var cgBuild = atandraEl("cgBuild");
   if (cgBuild) {
     cgBuild.addEventListener("click", function () {
       if (!window.confirm("Build a code graph for this repo?\n\nThis runs " +
           "the CodeGraph CLI, which creates a .codegraph/ folder INSIDE the " +
-          "repository. Aegis itself never writes there. It can take a few " +
+          "repository. Atandra itself never writes there. It can take a few " +
           "minutes on a large codebase.")) return;
       cgBuild.disabled = true; cgBuild.textContent = "building…";
-      fetch("api/aegis/build-code-graph", {
+      fetch("api/atandra/build-code-graph", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: "{}",
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
           cgBuild.disabled = false; cgBuild.textContent = "Build code graph";
-          var msg = aegisEl("cgMsg");
+          var msg = atandraEl("cgMsg");
           if (msg && !reply.ok) msg.textContent = reply.detail || "failed";
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function () {
           cgBuild.disabled = false; cgBuild.textContent = "Build code graph";
@@ -3628,21 +3628,21 @@
     });
   }
 
-  var undBtn = aegisEl("undBtn");
+  var undBtn = atandraEl("undBtn");
   if (undBtn) {
     undBtn.addEventListener("click", function () {
       undBtn.disabled = true; undBtn.textContent = "writing…";
-      fetch("api/aegis/understand", {
+      fetch("api/atandra/understand", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ force: true }),
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
           undBtn.disabled = false; undBtn.textContent = "Generate brief";
-          var out = aegisEl("undOut");
+          var out = atandraEl("undOut");
           if (reply.ok && out) { out.hidden = false; out.textContent = reply.brief; }
           else if (out) { out.hidden = false; out.textContent = reply.detail || "failed"; }
-          aegisRefresh();
+          atandraRefresh();
         })
         .catch(function () {
           undBtn.disabled = false; undBtn.textContent = "Generate brief";
@@ -3650,13 +3650,13 @@
     });
   }
 
-  var connAdd = aegisEl("connAdd");
+  var connAdd = atandraEl("connAdd");
   if (connAdd) {
     connAdd.addEventListener("click", function () {
-      var kind = aegisEl("connKind").value;
-      var name = aegisEl("connName").value.trim();
-      var target = aegisEl("connTarget").value.trim();
-      var key = aegisEl("connKey").value.trim();
+      var kind = atandraEl("connKind").value;
+      var name = atandraEl("connName").value.trim();
+      var target = atandraEl("connTarget").value.trim();
+      var key = atandraEl("connKey").value.trim();
       var entry = { name: name, kind: kind === "signoz" ? "signoz" : "mcp" };
       if (kind === "signoz") {
         entry.base_url = target;
@@ -3667,15 +3667,15 @@
       } else if (kind === "opik-mcp") {
         entry.preset = "opik-mcp";
         entry.env = { OPIK_WORKSPACE: target || "default", OPIK_API_KEY: key };
-        var project = aegisEl("connProject");
+        var project = atandraEl("connProject");
         entry.project_name = project ? project.value.trim() : "";
       } else {
         entry.command = target.split(/\s+/).filter(Boolean);
-        var toolInput = aegisEl("connTool");
+        var toolInput = atandraEl("connTool");
         var named = toolInput ? toolInput.value.trim() : "";
         entry.logs_tool = named ||
           (key.indexOf("tool:") === 0 ? key.slice(5) : "");
-        var envInput = aegisEl("connEnv");
+        var envInput = atandraEl("connEnv");
         var envText = envInput ? envInput.value.trim() : "";
         if (envText) {
           entry.env = {};
@@ -3685,32 +3685,32 @@
           });
         }
       }
-      fetch("api/aegis/provider/add", {
+      fetch("api/atandra/provider/add", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entry),
       }).then(function (r) { return r.json(); })
         .then(function (reply) {
-          aegisEl("connMsg").textContent = reply.ok ?
+          atandraEl("connMsg").textContent = reply.ok ?
             "added - press Test to verify it answers" : reply.detail;
           if (reply.ok) {
-            aegisEl("connName").value = "";
-            aegisEl("connTarget").value = "";
-            aegisEl("connKey").value = "";
+            atandraEl("connName").value = "";
+            atandraEl("connTarget").value = "";
+            atandraEl("connKey").value = "";
           }
           refreshConnectors();
         });
     });
   }
 
-  var anaBtn = aegisEl("anaBtn");
+  var anaBtn = atandraEl("anaBtn");
   if (anaBtn) anaBtn.addEventListener("click", function () {
-    var repo = aegisEl("anaRepo").value.trim();
-    var msg = aegisEl("anaMsg");
+    var repo = atandraEl("anaRepo").value.trim();
+    var msg = atandraEl("anaMsg");
     if (!repo) { msg.textContent = "give the repo path"; return; }
-    try { localStorage.setItem("liq.repo." + (window.__aegisProject || ""), repo); }
+    try { localStorage.setItem("liq.repo." + (window.__atandraProject || ""), repo); }
     catch (err) {}
     anaBtn.disabled = true; anaBtn.textContent = "reading…";
-    fetch("api/aegis/analyze", {
+    fetch("api/atandra/analyze", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ repo_path: repo }),
     }).then(function (r) { return r.json(); })
@@ -3718,7 +3718,7 @@
         anaBtn.disabled = false; anaBtn.textContent = "Analyze";
         if (!rep.ok) { msg.textContent = rep.detail; return; }
         msg.textContent = "";
-        aegisEl("anaOut").innerHTML =
+        atandraEl("anaOut").innerHTML =
           '<div class="row" style="gap:16px;flex-wrap:wrap">' +
           "<span><b>" + rep.files + "</b> <span class='faint'>files</span></span>" +
           "<span><b>" + rep.entrypoints + "</b> <span class='faint'>entrypoints</span></span>" +
@@ -3727,22 +3727,22 @@
           (rep.unguarded ? '<span class="tag v-degraded">' + rep.unguarded +
             " UNGUARDED CALL(S)</span>" : '<span class="tag v-achieved">all guarded</span>') +
           "</div>";
-        aegisRefresh();
+        atandraRefresh();
         // Analyzing and then NOT writing the brief leaves the facts unread:
         // everything downstream - Explain, Investigate, Propose fix - takes
         // the brief, so the second step always wanted doing. One button,
         // both steps; the brief is cached, so a re-analyze that changed
         // nothing costs no model call.
         msg.textContent = "writing the project brief…";
-        fetch("api/aegis/understand", {
+        fetch("api/atandra/understand", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
         }).then(function (r) { return r.json(); })
           .then(function (brief) {
             msg.textContent = brief.ok ? "" : (brief.detail || "");
-            var out = aegisEl("undOut");
+            var out = atandraEl("undOut");
             if (brief.ok && out) { out.hidden = false; out.textContent = brief.brief; }
-            aegisRefresh();
+            atandraRefresh();
           })
           .catch(function () { msg.textContent = ""; });
       })
@@ -3750,46 +3750,46 @@
                            msg.textContent = "request failed"; });
   });
 
-  var simBtn = aegisEl("simBtn");
+  var simBtn = atandraEl("simBtn");
   document.addEventListener("click", function (event) {
     var choice = event.target.closest("[data-sim]");
     if (!choice) return;
     var picked = choice.getAttribute("data-sim");
-    aegisEl("simTarget").value = picked;
+    atandraEl("simTarget").value = picked;
     runSimulation(picked);
   });
   if (simBtn) simBtn.addEventListener("click", function () {
-    runSimulation(aegisEl("simTarget").value.trim());
+    runSimulation(atandraEl("simTarget").value.trim());
   });
   function runSimulation(target) {
-    var out = aegisEl("simOut");
+    var out = atandraEl("simOut");
     if (!target) return;
     simBtn.disabled = true;
     // Saying what is being predicted, for which target, beats a dead button.
-    out.innerHTML = '<div class="hint">predicting what a ' + aegisEsc(target) +
+    out.innerHTML = '<div class="hint">predicting what a ' + atandraEsc(target) +
       " failure would do\u2026</div>";
-    fetch("api/aegis/simulate", {
+    fetch("api/atandra/simulate", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: target }),
     }).then(function (r) { return r.json(); })
       .then(function (rep) {
         simBtn.disabled = false;
-        if (!rep.ok) { out.innerHTML = '<div class="hint">' + aegisEsc(rep.detail) + "</div>"; return; }
+        if (!rep.ok) { out.innerHTML = '<div class="hint">' + atandraEsc(rep.detail) + "</div>"; return; }
         var html = "";
         if (rep.impact_zone && rep.impact_zone.length)
           html += '<div class="note-line"><b>impact zone:</b> ' +
-                  rep.impact_zone.map(aegisEsc).join(" · ") + "</div>";
+                  rep.impact_zone.map(atandraEsc).join(" · ") + "</div>";
         (rep.predictions || []).forEach(function (p) {
           var cls = p.outcome.indexOf("fail") >= 0 ? "v-failed" :
                     p.outcome.indexOf("degrad") >= 0 ? "v-degraded" : "v-hollow";
           html += '<div style="margin:8px 0"><span class="tag ' + cls + '">' +
-                  aegisEsc(p.outcome.toUpperCase()) + "</span> " +
-                  '<span class="muted">' + aegisEsc(p.because) + "</span></div>";
+                  atandraEsc(p.outcome.toUpperCase()) + "</span> " +
+                  '<span class="muted">' + atandraEsc(p.because) + "</span></div>";
         });
         (rep.basis || []).forEach(function (b) {
-          html += '<div class="hint">· ' + aegisEsc(b) + "</div>"; });
+          html += '<div class="hint">· ' + atandraEsc(b) + "</div>"; });
         (rep.gaps || []).forEach(function (g) {
-          html += '<div class="hint faint">△ ' + aegisEsc(g) + "</div>"; });
+          html += '<div class="hint faint">△ ' + atandraEsc(g) + "</div>"; });
         out.innerHTML = html;
       })
       .catch(function () { simBtn.disabled = false; });
@@ -3800,21 +3800,21 @@
   setInterval(refreshConnectors, 8000);
   setInterval(refreshSuggestions, 15000);
 
-  aegisEl("aegisMarkBtn").addEventListener("click", function () {
-    var btn = aegisEl("aegisMarkBtn");
+  atandraEl("atandraMarkBtn").addEventListener("click", function () {
+    var btn = atandraEl("atandraMarkBtn");
     btn.disabled = true;
     btn.textContent = "asking the model…";
-    fetch("api/aegis/mark-purpose", { method: "POST" })
+    fetch("api/atandra/mark-purpose", { method: "POST" })
       .then(function (r) { return r.json(); })
       .then(function () {
         btn.textContent = "Mark purpose steps (1 model call)";
         btn.disabled = false;
-        aegisRefresh();
+        atandraRefresh();
       });
   });
 
-  aegisRefresh();
-  setInterval(aegisRefresh, 3000);
+  atandraRefresh();
+  setInterval(atandraRefresh, 3000);
 })();
 </script>
 <script>
@@ -3884,24 +3884,24 @@
 
   function uxPoll() {
     // A source is EITHER a local log file (v1's runtime) OR a connector
-    // streaming from a backend (Aegis). Asking only v1 meant a working
+    // streaming from a backend (Atandra). Asking only v1 meant a working
     // connector - already ingesting - still showed "Watch a project" and
     // Events: 0, because v1's runtime has never heard of a provider.
     Promise.all([
       fetch("api/state").then(function (r) { return r.json(); })
         .catch(function () { return {}; }),
-      fetch("api/aegis/state").then(function (r) { return r.json(); })
+      fetch("api/atandra/state").then(function (r) { return r.json(); })
         .catch(function () { return {}; }),
     ]).then(function (both) {
       var source = (both[0].state || {}).source || {};
-      var aegis = both[1] || {};
-      // Aegis now says outright WHAT it is reading - file, port or connector -
-      // instead of the UI inferring it. The old code read aegis.streaming_from,
-      // which /api/aegis/state never returned (it lives on the providers
+      var atandra = both[1] || {};
+      // Atandra now says outright WHAT it is reading - file, port or connector -
+      // instead of the UI inferring it. The old code read atandra.streaming_from,
+      // which /api/atandra/state never returned (it lives on the providers
       // payload), so a live connector never registered as streaming and the
       // chip kept showing whatever file v1 had seen last, long after the source
       // had changed.
-      var desc = aegis.source || {};
+      var desc = atandra.source || {};
       var watchingFile = source.type && source.type !== "idle";
       var label, attached;
       if (desc.kind === "connector") {

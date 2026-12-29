@@ -31,9 +31,9 @@ const impacts: Record<string, string> = {
   save_purpose: "Changes how future runs are judged.",
   build_code_graph: "Runs CodeGraph in the selected repository to build its index.",
   provider_remove: "Removes the connector configuration and stops it if active.",
-  repo_add: "A local folder is read where it is. A git URL is cloned into Aegis's own folder, so your copies are never touched. Read-only unless you allow writing.",
-  repo_update: "Pulls the latest commits into Aegis's clone. A local folder is always read as it is.",
-  repo_remove: "Forgets the repository. Aegis deletes only its own clone, never a folder you added.",
+  repo_add: "A local folder is read where it is. A git URL is cloned into Atandra's own folder, so your copies are never touched. Read-only unless you allow writing.",
+  repo_update: "Pulls the latest commits into Atandra's clone. A local folder is always read as it is.",
+  repo_remove: "Forgets the repository. Atandra deletes only its own clone, never a folder you added.",
   repo_settings: "Which Python runs this repository's code when a fix is checked, and whether Apply patch may write into it. Leave Python blank to find a virtualenv inside the repository.",
   connector_add: "Saves the connector on the server. Its secret is kept in an owner-only file and is never shown again. An MCP connector runs the command shown in the review.",
   wipe_project: "Permanently deletes stored analysis for this project. The source log stays on disk.",
@@ -184,7 +184,7 @@ export function ActionDialog({ operation, defaults, close }: { operation: string
           onChange={(e) => { setPushEdited(true); update(e.target.value); }} />
         <span className="muted">{pushTarget(values.repo_id || snapshot.repositories[0])
           ? "Pre-filled with this repository's last push target. Change it to push somewhere else."
-          : "No push target yet - enter the repository to push the fix branch to."} Aegis remembers it for next time.</span>
+          : "No push target yet - enter the repository to push the fix branch to."} Atandra remembers it for next time.</span>
       </label>;
       if (property.type === "boolean") return <label className="checkbox" key={key}><input type="checkbox" checked={Boolean(values[key])} onChange={(e) => update(e.target.checked)} />{labelFor(key)}</label>;
       const choices = options[key] || property.enum;

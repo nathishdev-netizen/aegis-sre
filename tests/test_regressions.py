@@ -498,9 +498,9 @@ def test_port_click_prefers_the_apps_own_log_file():
         _sources.best_log_file_for_pid = original
 
 
-def test_picking_a_port_attaches_aegis_too_not_just_v1():
-    """Aegis follows v1's source, and it was told only from /api/attach. The UI
-    attaches by PORT, so every user who clicked a port left Aegis detached -
+def test_picking_a_port_attaches_atandra_too_not_just_v1():
+    """Atandra follows v1's source, and it was told only from /api/attach. The UI
+    attaches by PORT, so every user who clicked a port left Atandra detached -
     watching nothing, with no incidents and no error to explain why. Drives the
     real do_POST route, because a test that re-implements the route body would
     have passed against the broken version too."""
@@ -509,7 +509,7 @@ def test_picking_a_port_attaches_aegis_too_not_just_v1():
 
     told = []
 
-    class _FakeAegis:
+    class _FakeAtandra:
         def attach(self, path, project=None):
             told.append((path, project))
 
@@ -539,16 +539,16 @@ def test_picking_a_port_attaches_aegis_too_not_just_v1():
             pass
 
     _BODY = b'{"port": 8030}'
-    original_aegis, original_runtime = server._aegis, server.runtime
-    server._aegis = lambda: _FakeAegis()
+    original_atandra, original_runtime = server._atandra, server.runtime
+    server._atandra = lambda: _FakeAtandra()
     server.runtime = _FakeRuntime()
     try:
         _Handler().do_POST()
     finally:
-        server._aegis, server.runtime = original_aegis, original_runtime
+        server._atandra, server.runtime = original_atandra, original_runtime
 
     assert told == [("/tmp/picked.log", None)], (
-        f"picking a port did not tell Aegis its source: {told}")
+        f"picking a port did not tell Atandra its source: {told}")
 
 
 def test_the_wire_does_not_ship_the_whole_log_every_frame():
@@ -1267,7 +1267,7 @@ def test_a_connector_record_keeps_its_own_timestamp():
     Reading only the text left every provider-backed run with no time at all,
     so the Runs page showed "@ · 0s" on every verdict.
     """
-    from aegis.l2_normalization.normalizer import Normalizer
+    from atandra.l2_normalization.normalizer import Normalizer
 
     stamp = "2026-09-29T19:55:19.190251197Z"
     norm = Normalizer(service="proj")
@@ -1286,7 +1286,7 @@ def test_a_connector_record_keeps_its_own_timestamp():
 
 def test_an_iso_instant_is_measurable():
     """_seconds only understood a bare clock, so ISO instants returned None."""
-    from aegis.l4_understanding.flowspec import _seconds
+    from atandra.l4_understanding.flowspec import _seconds
 
     assert _seconds("2026-09-30T05:43:38.345687552Z") is not None
     assert _seconds("10:12:04") is not None
@@ -1308,8 +1308,8 @@ def test_a_run_is_measured_even_when_its_events_arrive_newest_first():
     Taking last-minus-first made every duration negative, so it clamped to
     0.0 and no connector run could be told fast from slow.
     """
-    from aegis.l4_understanding.conformance import ConformanceEngine
-    from aegis.server import _in_time_order
+    from atandra.l4_understanding.conformance import ConformanceEngine
+    from atandra.server import _in_time_order
 
     class _E:
         def __init__(self, ts):
@@ -1338,8 +1338,8 @@ def test_a_service_with_no_correlation_id_still_produces_runs():
     verdicts and no duration - it was invisible to the tool even though its
     log says plainly where each request begins and ends.
     """
-    from aegis.l2_normalization.normalizer import Normalizer
-    from aegis.l2_normalization.tracelinker import TraceLinker
+    from atandra.l2_normalization.normalizer import Normalizer
+    from atandra.l2_normalization.tracelinker import TraceLinker
 
     turn = [
         "12:46:27 INFO [api] /chat/sync request received thread='lead:L-1' chars=5",
@@ -1383,8 +1383,8 @@ def test_a_bare_clock_still_expires_an_idle_session():
     exactly ONE open session, that silently disabled correlation for the
     entire file.
     """
-    from aegis.l2_normalization.tracelinker import _epoch, TraceLinker
-    from aegis.contracts.events import Event
+    from atandra.l2_normalization.tracelinker import _epoch, TraceLinker
+    from atandra.contracts.events import Event
 
     assert _epoch("15:49:03") is not None, "a bare clock must be usable"
     assert _epoch("2026-09-30 15:49:03.163") is not None
@@ -1407,9 +1407,9 @@ def test_an_unkeyed_guess_cannot_swallow_the_whole_log():
     past a plausible size the guess has failed and must be abandoned rather
     than allowed to absorb the file.
     """
-    from aegis.l2_normalization.tracelinker import (
+    from atandra.l2_normalization.tracelinker import (
         TraceLinker, MAX_SYNTHETIC_EVENTS)
-    from aegis.contracts.events import Event
+    from atandra.contracts.events import Event
 
     linker = TraceLinker()
     linker.link(Event(id="o1", ts="10:00:00", service="s", level="INFO",
@@ -1429,7 +1429,7 @@ def test_two_hunks_cannot_delete_the_same_block():
     `try:` with no body; the file stopped parsing and it surfaced as a
     reproducer crash blamed on the test.
     """
-    from aegis.l8_action.gate import AutonomyGate
+    from atandra.l8_action.gate import AutonomyGate
 
     gate = AutonomyGate("T1")
     doubled = (
@@ -1457,7 +1457,7 @@ def test_a_patch_that_breaks_the_file_is_named_as_such():
     """
     import tempfile
     from pathlib import Path
-    from aegis.l8_action.runner import _first_unparsable
+    from atandra.l8_action.runner import _first_unparsable
 
     work = Path(tempfile.mkdtemp())
     target = work / "pkg" / "mod.py"
@@ -1480,7 +1480,7 @@ def test_a_rate_limit_waits_as_long_as_the_provider_asked():
     excerpts can exhaust a minute by itself, so the raw "HTTP Error 429"
     reached the user mid-demo.
     """
-    from aegis.l7_reasoning.router import _retry_after
+    from atandra.l7_reasoning.router import _retry_after
 
     class _WithHeader(Exception):
         headers = {"retry-after": "41.9"}
@@ -1509,7 +1509,7 @@ def test_a_patch_targets_the_raise_not_the_handler():
     """
     import tempfile
     from pathlib import Path
-    from aegis.l8_action.mapper import TraceToCodeMapper
+    from atandra.l8_action.mapper import TraceToCodeMapper
 
     repo = Path(tempfile.mkdtemp())
     (repo / "api.py").write_text(
@@ -1536,7 +1536,7 @@ def test_a_repo_path_that_does_not_match_the_traceback_is_named():
     """
     import tempfile
     from pathlib import Path
-    from aegis.l8_action.mapper import TraceToCodeMapper
+    from atandra.l8_action.mapper import TraceToCodeMapper
 
     real = Path(tempfile.mkdtemp())
     (real / "worker.py").write_text("def run():\n    raise ValueError('boom')\n")
@@ -1573,7 +1573,7 @@ def test_the_repo_field_starts_at_the_checkout_that_made_the_logs():
     """
     import tempfile
     from pathlib import Path
-    from aegis.server import _repo_root_from_evidence
+    from atandra.server import _repo_root_from_evidence
 
     repo = Path(tempfile.mkdtemp()) / "svc"
     (repo / "agents").mkdir(parents=True)
@@ -1609,10 +1609,10 @@ def test_a_stopped_incident_can_be_retried_without_deleting_files():
     import tempfile
     from pathlib import Path
     from unittest import mock
-    from aegis.l8_action import remediate
+    from atandra.l8_action import remediate
 
     home = Path(tempfile.mkdtemp())
-    with mock.patch.object(remediate, "AEGIS_HOME", home):
+    with mock.patch.object(remediate, "ATANDRA_HOME", home):
         path = remediate._attempts_path("proj", "INC-1")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(
@@ -1626,8 +1626,8 @@ def test_a_stopped_incident_can_be_retried_without_deleting_files():
         assert not state["stop_reason"]
 
     # And it is reachable from the app, not just the module.
-    from aegis.server import AegisApp
-    assert hasattr(AegisApp, "retry_fix"), (
+    from atandra.server import AtandraApp
+    assert hasattr(AtandraApp, "retry_fix"), (
         "no API reaches resume_auto_fix - the only way back is rm -rf")
 
 
@@ -1636,7 +1636,7 @@ def test_third_party_noise_cannot_open_an_incident_in_any_language():
     ABOVE a genuine failure. The filter covered Python vendor trees only,
     while the product claim is "any project".
     """
-    from aegis.l5_detection.detectors import _VENDOR_PATH
+    from atandra.l5_detection.detectors import _VENDOR_PATH
 
     vendor = (
         "/x/venv/lib/python3.11/site-packages/pydantic/_migration.py",
@@ -1664,7 +1664,7 @@ def test_a_business_key_correlates_a_run():
     job_id. None of those were recognised, so such a system produced NO runs
     whatsoever and nothing above L3 could see it.
     """
-    from aegis.l2_normalization.tracelinker import TraceLinker
+    from atandra.l2_normalization.tracelinker import TraceLinker
 
     linker = TraceLinker()
     for line, expected in (
@@ -1700,7 +1700,7 @@ def test_marking_too_many_steps_cannot_hide_a_hollow_run():
     The fix belongs in the prompt: a step present in nearly every run happens
     in the runs that FAILED too, so it cannot be what distinguishes success.
     """
-    from aegis.l4_understanding.flowspec import _SYNTH_PROMPT
+    from atandra.l4_understanding.flowspec import _SYNTH_PROMPT
 
     lowered = _SYNTH_PROMPT.lower()
     assert "presence" in lowered and "1.00" in _SYNTH_PROMPT, (
@@ -1722,13 +1722,13 @@ def test_marking_a_fix_keeps_the_numbers_to_judge_it_by():
     import tempfile
     import time
     from pathlib import Path
-    from aegis.server import AegisApp
+    from atandra.server import AtandraApp
 
     log = Path(tempfile.mkdtemp()) / "svc.log"
     log.write_text("".join(
         f"10:0{i // 6}:{i % 60:02d} ERROR svc: boom call=abc1234{i % 3} failed\n"
         for i in range(40)))
-    app = AegisApp()
+    app = AtandraApp()
     try:
         app.attach(str(log), "fixsnap")
         time.sleep(2)
@@ -1754,7 +1754,7 @@ def test_a_fix_that_did_not_hold_is_caught_by_recurrence():
     timing moving at all, so the measure that generalises is whether the
     incident's own templates fired again.
     """
-    from aegis.l6_correlation.verify import recurrence, MIN_BEFORE
+    from atandra.l6_correlation.verify import recurrence, MIN_BEFORE
 
     back = recurrence(["T-a"], {"T-a": 10}, {"T-a": 14})
     assert back["verdict"] == "recurred" and "4 more" in back["detail"]
@@ -1785,13 +1785,13 @@ def test_a_fix_that_stopped_holding_downgrades_itself():
     import tempfile
     import time
     from pathlib import Path
-    from aegis.server import AegisApp
+    from atandra.server import AtandraApp
 
     log = Path(tempfile.mkdtemp()) / "svc.log"
     log.write_text("".join(
         f"10:0{i // 6}:{i % 60:02d} ERROR svc: boom call=abc1234{i % 3} failed\n"
         for i in range(40)))
-    app = AegisApp()
+    app = AtandraApp()
     try:
         app.attach(str(log), "watchdown")
         time.sleep(2)
@@ -1859,7 +1859,7 @@ def test_the_documented_groq_key_is_enough_for_the_ask_box():
     """The README says GROQ_API_KEY is enough. For v1's ask box it was not.
 
     llm_available checked OPENAI_API_KEY only, so somebody who followed the
-    setup got a working Aegis and an ask box that silently fell back to
+    setup got a working Atandra and an ask box that silently fell back to
     keyword search - and told them to set a key the docs never mentioned.
     A Groq key against api.openai.com also fails on every call, so the base
     URL and model have to follow the key.
@@ -1906,8 +1906,8 @@ def test_minute_counts_do_not_wrap_at_midnight():
     though it never had."""
     import sqlite3
     import tempfile
-    from aegis.contracts.events import Event
-    from aegis.l3_storage.store import ProjectStore
+    from atandra.contracts.events import Event
+    from atandra.l3_storage.store import ProjectStore
 
     store = ProjectStore("wrapcheck", root=tempfile.mkdtemp())
     store.record_event(Event(id="1", ts="09:15:00", service="s", level="INFO",
@@ -1932,7 +1932,7 @@ def test_an_unreadable_log_is_reported_not_swallowed():
     it read nothing, or a monitoring tool silently stops monitoring."""
     import os
     import tempfile
-    from aegis.l1_ingestion.file_collector import FileCollector
+    from atandra.l1_ingestion.file_collector import FileCollector
 
     path = os.path.join(tempfile.mkdtemp(), "app.log")
     with open(path, "w") as handle:
@@ -1964,7 +1964,7 @@ def test_a_deleted_log_is_reported_not_silent():
     recorded reason that is indistinguishable from an idle service."""
     import os
     import tempfile
-    from aegis.l1_ingestion.file_collector import FileCollector
+    from atandra.l1_ingestion.file_collector import FileCollector
 
     path = os.path.join(tempfile.mkdtemp(), "gone.log")
     with open(path, "w") as handle:
@@ -1988,7 +1988,7 @@ def test_the_dashboard_resolves_its_api_against_its_own_path():
     from pathlib import Path
 
     page = (Path(__file__).resolve().parents[1]
-            / "aegis" / "web" / "index.html").read_text()
+            / "atandra" / "web" / "index.html").read_text()
 
     assert 'function api(' in page, "the base-path helper is gone"
 
@@ -2045,9 +2045,9 @@ if __name__ == "__main__":
 
 
 def test_a_daily_quota_is_not_waited_for():
-    """Groq's free tier allows 100 requests a DAY. Hitting it, Aegis slept
+    """Groq's free tier allows 100 requests a DAY. Hitting it, Atandra slept
     90s, retried, slept 90s again - holding the work lock, so every other click
-    answered "Aegis is busy" for three minutes, for a retry that could not
+    answered "Atandra is busy" for three minutes, for a retry that could not
     succeed. A daily limit fails at once; a per-minute one still waits."""
     import io
     import os
@@ -2055,8 +2055,8 @@ def test_a_daily_quota_is_not_waited_for():
     import time as _time
     import urllib.error
     from pathlib import Path
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
 
     def limited(body):
         def transport(url, headers, payload, timeout):

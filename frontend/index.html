@@ -8,7 +8,9 @@
     <meta name="description" content="Monitor live telemetry, investigate incidents, and review agent actions." />
     <title>Operations workspace</title>
     <script>
-      try { const theme = localStorage.getItem("aegis.theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch {}
+      // Settings saved under the product's old name ("aegis.*") carry over once.
+      try { for (const old of Object.keys(localStorage)) { if (old.startsWith("aegis.")) { const key = "atandra." + old.slice(6); if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old)); } } } catch {}
+      try { const theme = localStorage.getItem("atandra.theme"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; } catch {}
     </script>
   </head>
   <body>

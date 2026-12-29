@@ -1,0 +1,21 @@
+# Install:
+#   sudo install -m 644 atandra-journal-feed@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now atandra-journal-feed@cbt-gmail atandra-journal-feed@cbt-gmail-agent
+[Unit]
+Description=Copy the %i journal into /var/log/atandra-feeds for Atandra
+
+[Service]
+ExecStart=/usr/local/bin/atandra-journal-feed %i
+Restart=always
+RestartSec=5
+Nice=10
+StateDirectory=atandra-feeds
+LogsDirectory=atandra-feeds
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

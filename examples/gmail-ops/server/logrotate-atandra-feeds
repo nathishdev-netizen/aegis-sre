@@ -1,0 +1,12 @@
+# Install:  sudo install -m 644 logrotate-atandra-feeds /etc/logrotate.d/atandra-feeds
+# copytruncate keeps the feed's open file handle valid across rotation.
+/var/log/atandra-feeds/*.log {
+    daily
+    rotate 7
+    maxsize 200M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

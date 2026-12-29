@@ -1,0 +1,19 @@
+#!/bin/bash
+# Signs in to the Destiin UI app and saves the session for the browser tool.
+# Run once after install, and again whenever the agents report the sign-in
+# page (the session expired). Safe to run from cron, e.g. daily:
+#   0 5 * * * /usr/local/bin/atandra-ui-login >/dev/null 2>&1
+#
+# /etc/atandra/ui.env (mode 600, owned by this user):
+#   UI_URL=https://cbt-destiin-new-fe.vercel.app/
+#   UI_EMAIL=...
+#   UI_PASSWORD=...
+set -euo pipefail
+
+[ -r /etc/atandra/ui.env ] || { echo "atandra-ui-login: /etc/atandra/ui.env missing or unreadable" >&2; exit 2; }
+set -a; . /etc/atandra/ui.env; set +a
+export UI_STATE="$HOME/.atandra-browser/ui-state.json"
+
+[ -x "$HOME/.atandra-browser/node/bin/node" ] && export PATH="$HOME/.atandra-browser/node/bin:$PATH"
+cd "$HOME/.atandra-browser"
+exec node ui-login.mjs

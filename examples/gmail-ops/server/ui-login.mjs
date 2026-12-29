@@ -3,7 +3,7 @@
 // they are signed in without ever seeing the password.
 //
 // Reads UI_URL, UI_EMAIL, UI_PASSWORD and UI_STATE from the environment
-// (aegis-ui-login sets them from /etc/aegis/ui.env). Never prints the password.
+// (atandra-ui-login sets them from /etc/atandra/ui.env). Never prints the password.
 import { chmodSync } from "node:fs";
 import { chromium } from "playwright";
 
@@ -32,7 +32,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('input[type="password"]'),
                                null, { timeout: 30_000 });
   } catch {
-    const shot = `${process.env.HOME}/.aegis-browser/out/login-failed.png`;
+    const shot = `${process.env.HOME}/.atandra-browser/out/login-failed.png`;
     await page.screenshot({ path: shot, fullPage: true });
     const shown = (await page.locator('[role="alert"], .text-red-500, .error').allInnerTexts())
       .join(" | ").slice(0, 300);

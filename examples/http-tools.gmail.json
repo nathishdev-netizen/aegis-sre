@@ -1,5 +1,5 @@
 {
-  "_about": "Read-only tools over a Gmail intake service (MS) and its email agent. Copy to /etc/aegis/http-tools.json, point AEGIS_HTTP_TOOLS at it, and put GMAIL_MS_ADMIN_KEY and GMAIL_MS_AGENT_KEY in /opt/aegis/.env. The two mailbox tools are not redacted: they return only the company's own mailbox addresses and watch state (no tokens), and the address is what ms_mailbox needs. Every other tool is redacted. Deliberately absent: GET /admin/diag/agent (it POSTs a synthetic email to the agent) and /admin/oauth/start.",
+  "_about": "Read-only tools over a Gmail intake service (MS) and its email agent. Copy to /etc/atandra/http-tools.json, point ATANDRA_HTTP_TOOLS at it, and put GMAIL_MS_ADMIN_KEY and GMAIL_MS_AGENT_KEY in /opt/atandra/.env. The two mailbox tools are not redacted: they return only the company's own mailbox addresses and watch state (no tokens), and the address is what ms_mailbox needs. Every other tool is redacted. Deliberately absent: GET /admin/diag/agent (it POSTs a synthetic email to the agent) and /admin/oauth/start.",
   "services": {
     "ms_admin": {
       "base_url": "http://127.0.0.1:8090/gmail",

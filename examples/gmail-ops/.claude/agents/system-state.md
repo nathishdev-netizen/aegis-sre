@@ -1,7 +1,7 @@
 ---
 name: system-state
 description: Checks where an email is right now in the Gmail MS and agent - queued, failed, quarantined, replied, handed to a human - and the health of mailboxes and workers. Read-only GET calls only.
-tools: mcp__aegis__ms_mailboxes, mcp__aegis__ms_mailbox, mcp__aegis__ms_pending_deliveries, mcp__aegis__ms_failed_deliveries, mcp__aegis__ms_quarantined, mcp__aegis__ms_workers, mcp__aegis__ms_thread_conversation, mcp__aegis__agent_action_queue, mcp__aegis__agent_action_item
+tools: mcp__atandra__ms_mailboxes, mcp__atandra__ms_mailbox, mcp__atandra__ms_pending_deliveries, mcp__atandra__ms_failed_deliveries, mcp__atandra__ms_quarantined, mcp__atandra__ms_workers, mcp__atandra__ms_thread_conversation, mcp__atandra__agent_action_queue, mcp__atandra__agent_action_item
 model: sonnet
 ---
 

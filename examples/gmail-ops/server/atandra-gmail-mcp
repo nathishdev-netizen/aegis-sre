@@ -1,0 +1,25 @@
+#!/bin/bash
+# Server side of the gmail-ops agent team: one Atandra MCP process per Claude
+# session, started over SSH, talking JSON-RPC on stdin/stdout.
+#
+# Install on the Atandra server:
+#   sudo install -m 755 atandra-gmail-mcp /usr/local/bin/atandra-gmail-mcp
+#
+# It reads the two journal feeds as ONE pipeline, so a run keyed on
+# gmail_message_id spans intake and agent. It keeps its own learned data in
+# the caller's ~/.atandra, separate from the Atandra web service, and opens no
+# port. Secrets come from /etc/atandra/mcp.env (mode 600, owned by the SSH
+# user) - not from /opt/atandra/.env, which the web service does not need them in.
+set -euo pipefail
+
+if [ -r /etc/atandra/mcp.env ]; then
+  set -a; . /etc/atandra/mcp.env; set +a
+fi
+: "${ATANDRA_RUN_KEYS:=gmail_message_id,gmail_thread_id}"
+: "${ATANDRA_HTTP_TOOLS:=/etc/atandra/http-tools.json}"
+export ATANDRA_RUN_KEYS ATANDRA_HTTP_TOOLS
+
+cd /opt/atandra
+exec /opt/atandra/.venv/bin/python -m atandra.mcp_server \
+  /var/log/atandra-feeds/cbt-gmail.log gmail \
+  --combine=/var/log/atandra-feeds/cbt-gmail-agent.log:gmail-agent

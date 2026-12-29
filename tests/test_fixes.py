@@ -1,6 +1,6 @@
 """Senior-approved fixes: parsing the team's ---FIX--- block, drafting a diff
 in a throwaway worktree, the one-time approve/reject links, and pushing only
-a new aegis/fix-* branch. Real git against a local "GitHub" (a bare repo);
+a new atandra/fix-* branch. Real git against a local "GitHub" (a bare repo);
 no network and no real Claude."""
 
 from __future__ import annotations
@@ -123,11 +123,11 @@ def test_draft_then_approve_pushes_only_a_new_branch(repos):
 
     p = fixes.push_approved(store.claim(p.id, "approve"), store)
     assert p.status == "pushed", p.error
-    assert p.branch == f"aegis/fix-keep-budget-in-split-{p.id}"
+    assert p.branch == f"atandra/fix-keep-budget-in-split-{p.id}"
     origin = repos["origin"]
     assert sh(origin, "git", "show", f"{p.branch}:app.py") == "BUDGET = 100\n"
     assert sh(origin, "git", "show", "main:app.py") == "BUDGET = 0\n"      # main untouched
-    assert "Aegis-Proposal: " + p.id in sh(origin, "git", "log", "-1", "--format=%B", p.branch)
+    assert "Atandra-Proposal: " + p.id in sh(origin, "git", "log", "-1", "--format=%B", p.branch)
 
 
 def test_push_refused_without_approval_and_never_twice(repos):
@@ -145,7 +145,7 @@ def test_clone_hook_blocks_pushing_main(repos):
     store = repos["store"]
     fixes.draft(_new(store), store, fixer=_fixer("app.py", "BUDGET = 2\n"))
     clone = Path(os.environ["FIX_WORKDIR"]) / "GMAIL_AGENT.git"
-    for target in ("refs/heads/hotfix", "refs/heads/aegis/fix-x-1"):
+    for target in ("refs/heads/hotfix", "refs/heads/atandra/fix-x-1"):
         sh(clone, "git", "branch", "-f", "probe", "main")
         result = subprocess.run(["git", "-C", str(clone), "push", "origin", f"probe:{target}"],
                                 capture_output=True, text=True)
@@ -153,9 +153,9 @@ def test_clone_hook_blocks_pushing_main(repos):
             assert result.returncode != 0 and "refusing" in result.stderr
         else:
             assert result.returncode == 0, result.stderr
-    # an existing aegis branch is never overwritten
+    # an existing atandra branch is never overwritten
     result = subprocess.run(["git", "-C", str(clone), "push", "--force", "origin",
-                             "probe~0:refs/heads/aegis/fix-x-1"], capture_output=True, text=True)
+                             "probe~0:refs/heads/atandra/fix-x-1"], capture_output=True, text=True)
     assert "Everything up-to-date" in result.stderr or result.returncode != 0
 
 
@@ -181,7 +181,7 @@ def bridge_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PROPOSALS_DIR", str(tmp_path / "proposals"))
     monkeypatch.setenv("APPROVAL_SECRET", SECRET)
     monkeypatch.setenv("TEAMS_APPROVAL_URL", "http://senior.invalid")
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.test/aegis-teams")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.test/atandra-teams")
     monkeypatch.setenv("GITHUB_TOKEN", "x")
     tb._STORE.clear()
     yield
@@ -201,7 +201,7 @@ def test_propose_sends_card_to_senior_and_tells_the_thread(bridge_env):
     tb.propose_fix(fields, tb.Job("q", "me", "T9"), thread.append, senior.append, _pending_drafter)
     card = senior[0]["card"]
     urls = [a["url"] for a in card["actions"]]
-    assert all(u.startswith("https://example.test/aegis-teams/approval?id=") for u in urls)
+    assert all(u.startswith("https://example.test/atandra-teams/approval?id=") for u in urls)
     assert "📨" in thread[-1]["card"]["body"][0]["text"]
     assert all(p["thread_id"] == "T9" for p in thread)
 
@@ -259,5 +259,5 @@ def test_finish_decision_reports_to_thread_and_senior(bridge_env):
     tb.finish_decision(p, thread.append, senior.append, fake_push)
     assert thread[0]["thread_id"] == "T9" and senior[0]["thread_id"] == ""
     text = json.dumps(thread[0]["card"])
-    assert "Approved and pushed" in text and "aegis/fix-t-" in text
+    assert "Approved and pushed" in text and "atandra/fix-t-" in text
     assert "no - a person reviews and merges" in text

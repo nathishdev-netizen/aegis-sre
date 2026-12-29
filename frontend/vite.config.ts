@@ -5,9 +5,9 @@ import react from "@vitejs/plugin-react";
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
 export default defineConfig(({ mode }) => {
-  const { AEGIS_OPERATOR_TOKEN, AEGIS_GATEWAY_PORT = "8200", AEGIS_FRONTEND_PORT = "5173" } = loadEnv(mode, repoRoot, ["AEGIS_OPERATOR_TOKEN", "AEGIS_GATEWAY_PORT", "AEGIS_FRONTEND_PORT"]);
+  const { ATANDRA_OPERATOR_TOKEN, ATANDRA_GATEWAY_PORT = "8200", ATANDRA_FRONTEND_PORT = "5173" } = loadEnv(mode, repoRoot, ["ATANDRA_OPERATOR_TOKEN", "ATANDRA_GATEWAY_PORT", "ATANDRA_FRONTEND_PORT"]);
   const api: ProxyOptions = {
-    target: `http://127.0.0.1:${AEGIS_GATEWAY_PORT}`,
+    target: `http://127.0.0.1:${ATANDRA_GATEWAY_PORT}`,
     // Only a local, same-origin request may borrow the operator credential.
     bypass({ headers, socket }) {
       const { host, origin, "sec-fetch-site": site } = headers;
@@ -16,10 +16,10 @@ export default defineConfig(({ mode }) => {
     },
     configure(proxy) {
       proxy.on("proxyReq", (request) => {
-        if (AEGIS_OPERATOR_TOKEN) request.setHeader("Authorization", `Bearer ${AEGIS_OPERATOR_TOKEN}`);
+        if (ATANDRA_OPERATOR_TOKEN) request.setHeader("Authorization", `Bearer ${ATANDRA_OPERATOR_TOKEN}`);
       });
     },
   };
   const local = { host: "127.0.0.1", strictPort: true, cors: false, proxy: { "^/api(?:/|$)": api } };
-  return { plugins: [react()], server: { ...local, port: Number(AEGIS_FRONTEND_PORT) }, preview: { ...local, port: 4173 } };
+  return { plugins: [react()], server: { ...local, port: Number(ATANDRA_FRONTEND_PORT) }, preview: { ...local, port: 4173 } };
 });

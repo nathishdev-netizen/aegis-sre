@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from aegis.canvas import plan
-from aegis.workspace import page_query
+from atandra.canvas import plan
+from atandra.workspace import page_query
 
 
 @pytest.fixture

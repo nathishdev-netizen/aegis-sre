@@ -7,17 +7,17 @@ services:
       target: agent
     env_file: .env
     environment:
-      AEGIS_DATA_DIR: /var/lib/aegis/data
-      AEGIS_AGENT_STATE_DIR: /var/lib/aegis/integration
-      AEGIS_AGENT_SOURCES: ${AEGIS_DOCKER_SOURCES:?Run python3 scripts/stack.py server first}
-      AEGIS_AGENT_REPOS: ${AEGIS_DOCKER_REPOS:?Run python3 scripts/stack.py server first}
+      ATANDRA_DATA_DIR: /var/lib/atandra/data
+      ATANDRA_AGENT_STATE_DIR: /var/lib/atandra/integration
+      ATANDRA_AGENT_SOURCES: ${ATANDRA_DOCKER_SOURCES:-${AEGIS_DOCKER_SOURCES:?Run python3 scripts/stack.py server first}}
+      ATANDRA_AGENT_REPOS: ${ATANDRA_DOCKER_REPOS:-${AEGIS_DOCKER_REPOS:?Run python3 scripts/stack.py server first}}
     volumes:
-      - aegis-data:/var/lib/aegis
+      - atandra-data:/var/lib/atandra
       - ./private/docker-input:/input:ro
     restart: unless-stopped
     init: true
     healthcheck:
-      test: [CMD, python, -c, "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8601/internal/healthz', headers={'Authorization':'Bearer '+os.environ['AEGIS_GATEWAY_TOKEN']}), timeout=5)"]
+      test: [CMD, python, -c, "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8601/internal/healthz', headers={'Authorization':'Bearer '+(os.environ.get('ATANDRA_GATEWAY_TOKEN') or os.environ['AEGIS_GATEWAY_TOKEN'])}), timeout=5)"]
       interval: 15s
       timeout: 6s
       start_period: 30s
@@ -28,12 +28,12 @@ services:
       dockerfile: deploy/stack.Dockerfile
       target: gateway
     environment:
-      AEGIS_OPERATOR_TOKEN: ${AEGIS_OPERATOR_TOKEN:?Run python3 scripts/stack.py server first}
-      AEGIS_GATEWAY_TOKEN: ${AEGIS_GATEWAY_TOKEN:?Run python3 scripts/stack.py server first}
-      AEGIS_AUTH_ENABLED: ${AEGIS_AUTH_ENABLED:-true}
-      AEGIS_GATEWAY_HOST: 0.0.0.0
-      AEGIS_GATEWAY_PORT: 8200
-      AEGIS_AGENT_URL: http://agent:8601
+      ATANDRA_OPERATOR_TOKEN: ${ATANDRA_OPERATOR_TOKEN:-${AEGIS_OPERATOR_TOKEN:?Run python3 scripts/stack.py server first}}
+      ATANDRA_GATEWAY_TOKEN: ${ATANDRA_GATEWAY_TOKEN:-${AEGIS_GATEWAY_TOKEN:?Run python3 scripts/stack.py server first}}
+      ATANDRA_AUTH_ENABLED: ${ATANDRA_AUTH_ENABLED:-${AEGIS_AUTH_ENABLED:-true}}
+      ATANDRA_GATEWAY_HOST: 0.0.0.0
+      ATANDRA_GATEWAY_PORT: 8200
+      ATANDRA_AGENT_URL: http://agent:8601
     depends_on:
       agent:
         condition: service_healthy
@@ -50,7 +50,7 @@ services:
       dockerfile: deploy/stack.Dockerfile
       target: web
     ports:
-      - "${AEGIS_WEB_BIND:-127.0.0.1}:${AEGIS_WEB_PORT:-8080}:80"
+      - "${ATANDRA_WEB_BIND:-${AEGIS_WEB_BIND:-127.0.0.1}}:${ATANDRA_WEB_PORT:-${AEGIS_WEB_PORT:-8080}}:80"
     depends_on:
       gateway:
         condition: service_healthy
@@ -61,4 +61,6 @@ services:
       timeout: 5s
       retries: 5
 volumes:
-  aegis-data:
+  atandra-data:
+    # Keeps the Docker volume created before the rename, so existing data stays.
+    name: atandra_aegis-data

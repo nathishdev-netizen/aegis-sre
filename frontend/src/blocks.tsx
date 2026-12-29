@@ -36,7 +36,7 @@ function Ask({ prompt, children }: { prompt: string; children: ReactNode }) {
   return <button type="button" className="ask-link" disabled={!agent.ready || agent.running} onClick={() => agent.send(prompt)}>{children}</button>;
 }
 
-/** What Aegis actually did to reach the answer, step by step. */
+/** What Atandra actually did to reach the answer, step by step. */
 export function Activity({ block, live = false }: { block: Block; live?: boolean }) {
   const steps = items<Data>(block.steps);
   return <details className="trail">
@@ -210,7 +210,7 @@ function Sources({ block }: { block: Block }) {
   const sources = items<string>(block.sources);
   return sources.length ? <ul className="source-rows">{sources.map((name) => <li key={name}><span className="mono">{name}</span>
     <Ask prompt={`watch ${name}`}>Watch {name}</Ask></li>)}</ul>
-    : <p>No sources are configured. Add one to <code>AEGIS_AGENT_SOURCES</code> and restart the backend, or <Link to="/sources">open Sources</Link>.</p>;
+    : <p>No sources are configured. Add one to <code>ATANDRA_AGENT_SOURCES</code> and restart the backend, or <Link to="/sources">open Sources</Link>.</p>;
 }
 
 function Followups({ block }: { block: Block }) {
@@ -229,7 +229,7 @@ const unpinned = new Set(["followups", "review", "sources", "data", "stats", "ac
 /** One block, with Add to report. `source` says who produced it. */
 export function BlockView({ block, source, index, summaryShown }: { block: Block; source: Pin["source"]; index?: number; summaryShown?: string }) {
   const { snapshot } = useSession();
-  const report = useReport(snapshot.aegis.project || "");
+  const report = useReport(snapshot.atandra.project || "");
   const doc = reportName(useBrand()).toLowerCase();
   const Render = renderers[block.kind];
   if (!Render) return null;

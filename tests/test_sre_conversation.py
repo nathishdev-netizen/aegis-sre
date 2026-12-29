@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from aegis.canvas import Turn
-from aegis.conversation import Conversation, history
+from atandra.canvas import Turn
+from atandra.conversation import Conversation, history
 
 
 def call(name, args=None, key="call-1"):
@@ -239,7 +239,7 @@ def test_provider_refusal_is_preserved_without_forcing_more_tool_calls(ops):
 
 
 def test_step_limit_restricts_last_call_to_finish_and_preserves_observed_data(ops, monkeypatch):
-    monkeypatch.setenv("AEGIS_CHAT_MAX_STEPS", "2")
+    monkeypatch.setenv("ATANDRA_CHAT_MAX_STEPS", "2")
     turn, _ = run(ops, [call("query_logs", {"service": "summarize"}), call("query_logs", {"service": "summarize"})])
     assert turn.state["conversation"]["reason"] == "step_limit_reached"
     request = ops.conversation_router.requests[-1][1]
@@ -258,10 +258,10 @@ def test_malformed_provider_tool_protocol_falls_back_without_actions(ops, invali
 
 
 def test_native_transport_preserves_tools_and_existing_chat_interface(tmp_path, monkeypatch):
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "groq:test-model")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "groq:test-model")
     requests = []
     def transport(url, headers, body, timeout):
         requests.append(copy.deepcopy(body))
@@ -282,10 +282,10 @@ def test_native_transport_preserves_tools_and_existing_chat_interface(tmp_path, 
 
 
 def test_failed_native_transport_is_audited_and_returns_none(tmp_path, monkeypatch):
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "groq:test-model")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "groq:test-model")
     def transport(*args):
         raise TimeoutError("Provider unavailable")
     path = tmp_path / "audit.jsonl"
@@ -297,11 +297,11 @@ def test_failed_native_transport_is_audited_and_returns_none(tmp_path, monkeypat
 def test_provider_error_cannot_echo_credentials_into_the_audit(tmp_path, monkeypatch):
     import io
     from urllib.error import HTTPError
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
     key = "private-test-credential"
     monkeypatch.setenv("GROQ_API_KEY", key)
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "groq:test-model")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "groq:test-model")
     def transport(*args):
         raise HTTPError("https://provider.test", 401, "Unauthorized", {}, io.BytesIO(
             json.dumps({"error": "Rejected " + key}).encode()))
@@ -312,10 +312,10 @@ def test_provider_error_cannot_echo_credentials_into_the_audit(tmp_path, monkeyp
 
 
 def test_openai_responses_replays_opaque_reasoning_and_native_tool_outputs(tmp_path, monkeypatch):
-    from aegis.l7_reasoning.governance import AuditLog, Budget
-    from aegis.l7_reasoning.router import ModelRouter
+    from atandra.l7_reasoning.governance import AuditLog, Budget
+    from atandra.l7_reasoning.router import ModelRouter
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "openai:test-reasoning-model")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "openai:test-reasoning-model")
     requests = []
     output = [{"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "opaque-continuation",
                "content": [{"type": "reasoning_text", "text": "Private reasoning must not be retained"}]},
@@ -342,7 +342,7 @@ def test_openai_responses_replays_opaque_reasoning_and_native_tool_outputs(tmp_p
 
 
 def test_responses_continuations_are_not_replayed_to_a_different_model():
-    from aegis.l7_reasoning.router import _responses_input, _responses_message
+    from atandra.l7_reasoning.router import _responses_input, _responses_message
     reply = _responses_message({"output": [{"type": "message", "role": "assistant", "content": [
         {"type": "refusal", "refusal": "I cannot help with that."}]}]}, "original-model")
     assert reply["refusal"] == "I cannot help with that."

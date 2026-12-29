@@ -192,7 +192,7 @@ export function themeTokens(brand: Brand, dark: boolean): Tokens {
 }
 
 // Store: the client's file, then this browser's override. A brand kit preset fills in any identity they leave out.
-const overrideKey = "aegis.brand";
+const overrideKey = "atandra.brand";
 let clientFile: Partial<Brand> = {};
 let override: Partial<Brand> = {};
 try { override = JSON.parse(localStorage.getItem(overrideKey) || "{}") as Partial<Brand>; } catch { /* no saved look */ }

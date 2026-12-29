@@ -1,0 +1,16 @@
+#!/bin/bash
+# Copy one systemd unit's journal into a plain file that Atandra can follow.
+# Read-only on the unit: it never touches the service itself.
+#
+# Install:  sudo install -m 755 atandra-journal-feed /usr/local/bin/
+# Run via:  atandra-journal-feed@<unit>.service (see atandra-journal-feed@.service)
+#
+# -o cat writes the message only, without the journal's timestamp and host
+# prefix. Known gap: lines whose message carries no timestamp reach Atandra
+# without one.
+set -euo pipefail
+unit="$1"
+journalctl -u "$unit" -f -o cat --no-pager \
+    --cursor-file="/var/lib/atandra-feeds/$unit.cursor" \
+  | sed -u 's/\x1b\[[0-9;]*m//g' \
+  >> "/var/log/atandra-feeds/$unit.log"

@@ -23,13 +23,13 @@ export function Sources() {
 
   return <>
     {!api && <Notice>Source controls become available when the backend is online.</Notice>}
-    <Section title="Log files" hint="Files configured on the server." action={snapshot.aegis.attached
+    <Section title="Log files" hint="Files configured on the server." action={snapshot.atandra.attached
       ? <button className="button compact" onClick={() => action("detach")}>Stop watching</button> : undefined}>
       {snapshot.sources.length ? <ul className="key-list">{snapshot.sources.map((id) => <li key={id}><span className="stack-inline"><Database size={17} />{id}
-        {snapshot.aegis.project === id && <Status value="live" />}</span><div className="stack-inline">
-        {snapshot.aegis.attached && snapshot.aegis.project !== id && <button className="button compact" onClick={() => action("combine", { source_id: id })}>Combine</button>}
+        {snapshot.atandra.project === id && <Status value="live" />}</span><div className="stack-inline">
+        {snapshot.atandra.attached && snapshot.atandra.project !== id && <button className="button compact" onClick={() => action("combine", { source_id: id })}>Combine</button>}
         <button className="button compact primary" onClick={() => action("attach_source", { source_id: id })}>Watch file</button></div></li>)}</ul>
-        : <Empty title="No log files configured">Add a file to AEGIS_AGENT_SOURCES in the backend environment.</Empty>}
+        : <Empty title="No log files configured">Add a file to ATANDRA_AGENT_SOURCES in the backend environment.</Empty>}
     </Section>
     <Section title="Local ports" hint="Discover services listening on the server."
       action={<button className="button compact" disabled={!api || pending} onClick={() => void discover()}><RefreshCw size={15} /> Discover ports</button>}>
@@ -58,7 +58,7 @@ export function Sources() {
           if (latest) review(latest.id);
         }}>View latest service discovery</button></div>}
     </Section>
-    <Section title="Repositories" hint="Code Aegis may read for analysis and fix drafts. Read-only unless you allow writing."
+    <Section title="Repositories" hint="Code Atandra may read for analysis and fix drafts. Read-only unless you allow writing."
       action={<button className="button compact" disabled={!api} onClick={() => action("repo_add")}><GitBranch size={15} /> Add repository</button>}>
       {(snapshot.repository_details || []).length ? <ul className="key-list connector-list">{(snapshot.repository_details || []).map((repo) => <li key={repo.name}>
         <div className="stack-inline"><strong>{repo.name}</strong><span className="muted">{repo.kind}</span>
@@ -69,20 +69,20 @@ export function Sources() {
           <button className="button compact" onClick={() => action("repo_settings", { name: repo.name, python: repo.python || "", writable: repo.writable })}>Settings</button>
           {repo.kind === "git" && <button className="button compact" onClick={() => action("repo_update", { name: repo.name })}>Update</button>}
           <button className="button compact" onClick={() => action("repo_remove", { name: repo.name })}>Remove</button></div>}
-      </li>)}</ul> : <Empty title="No repositories yet">Use Add repository to point Aegis at a local folder or a git URL.</Empty>}
+      </li>)}</ul> : <Empty title="No repositories yet">Use Add repository to point Atandra at a local folder or a git URL.</Empty>}
     </Section>
     <Section title="Workspace controls" hint="Manage the local runtime and stored project data."><div className="inset stack-inline">
       <button disabled={!api} className="button" onClick={() => action("demo")}><Radio size={16} /> Start demo</button>
       <button disabled={!api} className="button" onClick={() => action("reset")}>Clear current run</button>
       <button disabled={!api} className="button" onClick={() => action("live_brief", { enabled: !snapshot.runtime.dev_mode })}>{snapshot.runtime.dev_mode ? "Disable live brief" : "Enable live brief"}</button>
-      <button disabled={!api} className="button danger-quiet" onClick={() => action("wipe_project", { project: snapshot.aegis.project || "" })}>Delete project data</button>
+      <button disabled={!api} className="button danger-quiet" onClick={() => action("wipe_project", { project: snapshot.atandra.project || "" })}>Delete project data</button>
     </div></Section>
   </>;
 }
 
 export function Project() {
   const { api, snapshot, action, approvals, review } = useSession();
-  const { aegis } = snapshot;
+  const { atandra } = snapshot;
   const [target, setTarget] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -90,9 +90,9 @@ export function Project() {
   // What was simulated: the target, the chart node it came from (if any), and what came back.
   const [run, setRun] = useState<{ target: string; node: string; result?: Data; refused?: string }>();
   const simulation = useRef<HTMLDivElement>(null);
-  const draft = approvals.find((entry) => entry.operation === "mark_purpose" && entry.project === aegis.project && entry.status === "succeeded");
-  const steps = aegis.spec?.steps || [];
-  const flow = object(aegis.project_flow);
+  const draft = approvals.find((entry) => entry.operation === "mark_purpose" && entry.project === atandra.project && entry.status === "succeeded");
+  const steps = atandra.spec?.steps || [];
+  const flow = object(atandra.project_flow);
   const nodes = items<Data>(flow.nodes);
 
   async function simulate(name = target, node = "") {
@@ -112,35 +112,35 @@ export function Project() {
       }
       const routes = affectedRoutes(entries, name, node);
       if (value.ok === false && !routes.length) setError(str(value.detail) || "Simulation unavailable.");
-      // Aegis predicts outcomes only for dependencies and operations it has seen;
+      // Atandra predicts outcomes only for dependencies and operations it has seen;
       // for any other function the code graph still says what would break.
       else setRun({ target: name, node, result: value.ok === false ? undefined : value,
-        refused: value.ok === false ? "Aegis has no runtime prediction for this one: it predicts outcomes only for dependencies and operations it has seen in the logs. The call paths below come from the code graph." : undefined });
+        refused: value.ok === false ? "Atandra has no runtime prediction for this one: it predicts outcomes only for dependencies and operations it has seen in the logs. The call paths below come from the code graph." : undefined });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Simulation failed."); }
     finally { setLoading(false); }
   }
   return <>
-    <Section title="Project analysis" hint={aegis.project || "Attach a source to analyze its project."}>
+    <Section title="Project analysis" hint={atandra.project || "Attach a source to analyze its project."}>
       <div className="inset stack-inline">
-        <button className="button primary" disabled={!aegis.attached || !snapshot.repositories.length} onClick={() => action("analyze")}><GitBranch size={16} /> Analyze repository</button>
-        <button className="button" disabled={!aegis.attached} onClick={() => action("understand")}><WandSparkles size={16} /> Generate brief</button>
-        <button className="button" disabled={!aegis.attached || !snapshot.repositories.length} onClick={() => action("build_code_graph")}>Build code graph</button>
+        <button className="button primary" disabled={!atandra.attached || !snapshot.repositories.length} onClick={() => action("analyze")}><GitBranch size={16} /> Analyze repository</button>
+        <button className="button" disabled={!atandra.attached} onClick={() => action("understand")}><WandSparkles size={16} /> Generate brief</button>
+        <button className="button" disabled={!atandra.attached || !snapshot.repositories.length} onClick={() => action("build_code_graph")}>Build code graph</button>
       </div>
       {!snapshot.repositories.length && <p className="inset muted">Add a repository under Sources to enable code analysis.</p>}
-      {aegis.project_summary?.text
+      {atandra.project_summary?.text
         ? <div className="inset project-summary">
-            {aegis.project_summary.text.split(/\n\s*\n/).map((paragraph, i) => <p key={i}>{paragraph}</p>)}
-            <small className="muted">Written by AI from Aegis's code and log facts{aegis.project_summary.generated_at ? ` · ${aegis.project_summary.generated_at}` : ""}. Generate brief rewrites it.</small>
+            {atandra.project_summary.text.split(/\n\s*\n/).map((paragraph, i) => <p key={i}>{paragraph}</p>)}
+            <small className="muted">Written by AI from Atandra's code and log facts{atandra.project_summary.generated_at ? ` · ${atandra.project_summary.generated_at}` : ""}. Generate brief rewrites it.</small>
           </div>
-        : aegis.attached && <p className="inset muted">No summary yet. Press Generate brief to write one.</p>}
-      {aegis.understanding && <details className="inset"><summary>Details</summary><Brief text={str(aegis.understanding)} /></details>}
+        : atandra.attached && <p className="inset muted">No summary yet. Press Generate brief to write one.</p>}
+      {atandra.understanding && <details className="inset"><summary>Details</summary><Brief text={str(atandra.understanding)} /></details>}
       {!!Object.keys(flow).length && <details className="inset"><summary>Project flow details ({nodes.length} parts)</summary><DataView value={flow} /></details>}
     </Section>
     <Section title="How this project works" hint="Each way in traced through the real function calls, from the code graph. No model is used.">
       <CodeFlow down={run?.node} onFlow={setEntries} onSimulate={(node) => void simulate(node.label, node.id)} />
     </Section>
     <Section title="Expected flow" hint="Critical steps define whether a completed run achieved its purpose."
-      action={<Status value={aegis.spec?.purpose_marked ? "Purpose set" : "Purpose unset"} />}>
+      action={<Status value={atandra.spec?.purpose_marked ? "Purpose set" : "Purpose unset"} />}>
       {steps.length ? <ul className="key-list">{steps.map((step, index) => <li key={str(step.template_id) || index}><span>{str(step.label)}</span>
         <Status value={step.critical ? "Critical" : step.required ? "Required" : "Optional"} /></li>)}</ul>
         : <Empty title="No expected steps yet">The flow is derived from correlated runs.</Empty>}
@@ -150,7 +150,7 @@ export function Project() {
     <div ref={simulation} className="scroll-anchor">
     <Section title="Failure simulation" hint="Estimate the effect of a service, dependency or function failing. Or click any box in the chart above and choose What if this goes down?">
       <form className="toolbar" onSubmit={(event) => { event.preventDefault(); void simulate(); }}><input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Service, dependency or function" aria-label="Simulation target" />
-        <button className="button" disabled={!target.trim() || !aegis.attached || loading}>Simulate</button>
+        <button className="button" disabled={!target.trim() || !atandra.attached || loading}>Simulate</button>
         {run && <button type="button" className="button" onClick={() => { setRun(undefined); setError(""); }}>Clear</button>}</form>
       {loading && <div className="inset"><Busy label="Simulating…" /></div>}
       {error && <div className="inset"><Notice error>{error}</Notice></div>}
@@ -175,7 +175,7 @@ export function Audit() {
         const response = await api.download(window);
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
-        link.href = url; link.download = "aegis-audit.html"; link.click();
+        link.href = url; link.download = "atandra-audit.html"; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } else setReport(object(await api.query("audit", { window })));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Audit is unavailable."); }

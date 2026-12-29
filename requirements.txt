@@ -1,13 +1,13 @@
-# Aegis has NO required dependencies. It runs on the Python standard library
+# Atandra has NO required dependencies. It runs on the Python standard library
 # alone, and a test enforces that (pyproject.toml: dependencies = []).
 #
-# Nothing in this file is needed to run, test, or develop Aegis. Both packages
+# Nothing in this file is needed to run, test, or develop Atandra. Both packages
 # below are optional conveniences for the v1 agent, imported inside try blocks
 # with working fallbacks:
 #
 #   python-dotenv   reads .env. Without it, app/config.py uses a built-in
 #                   KEY=VALUE parser - same result, one less package.
-#   openai          only for the v1 OpenAI path. Aegis's own model router
+#   openai          only for the v1 OpenAI path. Atandra's own model router
 #                   speaks HTTP directly and needs nothing. Without a key of
 #                   any kind, the agent runs in pattern mode: it reports what
 #                   matched and answers "unknown" rather than guessing.

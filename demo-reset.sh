@@ -1,5 +1,5 @@
 #!/bin/bash
-# Re-arms the Aegis Propose-fix demo. Run this between demo runs.
+# Re-arms the Atandra Propose-fix demo. Run this between demo runs.
 #
 # Applying the fix is the point of the demo, and it removes the bug - so the
 # second run has nothing to find. This puts everything back to the state the
@@ -22,16 +22,16 @@ sleep 3
 
 echo "2/5  re-arming the planted bug"
 cd "$CHATBOT"
-# Discards Aegis's applied patch; the bug lives in commit e541814.
+# Discards Atandra's applied patch; the bug lives in commit e541814.
 git checkout services/chatbot/agents/orchestrator.py
 armed=$(grep -c 'parallel worker dispatch' services/chatbot/agents/orchestrator.py)
 [ "$armed" = "1" ] || { echo "   FAILED: bug not armed"; exit 1; }
 
-echo "3/5  clearing Aegis state (keeping the measured test timings)"
-mv ~/.aegis/timings /tmp/aegis-timings-keep 2>/dev/null || true
-rm -rf ~/.aegis ~/.loganalyst
-mkdir -p ~/.aegis
-mv /tmp/aegis-timings-keep ~/.aegis/timings 2>/dev/null || true
+echo "3/5  clearing Atandra state (keeping the measured test timings)"
+mv ~/.atandra/timings /tmp/atandra-timings-keep 2>/dev/null || true
+rm -rf ~/.atandra ~/.loganalyst
+mkdir -p ~/.atandra
+mv /tmp/atandra-timings-keep ~/.atandra/timings 2>/dev/null || true
 
 echo "4/5  emptying the log the demo reads"
 # rm, not truncate: uvicorn holds the old inode open and writing to a
@@ -43,7 +43,7 @@ cd "$CHATBOT/services/chatbot"
 ( nohup venv/bin/uvicorn api:app --host 127.0.0.1 --port 8030 --reload \
     > ../../.logs/chatbot.log 2>&1 & )
 cd "$AGENT"
-( nohup python3 run.py > /tmp/aegis-agent.log 2>&1 < /dev/null & )
+( nohup python3 run.py > /tmp/atandra-agent.log 2>&1 < /dev/null & )
 
 printf "     waiting for the chatbot to warm its models"
 until curl -s -m 5 -o /dev/null localhost:8030/docs 2>/dev/null; do

@@ -21,7 +21,7 @@ class BootstrapTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        (self.root / ".env.example").write_text("AEGIS_OPERATOR_TOKEN=\nAEGIS_GATEWAY_TOKEN=\n")
+        (self.root / ".env.example").write_text("ATANDRA_OPERATOR_TOKEN=\nATANDRA_GATEWAY_TOKEN=\n")
         for context in (patch.object(stack, "ROOT", self.root), patch.dict(os.environ, {}, clear=True),
                         patch.object(stack, "load_env", lambda: load_env(self.root / ".env"))):
             context.start()
@@ -31,32 +31,32 @@ class BootstrapTests(unittest.TestCase):
         stack.configure()
         path = self.root / ".env"
         first = path.read_text()
-        self.assertEqual(first.count("AEGIS_OPERATOR_TOKEN="), 1)
-        self.assertEqual(first.count("AEGIS_GATEWAY_TOKEN="), 1)
-        self.assertGreaterEqual(len(os.environ["AEGIS_OPERATOR_TOKEN"]), 32)
-        self.assertNotEqual(os.environ["AEGIS_OPERATOR_TOKEN"], os.environ["AEGIS_GATEWAY_TOKEN"])
+        self.assertEqual(first.count("ATANDRA_OPERATOR_TOKEN="), 1)
+        self.assertEqual(first.count("ATANDRA_GATEWAY_TOKEN="), 1)
+        self.assertGreaterEqual(len(os.environ["ATANDRA_OPERATOR_TOKEN"]), 32)
+        self.assertNotEqual(os.environ["ATANDRA_OPERATOR_TOKEN"], os.environ["ATANDRA_GATEWAY_TOKEN"])
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         stack.configure()
         self.assertEqual(path.read_text(), first)
 
     def test_existing_credentials_and_source_paths_survive_server_setup(self):
         path = self.root / ".env"
-        path.write_text('AEGIS_OPERATOR_TOKEN=' + 'a' * 40 + '\nAEGIS_GATEWAY_TOKEN=' + 'b' * 40
-                        + '\nAEGIS_AGENT_SOURCES={"real":"/srv/real.log"}\nOPENAI_API_KEY=keep-me\n')
+        path.write_text('ATANDRA_OPERATOR_TOKEN=' + 'a' * 40 + '\nATANDRA_GATEWAY_TOKEN=' + 'b' * 40
+                        + '\nATANDRA_AGENT_SOURCES={"real":"/srv/real.log"}\nOPENAI_API_KEY=keep-me\n')
         stack.configure(server=True)
-        self.assertEqual(os.environ["AEGIS_OPERATOR_TOKEN"], "a" * 40)
-        self.assertEqual(os.environ["AEGIS_AGENT_SOURCES"], '{"real":"/srv/real.log"}')
+        self.assertEqual(os.environ["ATANDRA_OPERATOR_TOKEN"], "a" * 40)
+        self.assertEqual(os.environ["ATANDRA_AGENT_SOURCES"], '{"real":"/srv/real.log"}')
         self.assertIn("OPENAI_API_KEY=keep-me", path.read_text())
-        self.assertIn("/opt/aegis/examples/shipyard.log", os.environ["AEGIS_DOCKER_SOURCES"])
+        self.assertIn("/opt/atandra/examples/shipyard.log", os.environ["ATANDRA_DOCKER_SOURCES"])
         login = self.root / "private/deploy/login.txt"
         self.assertEqual(login.stat().st_mode & 0o777, 0o600)
-        self.assertIn(os.environ["AEGIS_WEB_PASSWORD"], login.read_text())
+        self.assertIn(os.environ["ATANDRA_WEB_PASSWORD"], login.read_text())
 
     def test_invalid_existing_tokens_fail_instead_of_silently_rotating(self):
-        (self.root / ".env").write_text("AEGIS_OPERATOR_TOKEN=short\nAEGIS_GATEWAY_TOKEN=short\n")
+        (self.root / ".env").write_text("ATANDRA_OPERATOR_TOKEN=short\nATANDRA_GATEWAY_TOKEN=short\n")
         with self.assertRaisesRegex(RuntimeError, "different tokens"):
             stack.configure()
-        self.assertEqual(os.environ["AEGIS_OPERATOR_TOKEN"], "short")
+        self.assertEqual(os.environ["ATANDRA_OPERATOR_TOKEN"], "short")
 
     def test_setup_repairs_missing_pip_and_installs_api_and_model_dependencies(self):
         python = self.root / ".venv/bin/python"
@@ -78,8 +78,8 @@ class BootstrapTests(unittest.TestCase):
         python.touch()
         for folder in ("gateway/node_modules", "frontend/node_modules"):
             (self.root / folder).mkdir(parents=True)
-        os.environ["AEGIS_OPERATOR_TOKEN"] = "a" * 40
-        os.environ["AEGIS_GATEWAY_TOKEN"] = "b" * 40
+        os.environ["ATANDRA_OPERATOR_TOKEN"] = "a" * 40
+        os.environ["ATANDRA_GATEWAY_TOKEN"] = "b" * 40
         requests = []
 
         def respond(request, timeout):

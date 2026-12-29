@@ -24,8 +24,9 @@ def load_env(path: Path = ENV_FILE) -> None:
         from dotenv import load_dotenv
     except ImportError:
         _load_env_fallback(path)
-        return
-    load_dotenv(path, override=False)
+    else:
+        load_dotenv(path, override=False)
+    apply_legacy_names()
 
 
 def _load_env_fallback(path: Path) -> None:
@@ -41,6 +42,32 @@ def _load_env_fallback(path: Path) -> None:
         value = value.strip().strip('"').strip("'")
         if key and key not in os.environ:
             os.environ[key] = value
+
+
+LEGACY_PREFIX = "AEGIS_"
+PREFIX = "ATANDRA_"
+
+
+def apply_legacy_names(environ=os.environ, home: Path | None = None) -> None:
+    """Keep settings and data saved under the product's old name, Aegis, working.
+
+    An AEGIS_* variable fills in its ATANDRA_* twin only when the twin is unset,
+    so the new name always wins. When only the old ~/.aegis folder exists,
+    ~/.atandra becomes a link to it: nothing is moved or copied.
+    """
+    for key, value in list(environ.items()):
+        if key.startswith(LEGACY_PREFIX):
+            environ.setdefault(PREFIX + key[len(LEGACY_PREFIX):], value)
+    home = home or Path.home()
+    new, old = home / ".atandra", home / ".aegis"
+    if old.is_dir() and not new.exists() and not new.is_symlink():
+        try:
+            new.symlink_to(old, target_is_directory=True)
+        except OSError:
+            environ.setdefault("ATANDRA_DATA_DIR", str(old))
+
+
+apply_legacy_names()
 
 
 def _get_bool(name: str, default: bool) -> bool:
@@ -135,7 +162,7 @@ def load_settings() -> Settings:
         # stays untouched and ready the moment the real key is restored.
         # ...and GROQ_API_KEY after those, because the documented default is
         # Groq's free tier. Without this, somebody who set only GROQ_API_KEY -
-        # which the README says is enough - got a working Aegis and a v1 ask
+        # which the README says is enough - got a working Atandra and a v1 ask
         # box that silently fell back to keyword search and told them to set
         # OPENAI_API_KEY instead.
         openai_api_key=os.environ.get("LOG_AGENT_LLM_API_KEY")

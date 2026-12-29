@@ -16,10 +16,10 @@ The investigation team stays read-only. When its answer ends with a
              per decision, and each proposal can be decided once.
   4. PUSH    on approve only: the exact approved diff is applied on top of
              the same base commit, committed, and pushed as a NEW branch
-             `aegis/fix-<slug>-<id>`. Never force, never main, never merged,
+             `atandra/fix-<slug>-<id>`. Never force, never main, never merged,
              no pull request. The deployed checkouts are never touched.
 
-Config (from /etc/aegis/teams.env):
+Config (from /etc/atandra/teams.env):
   TEAMS_APPROVAL_URL   Workflow webhook that posts a card in the senior's 1:1 chat
   APPROVAL_SECRET      random string; signs the Approve/Reject links
   PUBLIC_BASE_URL      where those links point, e.g. https://olahive.com/aegis-teams
@@ -28,8 +28,8 @@ Config (from /etc/aegis/teams.env):
   GMAIL_MS_GIT_URL     default https://github.com/Destiin-AwsInfrastructure/GMAIL_MS.git
   GMAIL_AGENT_REPO     deployed checkout (read only), as for bin/code
   GMAIL_MS_REPO        deployed checkout (read only), as for bin/code
-  FIX_WORKDIR          default ~/aegis-fixes
-  PROPOSALS_DIR        default ~/.aegis-teams/proposals
+  FIX_WORKDIR          default ~/atandra-fixes
+  PROPOSALS_DIR        default ~/.atandra-teams/proposals
   FIX_TIMEOUT          seconds for drafting, default 600
 """
 from __future__ import annotations
@@ -54,7 +54,7 @@ log = logging.getLogger("teams-bridge.fixes")
 FIX_MARKER = "---FIX---"
 PROPOSAL_TTL = 7 * 24 * 3600
 MAX_PATCH = 60_000
-BRANCH_RE = re.compile(r"^aegis/fix-[a-z0-9][a-z0-9-]{2,60}$")
+BRANCH_RE = re.compile(r"^atandra/fix-[a-z0-9][a-z0-9-]{2,60}$")
 ID_RE = re.compile(r"^[a-f0-9]{8}$")
 # Paths a drafted fix may never touch.
 FORBIDDEN_PATH = re.compile(r"(^|/)(\.github|\.claude|\.git)(/|$)|(^|/)\.env|secret|\.pem$|\.key$",
@@ -153,7 +153,7 @@ class Proposal:
         return REPOS[self.repo]["name"]
 
     def branch_name(self) -> str:
-        return f"aegis/fix-{slug(self.title)}-{self.id}"
+        return f"atandra/fix-{slug(self.title)}-{self.id}"
 
     def expired(self, now: float | None = None) -> bool:
         return (now or time.time()) - self.created > PROPOSAL_TTL
@@ -253,15 +253,15 @@ def git(cwd: Path | str, *args: str, auth: bool = False, stdin: str | None = Non
 
 
 PRE_PUSH_HOOK = """#!/bin/sh
-# Installed by Aegis: this clone may only push new aegis/fix-* branches.
+# Installed by Atandra: this clone may only push new atandra/fix-* branches.
 while read local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
-    refs/heads/aegis/fix-*) ;;
-    *) echo "aegis: refusing to push $remote_ref" >&2; exit 1 ;;
+    refs/heads/atandra/fix-*) ;;
+    *) echo "atandra: refusing to push $remote_ref" >&2; exit 1 ;;
   esac
   case "$remote_sha" in
     0000000000000000000000000000000000000000) ;;
-    *) echo "aegis: $remote_ref already exists; never overwrite" >&2; exit 1 ;;
+    *) echo "atandra: $remote_ref already exists; never overwrite" >&2; exit 1 ;;
   esac
 done
 exit 0
@@ -269,18 +269,18 @@ exit 0
 
 
 def workdir() -> Path:
-    return Path(os.environ.get("FIX_WORKDIR", str(Path.home() / "aegis-fixes")))
+    return Path(os.environ.get("FIX_WORKDIR", str(Path.home() / "atandra-fixes")))
 
 
 def ensure_clone(repo: str) -> Path:
-    """A bare clone used only by Aegis, separate from the deployed checkout."""
+    """A bare clone used only by Atandra, separate from the deployed checkout."""
     spec = REPOS[repo]
     path = workdir() / f"{spec['name']}.git"
     url = os.environ.get(spec["url_env"], spec["url"])
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         git(path.parent, "clone", "--bare", url, str(path), auth=True)
-    hooks = path / "hooks-aegis"
+    hooks = path / "hooks-atandra"
     hooks.mkdir(exist_ok=True)
     hook = hooks / "pre-push"
     hook.write_text(PRE_PUSH_HOOK)
@@ -380,7 +380,7 @@ def draft(proposal: Proposal, store: Store, fixer=run_fixer) -> Proposal:
 
 def push_approved(proposal: Proposal, store: Store) -> Proposal:
     """Applies the exact approved diff on the same base and pushes a new
-    aegis/fix-* branch. Never force, never an existing branch."""
+    atandra/fix-* branch. Never force, never an existing branch."""
     try:
         if proposal.status != "approving":
             raise RuntimeError(f"proposal is {proposal.status}, not approved")
@@ -393,11 +393,11 @@ def push_approved(proposal: Proposal, store: Store) -> Proposal:
         with _Worktree(clone, proposal.base_sha, f"push-{proposal.id}") as tree:
             git(tree, "apply", "--index", "--whitespace=nowarn", "-", stdin=proposal.patch)
             message = (f"{proposal.title}\n\n{proposal.why}\n\n"
-                       f"Drafted by Aegis from a Teams investigation (asked by {proposal.asker}).\n"
+                       f"Drafted by Atandra from a Teams investigation (asked by {proposal.asker}).\n"
                        f"Approved in Teams{(': ' + proposal.decided_note) if proposal.decided_note else ''}.\n"
-                       f"Aegis-Proposal: {proposal.id}\nBase: {proposal.base_sha}\n")
-            git(tree, "-c", "user.name=Aegis", "-c",
-                f"user.email={os.environ.get('AEGIS_GIT_EMAIL', 'aegis@noreply.local')}",
+                       f"Atandra-Proposal: {proposal.id}\nBase: {proposal.base_sha}\n")
+            git(tree, "-c", "user.name=Atandra", "-c",
+                f"user.email={os.environ.get('ATANDRA_GIT_EMAIL', 'atandra@noreply.local')}",
                 "commit", "-q", "-m", message)
             proposal.commit = git(tree, "rev-parse", "HEAD").strip()
             git(tree, "push", "origin", f"HEAD:refs/heads/{branch}", auth=True)
@@ -433,7 +433,7 @@ def approval_card(p: Proposal, base_url: str, secret: str) -> dict:
     return {
         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
         "type": "AdaptiveCard", "version": "1.4", "msteams": {"width": "Full"},
-        "fallbackText": f"Aegis asks approval for a code change in {p.repo_name}: {p.title}",
+        "fallbackText": f"Atandra asks approval for a code change in {p.repo_name}: {p.title}",
         "body": [
             {"type": "TextBlock", "text": f"🛠 Approve code change? {p.title}", "wrap": True,
              "size": "Large", "weight": "Bolder"},
@@ -493,7 +493,7 @@ def confirm_page(p: Proposal | None, decision: str, token: str, ok: bool) -> str
 
 def _page(title: str, body: str) -> str:
     return f"""<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Aegis - {_esc(title)}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Atandra - {_esc(title)}</title>
 <style>body{{font:15px system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#222}}
 pre{{background:#f4f4f4;padding:1rem;overflow:auto;font-size:12px}}button{{font-size:15px;padding:.5rem 1.2rem}}
 code{{background:#f4f4f4;padding:0 .3rem}}</style></head>

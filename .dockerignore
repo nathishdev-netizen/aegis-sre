@@ -4,8 +4,8 @@
 !README.md
 !app/
 !app/**
-!aegis/
-!aegis/**
+!atandra/
+!atandra/**
 !examples/
 !examples/shipyard.log
 !gateway/

@@ -45,8 +45,8 @@ function SearchDialog({ close }: { close: () => void }) {
   const { snapshot } = useSession();
   const [text, setText] = useState("");
   const results = [...views.map((view) => ({ path: view.path, label: view.label, kind: "Workspace" })),
-    ...(snapshot.aegis.incidents || []).map((row) => ({ path: `/incidents/${encodeURIComponent(row.id)}`, label: row.id, kind: "Incident" })),
-    ...(snapshot.aegis.verdicts || []).map((row) => ({ path: `/runs/${encodeURIComponent(row.trace_id)}`, label: row.trace_id, kind: row.verdict }))];
+    ...(snapshot.atandra.incidents || []).map((row) => ({ path: `/incidents/${encodeURIComponent(row.id)}`, label: row.id, kind: "Incident" })),
+    ...(snapshot.atandra.verdicts || []).map((row) => ({ path: `/runs/${encodeURIComponent(row.trace_id)}`, label: row.trace_id, kind: row.verdict }))];
   return <Dialog title="Find in workspace" close={close} variant="search"><div className="dialog-body">
     <label className="search"><Search size={17} /><input aria-label="Search workspace" placeholder="Page, incident, or run ID" value={text} onChange={(event) => setText(event.target.value)} autoFocus /></label>
     <ul className="key-list">{results.filter((row) => `${row.label} ${row.kind}`.toLowerCase().includes(text.toLowerCase())).slice(0, 14)
@@ -59,7 +59,7 @@ function ThemeToggle() {
   function toggle() {
     const theme = dark ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("aegis.theme", theme); } catch { /* the choice still applies to this visit */ }
+    try { localStorage.setItem("atandra.theme", theme); } catch { /* the choice still applies to this visit */ }
     setDark(!dark);
   }
   return <button className="icon-btn" aria-label={dark ? "Use light theme" : "Use dark theme"} title={dark ? "Light theme" : "Dark theme"} onClick={toggle}>
@@ -80,15 +80,15 @@ function useLiveNotices(snapshot: Snapshot) {
   const seen = useRef<{ project: string; ids: Set<string> } | null>(null);
   const [notices, setNotices] = useState<Insight[]>([]);
   useEffect(() => {
-    const project = snapshot.aegis.project || "";
+    const project = snapshot.atandra.project || "";
     const current = new Map<string, Insight>();
-    for (const run of Object.values(snapshot.aegis.run_strips || {})) {
+    for (const run of Object.values(snapshot.atandra.run_strips || {})) {
       const prompt = `Why did ${run.trace_id} turn out this way?`;
       if (run.outcome === "hollow") current.set(run.trace_id, { id: run.trace_id, tone: "warn", prompt,
         text: `${run.trace_id} completed without ${run.missing.join(", ")}.` });
       if (run.outcome === "failed") current.set(run.trace_id, { id: run.trace_id, tone: "bad", prompt, text: `${run.trace_id} failed.` });
     }
-    for (const row of snapshot.aegis.incidents || []) if (row.status !== "resolved") current.set(row.id, { id: row.id, tone: "bad",
+    for (const row of snapshot.atandra.incidents || []) if (row.status !== "resolved") current.set(row.id, { id: row.id, tone: "bad",
       prompt: `incident ${row.id}`, text: `${row.id} opened, ${row.severity || "unrated"}.` });
     if (!seen.current || seen.current.project !== project) {
       seen.current = { project, ids: new Set(current.keys()) };
@@ -114,16 +114,16 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
   const status = useConnection();
   const { api, snapshot, connection, error, approvals } = status;
   const isAdmin = !auth.enabled || auth.user?.role === "admin";
-  const sourceScope = snapshot.aegis.project || snapshot.aegis.source?.label || "";
+  const sourceScope = snapshot.atandra.project || snapshot.atandra.source?.label || "";
   const view = views.find((row) => row.path !== "/" && location.pathname.startsWith(row.path)) || views[0];
   const agent = useAgentStore();
   const showAnswer = location.pathname === "/";
   const docked = !showAnswer;
   const latestTurn = agent.turns.at(-1);
   const workingOnPage = agent.running && latestTurn?.origin?.path === location.pathname
-    && latestTurn.origin.project === (snapshot.aegis.project ?? "") && isWorkspaceTurn(latestTurn, agent.detailRequest?.turnId);
-  useLayoutEffect(() => { setWorkspaceProject(snapshot.aegis.project ?? ""); }, [snapshot.aegis.project]);
-  const report = useReport(snapshot.aegis.project || "");
+    && latestTurn.origin.project === (snapshot.atandra.project ?? "") && isWorkspaceTurn(latestTurn, agent.detailRequest?.turnId);
+  useLayoutEffect(() => { setWorkspaceProject(snapshot.atandra.project ?? ""); }, [snapshot.atandra.project]);
+  const report = useReport(snapshot.atandra.project || "");
   const live = useLiveNotices(snapshot);
   const chatApprovals = useRef(new Set<string>());
   const [followUp, setFollowUp] = useState("");
@@ -153,14 +153,14 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
     }
   }, [approvals]);
   useEffect(() => {
-    if (!followUp || !agent.ready || agent.running || !snapshot.aegis.attached) return;
+    if (!followUp || !agent.ready || agent.running || !snapshot.atandra.attached) return;
     // Give the pipeline a moment to read the first runs before summarising them.
     const timer = setTimeout(() => {
       agent.send(followUp);
       setFollowUp("");
     }, 2500);
     return () => clearTimeout(timer);
-  }, [followUp, agent, snapshot.aegis.attached, docked]);
+  }, [followUp, agent, snapshot.atandra.attached, docked]);
   useEffect(() => {
     const resize = (event: MediaQueryListEvent) => setOverlay(event.matches);
     agentOverlay.addEventListener("change", resize);
@@ -205,9 +205,9 @@ function App({ auth }: { auth: { enabled: boolean; user: AuthUser | null; logout
           : <>{brand.logo ? <BrandLogo /> : <span className="orb brand-orb" aria-hidden="true"><Mark size={19} /></span>}
             <span><strong>{brand.name}</strong>{brand.tagline && <small>{brand.tagline}</small>}</span></>}</Link>
         <Link className="workspace-picker" to={isAdmin ? "/sources" : "/overview"} aria-label={isAdmin ? "Manage current source" : "View project overview"} onClick={() => setNavOpen(false)}>
-          <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.aegis.project || (!api && !error ? "Preparing workspace" : "Local workspace")}</strong>
+          <span className="workspace-glyph"><Radio size={17} /></span><span><strong>{snapshot.atandra.project || (!api && !error ? "Preparing workspace" : "Local workspace")}</strong>
             <small>{!api ? error ? "Connection unavailable" : connection === "setting-up" ? "Restoring sources…" : "Connecting…"
-              : snapshot.aegis.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
+              : snapshot.atandra.attached ? "Watching source" : "No source selected"}</small></span><ChevronDown size={15} />
         </Link>
         <nav aria-label="Workspace">
           {views.slice(0, 2).map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setNavOpen(false)}><Icon size={18} />{path === "/" ? `Ask ${brand.name}` : path === "/report" ? reportName(brand) : label}

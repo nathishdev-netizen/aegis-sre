@@ -7,37 +7,42 @@ import type { TLSSocket } from "node:tls";
 import { HttpAgent } from "@ag-ui/client";
 
 process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true";
+// The product was called Aegis: an AEGIS_* setting fills in its ATANDRA_* twin
+// only when the twin is unset, so existing .env files keep working.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith("AEGIS_")) process.env[`ATANDRA_${key.slice(6)}`] ??= value;
+}
 const { CopilotRuntime, InMemoryAgentRunner } = await import("@copilotkit/runtime/v2");
 const { createCopilotNodeListener } = await import("@copilotkit/runtime/v2/node");
 
-const operatorToken = process.env.AEGIS_OPERATOR_TOKEN ?? "";
-const gatewayToken = process.env.AEGIS_GATEWAY_TOKEN ?? "";
+const operatorToken = process.env.ATANDRA_OPERATOR_TOKEN ?? "";
+const gatewayToken = process.env.ATANDRA_GATEWAY_TOKEN ?? "";
 if (operatorToken.length < 32 || gatewayToken.length < 32 || operatorToken === gatewayToken) {
-  throw new Error("Configure two distinct Aegis tokens of at least 32 characters");
+  throw new Error("Configure two distinct Atandra tokens of at least 32 characters");
 }
 
-const port = Number(process.env.AEGIS_GATEWAY_PORT ?? 8200);
-const backendPort = Number(process.env.AEGIS_AGENT_PORT ?? 8601);
+const port = Number(process.env.ATANDRA_GATEWAY_PORT ?? 8200);
+const backendPort = Number(process.env.ATANDRA_AGENT_PORT ?? 8601);
 for (const value of [port, backendPort]) {
   if (!Number.isInteger(value) || value < 1 || value > 65535) {
-    throw new Error("Aegis ports must be integers from 1 to 65535");
+    throw new Error("Atandra ports must be integers from 1 to 65535");
   }
 }
-const host = process.env.AEGIS_GATEWAY_HOST ?? "127.0.0.1";
-const backendUrl = new URL(process.env.AEGIS_AGENT_URL ?? `http://127.0.0.1:${backendPort}`);
+const host = process.env.ATANDRA_GATEWAY_HOST ?? "127.0.0.1";
+const backendUrl = new URL(process.env.ATANDRA_AGENT_URL ?? `http://127.0.0.1:${backendPort}`);
 if (!["http:", "https:"].includes(backendUrl.protocol) || backendUrl.username || backendUrl.password ||
     backendUrl.pathname !== "/" || backendUrl.search || backendUrl.hash) {
-  throw new Error("AEGIS_AGENT_URL must be an HTTP(S) origin without credentials or a path");
+  throw new Error("ATANDRA_AGENT_URL must be an HTTP(S) origin without credentials or a path");
 }
 const backend = backendUrl.origin;
 const basePath = "/api/copilotkit";
-const authEnabled = process.env.AEGIS_AUTH_ENABLED === "true";
+const authEnabled = process.env.ATANDRA_AUTH_ENABLED === "true";
 const expected = Buffer.from(`Bearer ${operatorToken}`);
 type User = { id: string; email: string; name: string; role: "admin" | "member"; active: boolean; must_change_password: boolean; projects: string[] };
 type Session = { user: User; expires: number };
 const sessions = new Map<string, Session>();
 const loginAttempts = new Map<string, { count: number; reset: number }>();
-const SESSION_COOKIE = "aegis_session";
+const SESSION_COOKIE = "atandra_session";
 
 function sessionFor(cookie: string | null | undefined): { key: string; value: Session } | undefined {
   const key = cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1);
@@ -59,7 +64,7 @@ function sessionCookie(value: string, secure: boolean, clear = false): string {
 async function backendRequest(path: string, method: string, body?: unknown, user?: User): Promise<Response> {
   const headers: Record<string, string> = { Authorization: `Bearer ${user ? operatorToken : gatewayToken}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (user) headers["X-Aegis-Identity"] = signedIdentity(user);
+  if (user) headers["X-Atandra-Identity"] = signedIdentity(user);
   return fetch(new URL(path, backend), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15_000) });
 }
 
@@ -72,9 +77,9 @@ const runtime = new CopilotRuntime({
   agents: async ({ request }) => {
     const session = sessionFor(request.headers.get("cookie"));
     const user = session?.value.user;
-    return { aegis: new HttpAgent({
-      url: `${backend}/internal/ag-ui/aegis`,
-      headers: { Authorization: `Bearer ${gatewayToken}`, ...(user ? { "X-Aegis-Identity": signedIdentity(user) } : {}) },
+    return { atandra: new HttpAgent({
+      url: `${backend}/internal/ag-ui/atandra`,
+      headers: { Authorization: `Bearer ${gatewayToken}`, ...(user ? { "X-Atandra-Identity": signedIdentity(user) } : {}) },
     }) };
   },
   runner: new InMemoryAgentRunner(),
@@ -226,7 +231,7 @@ const server = createServer(async (request, response) => {
     const target = new URL(path, backend);
     target.search = new URL(request.url ?? "/", backend).search;
     const proxyHeaders: Record<string, string> = { Authorization: expected.toString(), "Content-Type": "application/json" };
-    if (session) proxyHeaders["X-Aegis-Identity"] = signedIdentity(session.value.user);
+    if (session) proxyHeaders["X-Atandra-Identity"] = signedIdentity(session.value.user);
     const upstream = await fetch(target, {
       method: request.method,
       headers: proxyHeaders,
@@ -249,15 +254,15 @@ const server = createServer(async (request, response) => {
     }
   } catch (error) {
     if (response.destroyed) return;
-    console.error("Aegis gateway request failed", error instanceof Error ? error.name : "");
+    console.error("Atandra gateway request failed", error instanceof Error ? error.name : "");
     if (response.headersSent) {
       response.destroy();
     } else {
-      sendJson(response, 502, { detail: "Aegis backend unavailable" });
+      sendJson(response, 502, { detail: "Atandra backend unavailable" });
     }
   }
 });
 
 server.listen(port, host, () => {
-  console.log(`Aegis CopilotKit Runtime at http://${host}:${port}${basePath}`);
+  console.log(`Atandra CopilotKit Runtime at http://${host}:${port}${basePath}`);
 });

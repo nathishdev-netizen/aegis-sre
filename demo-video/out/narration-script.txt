@@ -1,5 +1,5 @@
-AEGIS — narration script
-Timestamps are where each scene STARTS in aegis-demo.mp4.
+ATANDRA — narration script
+Timestamps are where each scene STARTS in atandra-demo.mp4.
 Re-record these lines with any voice and rebuild to swap the audio.
 
 [00:00]  00-title
@@ -27,7 +27,7 @@ Re-record these lines with any voice and rebuild to swap the audio.
     an order is for.
 
 [01:07]  THE PROBLEM
-    Aegis gives that a name: hollow. Completed cleanly, achieved nothing.
+    Atandra gives that a name: hollow. Completed cleanly, achieved nothing.
     Name it and you can count it, and in this one file it happens three
     times in twenty six orders. Compare the two tools. An error based tool
     reports two failures, and it is right about both, those are the declined
@@ -43,7 +43,7 @@ Re-record these lines with any voice and rebuild to swap the audio.
     tool in this space stops at fix.
 
 [01:56]  THE TOOL
-    This is Aegis, pointed at that platform with one command. Down the left,
+    This is Atandra, pointed at that platform with one command. Down the left,
     the pages. Across the top, the tabs that do the work. In the middle a
     live brief, written as the stream moves, and you can switch it off,
     because it is the one thing here that is prose rather than a
@@ -78,7 +78,7 @@ Re-record these lines with any voice and rebuild to swap the audio.
 
 [03:35]  STAGE 3 — JUDGE
     Stage three, and this is the bit no other vendor computes. To judge a
-    run you need to know what it was meant to do, so Aegis mines that from
+    run you need to know what it was meant to do, so Atandra mines that from
     the project's own traces. Here is the flow spec: every step, and how
     often it shows up. Order received, a hundred percent. Payment, ninety
     two. Stock reserved, eighty one. Now look at the badge on that row.
@@ -137,7 +137,7 @@ Re-record these lines with any voice and rebuild to swap the audio.
 
 [06:40]  STAGE 5 — FIX
     Stage five has a hard problem first. A log line has no pointer to the
-    code that wrote it. The two worlds share no identifier. So Aegis parses
+    code that wrote it. The two worlds share no identifier. So Atandra parses
     your source and matches format strings back to the lines they produced.
     That bridge is what lets it say reserve dot py, line eighty nine,
     instead of something went wrong somewhere. And it pulls double duty: the
@@ -146,10 +146,10 @@ Re-record these lines with any voice and rebuild to swap the audio.
     diagnosis was wrong, and it stops.
 
 [07:12]  STAGE 5 — FIX
-    Here it is on a real service with a real crash. Aegis mapped the
+    Here it is on a real service with a real crash. Atandra mapped the
     evidence to source, wrote a reproducer, proved it failed, drafted a
     patch. Then the gate rejected it. Two hunks removed the same line, so
-    the second could never apply. Blocked. Aegis proposes only what it has
+    the second could never apply. Blocked. Atandra proposes only what it has
     proven, and it could not prove this one.
 
 [07:32]  STAGE 5 — FIX
@@ -196,5 +196,5 @@ Re-record these lines with any voice and rebuild to swap the audio.
 [09:30]  17-end
     One sentence to finish. Your dashboards will keep telling you checkout
     returns two hundred in four hundred and ninety five milliseconds, and
-    they are right. Aegis tells you three of those orders never reserved
+    they are right. Atandra tells you three of those orders never reserved
     stock, which line of code did it, and whether the fix you shipped held.

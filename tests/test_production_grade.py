@@ -15,9 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from aegis.l1_ingestion import file_collector as fc  # noqa: E402
-from aegis.l1_ingestion.file_collector import FileCollector  # noqa: E402
-from aegis.l3_storage.store import ProjectStore  # noqa: E402
+from atandra.l1_ingestion import file_collector as fc  # noqa: E402
+from atandra.l1_ingestion.file_collector import FileCollector  # noqa: E402
+from atandra.l3_storage.store import ProjectStore  # noqa: E402
 
 
 def test_backfill_is_bounded_on_huge_files(monkeypatch=None):
@@ -79,8 +79,8 @@ def test_a_corrupt_store_is_quarantined_not_fatal():
 def test_healthz_answers_with_a_version():
     import threading
     from http.server import ThreadingHTTPServer
-    from aegis.server import AegisApp, make_handler
-    app = AegisApp()
+    from atandra.server import AtandraApp, make_handler
+    app = AtandraApp()
     app._stop.set(); app._thread.join(timeout=2)
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -97,14 +97,14 @@ def test_healthz_answers_with_a_version():
 
 def test_the_package_installs_its_entry_points():
     pyproject = Path("pyproject.toml").read_text()
-    assert 'aegis = "app.cli:main"' in pyproject
-    assert 'aegis-mcp = "app.cli:mcp_main"' in pyproject
+    assert 'atandra = "app.cli:main"' in pyproject
+    assert 'atandra-mcp = "app.cli:mcp_main"' in pyproject
     assert "dependencies = []" in pyproject, "stdlib-only is a product promise"
     from app import cli
     import io, contextlib
     buffer = io.StringIO()
     argv = sys.argv
-    sys.argv = ["aegis", "--version"]
+    sys.argv = ["atandra", "--version"]
     try:
         with contextlib.redirect_stdout(buffer):
             code = cli.main()

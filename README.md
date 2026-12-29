@@ -1,9 +1,9 @@
-# Aegis
+# Atandra
 
-Aegis reads application logs and shows what happened in a request or job, which steps failed or were skipped, and what evidence led to an incident. Use the dashboard to inspect runs, investigate incidents, and assign an owner.
+Atandra reads application logs and shows what happened in a request or job, which steps failed or were skipped, and what evidence led to an incident. Use the dashboard to inspect runs, investigate incidents, and assign an owner.
 
-- [Deploy Aegis on a server](docs/deploy.md)
-- [How Aegis works](docs/how-it-works.md)
+- [Deploy Atandra on a server](docs/deploy.md)
+- [How Atandra works](docs/how-it-works.md)
 - [Architecture and production roadmap](docs/architecture-overview-and-roadmap.md)
 
 ## Set up and run locally
@@ -20,10 +20,21 @@ Open **Sources**, choose **Watch file** for `shipyard`, and approve the request.
 
 ## Use your own logs
 
-Set `AEGIS_AGENT_SOURCES` in the root `.env`, restart Aegis, and select the source in **Sources**.
+Set `ATANDRA_AGENT_SOURCES` in the root `.env`, restart Atandra, and select the source in **Sources**.
 
 ```dotenv
-AEGIS_AGENT_SOURCES='{"my-service":"/absolute/path/to/service.log"}'
+ATANDRA_AGENT_SOURCES='{"my-service":"/absolute/path/to/service.log"}'
 ```
 
-Local state defaults to `private/stack-data/`. Press **Ctrl+C** to stop all three services. If startup reports an occupied port, stop the old instance or set a free port using `AEGIS_FRONTEND_PORT`, `AEGIS_GATEWAY_PORT`, or `AEGIS_AGENT_PORT`. After dependency changes, run `python3 scripts/stack.py setup` before starting again.
+Local state defaults to `private/stack-data/`. Press **Ctrl+C** to stop all three services. If startup reports an occupied port, stop the old instance or set a free port using `ATANDRA_FRONTEND_PORT`, `ATANDRA_GATEWAY_PORT`, or `ATANDRA_AGENT_PORT`. After dependency changes, run `python3 scripts/stack.py setup` before starting again.
+
+## Upgrading from Aegis
+
+Atandra was previously called Aegis. Existing installs keep working without changes:
+
+- `AEGIS_*` settings in `.env` are still read. When both names are set, the `ATANDRA_*` one wins. Rename them when convenient.
+- When only `~/.aegis` exists, `~/.atandra` is created as a link to it. No data is moved.
+- Docker keeps using the existing `atandra_aegis-data` volume, and paths under `/opt/aegis` and `/var/lib/aegis` still resolve.
+- The `aegis` and `aegis-mcp` commands still work alongside `atandra` and `atandra-mcp`.
+- Saved browser settings (theme, branding, report pins) carry over.
+- New fix branches are pushed as `atandra-changes` instead of `aegis-atandra-changes`. Set `ATANDRA_FIX_BRANCH=aegis-atandra-changes` to keep the old branch.

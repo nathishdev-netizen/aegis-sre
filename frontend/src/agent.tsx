@@ -16,13 +16,13 @@ import { Suggestions } from "./suggestions";
 import { applyViewUpdate, useWorkspace, type Page, type UpdateStatus } from "./workspace";
 
 export default function ConnectedAgent(props: AgentView & { docked: boolean }) {
-  return <CopilotKitProvider runtimeUrl="/api/copilotkit" agentId="aegis"
+  return <CopilotKitProvider runtimeUrl="/api/copilotkit" agentId="atandra"
     showIntelligenceIndicator={false} showDevConsole={false} enableInspector={false}>
     <AgentHost {...props} />
   </CopilotKitProvider>;
 }
 
-const readAloudKey = "aegis.readAloud";
+const readAloudKey = "atandra.readAloud";
 
 /** Every turn of the conversation, blocks included, for the side panel. */
 function Thread({ turns, running, error }: { turns: Turn[]; running: boolean; error: string }) {
@@ -50,7 +50,7 @@ function Thread({ turns, running, error }: { turns: Turn[]; running: boolean; er
 
 function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
   const [threadId] = useState(() => crypto.randomUUID());
-  const { agent, isReady: agentReady } = useAgent({ agentId: `aegis-chat-${threadId}`, runtimeAgentId: "aegis", threadId });
+  const { agent, isReady: agentReady } = useAgent({ agentId: `atandra-chat-${threadId}`, runtimeAgentId: "atandra", threadId });
   const { copilotkit } = useCopilotKit();
   const { refreshApprovals, review, approvals, snapshot, connection } = useSession();
   const isReady = agentReady && connection === "live";
@@ -93,7 +93,7 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
   const latest = turns.at(-1);
   detailsRef.current = (id) => {
     const turn = turns.find((entry) => entry.id === id);
-    if (!turn?.presentation?.expandable || turn.origin?.project !== (snapshot.aegis.project ?? "")) return;
+    if (!turn?.presentation?.expandable || turn.origin?.project !== (snapshot.atandra.project ?? "")) return;
     setDetailRequest((previous) => ({ turnId: id, requestId: (previous?.requestId ?? 0) + 1 }));
     if (turn.origin.path !== location.pathname) navigate(turn.origin.path);
     setPreview(false);
@@ -105,10 +105,10 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
 
   // What the operator has open travels with every question, so "why did this fail?" means this run.
   useAgentContext({
-    description: "aegis_focus",
+    description: "atandra_focus",
     value: { view: location.pathname, view_key: viewKey, revision: workspace.revision,
       filters: workspace.pages[location.pathname as Page] ?? {},
-      run_id: runId ?? "", incident_id: incidentId ?? "", project: snapshot.aegis.project ?? "" },
+      run_id: runId ?? "", incident_id: incidentId ?? "", project: snapshot.atandra.project ?? "" },
   });
 
   async function send(prompt: string, options: { voice?: boolean } = {}) {
@@ -118,7 +118,7 @@ function AgentHost({ docked, ...view }: AgentView & { docked: boolean }) {
     setError(""); setInput(""); setSending(true); setPreview(true); setSuggesting(false);
     try {
       const id = crypto.randomUUID();
-      origins.current.set(id, { path: location.pathname, viewKey, project: snapshot.aegis.project ?? "" });
+      origins.current.set(id, { path: location.pathname, viewKey, project: snapshot.atandra.project ?? "" });
       agent.addMessage({ id, role: "user", content: prompt.trim() });
       await copilotkit.runAgent({ agent });
     } catch (cause) {

@@ -5,9 +5,9 @@ import stat
 
 import pytest
 
-from aegis.l7_reasoning import claude_code
-from aegis.l7_reasoning.governance import AuditLog, Budget
-from aegis.l7_reasoning.router import ModelRouter, _route_for
+from atandra.l7_reasoning import claude_code
+from atandra.l7_reasoning.governance import AuditLog, Budget
+from atandra.l7_reasoning.router import ModelRouter, _route_for
 from tests.test_sre_conversation import ops  # noqa: F401  (shared fixture)
 
 
@@ -17,7 +17,7 @@ def fake_claude(tmp_path, monkeypatch):
     path.write_text("#!/bin/sh\nexit 1\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("CLAUDE_BIN", str(path))
-    monkeypatch.setenv("AEGIS_DATA_DIR", str(tmp_path / "aegis"))
+    monkeypatch.setenv("ATANDRA_DATA_DIR", str(tmp_path / "atandra"))
     return path
 
 
@@ -42,19 +42,19 @@ TOOLS = [{"type": "function", "function": {"name": "query_logs", "description": 
 
 
 def test_routing_is_configuration(monkeypatch):
-    monkeypatch.delenv("AEGIS_MODEL_CONVERSATION", raising=False)
-    monkeypatch.setenv("AEGIS_PROFILE", "dev")
+    monkeypatch.delenv("ATANDRA_MODEL_CONVERSATION", raising=False)
+    monkeypatch.setenv("ATANDRA_PROFILE", "dev")
     assert _route_for("conversation")[0] == "groq"
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:sonnet")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:sonnet")
     assert _route_for("conversation") == ("claude_code", "sonnet")
     assert _route_for("explain_incident")[0] == "groq"  # only the chat moved
-    monkeypatch.delenv("AEGIS_MODEL_CONVERSATION")
-    monkeypatch.setenv("AEGIS_PROFILE", "claude")
+    monkeypatch.delenv("ATANDRA_MODEL_CONVERSATION")
+    monkeypatch.setenv("ATANDRA_PROFILE", "claude")
     assert _route_for("explain_incident") == ("claude_code", "default")
 
 
 def test_available_follows_the_binary_not_a_key(fake_claude, monkeypatch, tmp_path):
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:default")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:default")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     assert ModelRouter().available("conversation")
     monkeypatch.setenv("CLAUDE_BIN", str(tmp_path / "missing"))
@@ -64,7 +64,7 @@ def test_available_follows_the_binary_not_a_key(fake_claude, monkeypatch, tmp_pa
 
 
 def test_tool_call_round_trip_has_no_tools_settings_or_mcp(fake_claude, monkeypatch, tmp_path):
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:sonnet")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:sonnet")
     runner = Runner(ok(structured_output={"tool": "query_logs", "arguments": {"metric": "calls"}}))
     router = ModelRouter(Budget(5, 0), AuditLog(tmp_path / "audit.jsonl"), cli_runner=runner)
     messages = [{"role": "system", "content": "You are Atandra."},
@@ -86,7 +86,7 @@ def test_tool_call_round_trip_has_no_tools_settings_or_mcp(fake_claude, monkeypa
 
 
 def test_forced_tool_choice_narrows_the_schema(fake_claude, monkeypatch, tmp_path):
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:default")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:default")
     runner = Runner(ok(structured_output={"tool": "finish", "arguments": {"answer": "ok"}}))
     router = ModelRouter(Budget(5, 0), AuditLog(tmp_path / "audit.jsonl"), cli_runner=runner)
     router.complete("conversation", [{"role": "user", "content": "x"}], tools=TOOLS,
@@ -97,7 +97,7 @@ def test_forced_tool_choice_narrows_the_schema(fake_claude, monkeypatch, tmp_pat
 
 
 def test_schema_and_plain_text_replies(fake_claude, monkeypatch, tmp_path):
-    monkeypatch.setenv("AEGIS_PROFILE", "claude")
+    monkeypatch.setenv("ATANDRA_PROFILE", "claude")
     runner = Runner(ok(structured_output={"target": "chat"}), ok(result="Plain answer"))
     router = ModelRouter(Budget(5, 0), AuditLog(tmp_path / "audit.jsonl"), cli_runner=runner)
     schema = {"type": "object", "properties": {"target": {"type": "string"}}}
@@ -113,7 +113,7 @@ def test_schema_and_plain_text_replies(fake_claude, monkeypatch, tmp_path):
     (0, json.dumps({"is_error": False, "structured_output": {"tool": "finish", "arguments": "x"}}), ""),
 ])
 def test_failures_are_audited_and_return_none(fake_claude, monkeypatch, tmp_path, output):
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:default")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:default")
     path = tmp_path / "audit.jsonl"
     router = ModelRouter(Budget(5, 0), AuditLog(path), cli_runner=Runner(output))
     assert router.complete("conversation", [{"role": "user", "content": "x"}], tools=TOOLS) is None
@@ -121,7 +121,7 @@ def test_failures_are_audited_and_return_none(fake_claude, monkeypatch, tmp_path
 
 
 def test_budget_still_governs_claude_code(fake_claude, monkeypatch, tmp_path):
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:default")
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:default")
     runner = Runner(ok(result="one"), ok(result="two"))
     router = ModelRouter(Budget(1, 0), AuditLog(tmp_path / "audit.jsonl"), cli_runner=runner)
     assert router.chat("conversation", [{"role": "user", "content": "x"}]) == "one"
@@ -130,21 +130,21 @@ def test_budget_still_governs_claude_code(fake_claude, monkeypatch, tmp_path):
 
 
 def test_secrets_never_reach_claude_code(monkeypatch):
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY", "AEGIS_OPERATOR_TOKEN", "GITHUB_TOKEN"):
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY", "ATANDRA_OPERATOR_TOKEN", "GITHUB_TOKEN"):
         monkeypatch.setenv(name, "secret")
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "login")
-    monkeypatch.delenv("AEGIS_CLAUDE_USE_API_KEY", raising=False)
+    monkeypatch.delenv("ATANDRA_CLAUDE_USE_API_KEY", raising=False)
     env = claude_code.environment()
     assert "secret" not in env.values() and env["CLAUDE_CODE_OAUTH_TOKEN"] == "login"
-    monkeypatch.setenv("AEGIS_CLAUDE_USE_API_KEY", "true")
+    monkeypatch.setenv("ATANDRA_CLAUDE_USE_API_KEY", "true")
     env = claude_code.environment()
     assert env["ANTHROPIC_API_KEY"] == "secret" and "GROQ_API_KEY" not in env
 
 
 def test_full_conversation_runs_on_claude_code(fake_claude, monkeypatch, tmp_path, ops):
     """The real coordinator loop, served by the Claude Code provider."""
-    from aegis.conversation import Conversation
-    monkeypatch.setenv("AEGIS_MODEL_CONVERSATION", "claude_code:default")
+    from atandra.conversation import Conversation
+    monkeypatch.setenv("ATANDRA_MODEL_CONVERSATION", "claude_code:default")
     runner = Runner(ok(structured_output={"tool": "query_logs", "arguments": {"service": "summarize", "metric": "calls"}}),
                     ok(structured_output={"tool": "finish", "arguments": {
                         "answer": "There were 2 calls.", "evidence_ids": ["E1"], "result_ids": ["E1"]}}))

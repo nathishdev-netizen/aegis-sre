@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from aegis.l8_action import publish
-from aegis.l8_action.apply import PatchApplier
+from atandra.l8_action import publish
+from atandra.l8_action.apply import PatchApplier
 
 GOOD = "def classify(x):\n    return x.upper()\n"
 BROKEN = "def classify(x):\n    return x.missing_attribute\n"
@@ -30,11 +30,11 @@ def git(cwd, *args):
 
 @pytest.fixture
 def checkout(tmp_path, monkeypatch):
-    monkeypatch.setenv("AEGIS_DATA_DIR", str(tmp_path / "aegis"))
-    monkeypatch.delenv("AEGIS_FIX_BRANCH", raising=False)
-    monkeypatch.delenv("AEGIS_FIX_REMOTE", raising=False)
-    monkeypatch.delenv("AEGIS_PUBLISH_FIXES", raising=False)
-    monkeypatch.delenv("AEGIS_PUSH_FIXES", raising=False)
+    monkeypatch.setenv("ATANDRA_DATA_DIR", str(tmp_path / "atandra"))
+    monkeypatch.delenv("ATANDRA_FIX_BRANCH", raising=False)
+    monkeypatch.delenv("ATANDRA_FIX_REMOTE", raising=False)
+    monkeypatch.delenv("ATANDRA_PUBLISH_FIXES", raising=False)
+    monkeypatch.delenv("ATANDRA_PUSH_FIXES", raising=False)
     remote = tmp_path / "remote.git"
     git(tmp_path, "init", "--bare", "-b", "main", str(remote))
     repo = tmp_path / "service"
@@ -73,10 +73,10 @@ def test_approved_fix_is_applied_live_then_committed_and_pushed(checkout):
 
     result = publish.publish(repo, FIX, "fix(INC-7): restore classify")
     assert result["ok"] and result["pushed"], result
-    assert result["branch"] == "aegis-atandra-changes" and result["remote"] == "team"
-    log = git(remote, "log", "--format=%s", "aegis-atandra-changes")
+    assert result["branch"] == "atandra-changes" and result["remote"] == "team"
+    log = git(remote, "log", "--format=%s", "atandra-changes")
     assert log.splitlines() == ["fix(INC-7): restore classify", "drill: break classify", "start"]
-    assert git(remote, "show", "aegis-atandra-changes:app.py") + "\n" == GOOD
+    assert git(remote, "show", "atandra-changes:app.py") + "\n" == GOOD
     # The developer's checkout: same branch, nothing staged or committed, their edit intact.
     assert git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
     assert git(repo, "log", "--format=%s") == "start"
@@ -125,7 +125,7 @@ def test_a_patch_with_no_context_lines_is_still_committed(checkout):
     drill_break(repo)
     result = publish.publish(repo, ZERO_CONTEXT, "fix: zero context")
     assert result["ok"] and result["pushed"], result
-    assert git(remote, "show", "aegis-atandra-changes:app.py") + "\n" == GOOD
+    assert git(remote, "show", "atandra-changes:app.py") + "\n" == GOOD
 
 
 def test_a_zero_context_patch_against_the_wrong_base_is_still_refused(checkout):
@@ -137,25 +137,25 @@ def test_a_zero_context_patch_against_the_wrong_base_is_still_refused(checkout):
 
 def test_push_can_be_turned_off(checkout, monkeypatch):
     repo, remote = checkout
-    monkeypatch.setenv("AEGIS_PUSH_FIXES", "false")
+    monkeypatch.setenv("ATANDRA_PUSH_FIXES", "false")
     drill_break(repo)
     result = publish.publish(repo, FIX, "fix: x")
     assert result["ok"] and not result["pushed"]
-    assert subprocess.run(["git", "rev-parse", "--verify", "aegis-atandra-changes"], cwd=remote,
+    assert subprocess.run(["git", "rev-parse", "--verify", "atandra-changes"], cwd=remote,
                           capture_output=True).returncode != 0
 
 
 def test_unsafe_branch_names_are_rejected(monkeypatch):
-    monkeypatch.setenv("AEGIS_FIX_BRANCH", "../main")
+    monkeypatch.setenv("ATANDRA_FIX_BRANCH", "../main")
     with pytest.raises(ValueError):
         publish.branch_name()
 
 
 def test_opik_span_errors_carry_the_project_frame_to_the_code_mapper():
     """A failure seen only through Opik must still point at file:line, or the fix is drafted in the wrong place."""
-    from aegis.l1_ingestion.opik import trace_lines
-    from aegis.l2_normalization.normalizer import Normalizer
-    from aegis.l5_detection.detectors import _evidence_from
+    from atandra.l1_ingestion.opik import trace_lines
+    from atandra.l2_normalization.normalizer import Normalizer
+    from atandra.l5_detection.detectors import _evidence_from
     tb = ('Traceback (most recent call last):\n'
           '  File "/srv/app/venv/lib/python3.11/site-packages/opik/x.py", line 400, in wrapper\n'
           '  File "/srv/app/agents/classify.py", line 62, in classify_message\n'
@@ -202,8 +202,8 @@ def test_publish_pushes_to_the_chosen_target(checkout):
 def test_a_new_run_archives_the_previous_runs_drafts(tmp_path, monkeypatch):
     """Incident ids restart at INC-1 every run: yesterday's INC-4 draft must not
     be offered to today's unrelated INC-4."""
-    from aegis import server
-    monkeypatch.setattr(server, "AEGIS_HOME", tmp_path)
+    from atandra import server
+    monkeypatch.setattr(server, "ATANDRA_HOME", tmp_path)
     old = tmp_path / "projects" / "svc" / "proposals" / "INC-4"
     old.mkdir(parents=True)
     (old / "fix.patch").write_text("old")
@@ -231,7 +231,7 @@ def test_a_bare_hunk_header_is_numbered_and_committed(checkout):
     assert publish.number_hunks(BARE_HUNK, tree).split("\n")[2] == "@@ -2,1 +2,1 @@"
     result = publish.publish(repo, BARE_HUNK, "fix: bare hunk")
     assert result["ok"] and result["pushed"], result
-    assert git(remote, "show", "aegis-atandra-changes:app.py") + "\n" == GOOD
+    assert git(remote, "show", "atandra-changes:app.py") + "\n" == GOOD
 
 
 def test_a_bare_hunk_for_code_that_is_not_there_is_left_alone(checkout):
@@ -245,7 +245,7 @@ def test_a_bare_hunk_for_code_that_is_not_there_is_left_alone(checkout):
 def test_push_as_a_chosen_account_without_switching_gh(checkout, monkeypatch):
     """The active gh account had no access to the team repo; another logged-in
     account did. The push authenticates as the chosen one for that command
-    only, and its token never appears in what Aegis reports."""
+    only, and its token never appears in what Atandra reports."""
     repo, remote = checkout
     asked = []
     monkeypatch.setattr(publish, "account_token", lambda name: asked.append(name) or "ghp_SECRET123")
@@ -269,14 +269,14 @@ def test_push_as_a_chosen_account_without_switching_gh(checkout, monkeypatch):
 
 def test_account_names_are_checked_and_remembered(checkout, monkeypatch):
     repo, _ = checkout
-    monkeypatch.delenv("AEGIS_GIT_ACCOUNT", raising=False)
+    monkeypatch.delenv("ATANDRA_GIT_ACCOUNT", raising=False)
     for bad in ("", "-x", "a/b", "a b", "--user=evil"):
         with pytest.raises(ValueError):
             publish.account_token(bad)
     assert publish.default_account(repo) == ""
     publish.save_account(repo, "Nandhakishore-paideia")
     assert publish.default_account(repo) == "Nandhakishore-paideia"
-    monkeypatch.setenv("AEGIS_GIT_ACCOUNT", "someone-else")
+    monkeypatch.setenv("ATANDRA_GIT_ACCOUNT", "someone-else")
     assert publish.default_account(repo) == "someone-else"
 
 

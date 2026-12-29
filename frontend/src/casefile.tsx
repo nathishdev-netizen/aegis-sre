@@ -53,10 +53,10 @@ export function AskBar({ large = false, placeholder = "Ask about runs, incidents
 
 export type Insight = { id: string; tone: "warn" | "bad"; text: string; prompt: string };
 
-/** What Aegis has noticed in the live state, without being asked. */
+/** What Atandra has noticed in the live state, without being asked. */
 export function useInsights(): Insight[] {
   const { snapshot } = useSession();
-  const strips = Object.values(snapshot.aegis.run_strips || {});
+  const strips = Object.values(snapshot.atandra.run_strips || {});
   const insights: Insight[] = [];
   const skipped = new Map<string, string[]>();
   for (const run of strips) if (run.outcome === "hollow" && run.missing[0]) skipped.set(run.missing[0], [...(skipped.get(run.missing[0]) || []), run.trace_id]);
@@ -65,7 +65,7 @@ export function useInsights(): Insight[] {
     prompt: "Which runs completed without a usual step?" });
   const failed = strips.filter((run) => run.outcome === "failed");
   if (failed.length) insights.push({ id: "failed", tone: "bad", text: `${failed.length} ${failed.length === 1 ? "run" : "runs"} failed.`, prompt: "Show failed runs" });
-  const open = (snapshot.aegis.incidents || []).filter((row) => row.status !== "resolved");
+  const open = (snapshot.atandra.incidents || []).filter((row) => row.status !== "resolved");
   if (open.length) insights.push({ id: "incidents", tone: "bad", text: `${open.length} ${open.length === 1 ? "incident is" : "incidents are"} still open.`, prompt: "incidents" });
   return insights;
 }
@@ -84,7 +84,7 @@ export function matchSuggestions(list: Suggestion[], input: string) {
 export const suggestionNote = (ready: boolean, running: boolean, name: string) =>
   !ready ? `Suggestions can be asked once ${name} is connected.` : running ? "Suggestions can be asked when this answer finishes." : "";
 
-/** What to ask next, from what's open and what Aegis has noticed. */
+/** What to ask next, from what's open and what Atandra has noticed. */
 export function useSuggestions(runId?: string, incidentId?: string): Suggestion[] {
   const { snapshot } = useSession();
   const suggestions = snapshot.suggestions;
@@ -95,9 +95,9 @@ export function useSuggestions(runId?: string, incidentId?: string): Suggestion[
 function Start() {
   const { snapshot } = useSession();
   const agent = useAgentStore();
-  const attached = snapshot.aegis.attached;
-  const project = snapshot.aegis.project || "this source";
-  const strips = Object.values(snapshot.aegis.run_strips || {}).slice(-14);
+  const attached = snapshot.atandra.attached;
+  const project = snapshot.atandra.project || "this source";
+  const strips = Object.values(snapshot.atandra.run_strips || {}).slice(-14);
   const insights = useInsights();
   const brand = useBrand();
   const { name } = brand;
@@ -195,7 +195,7 @@ export function ReportPage() {
   const { snapshot } = useSession();
   const agent = useAgentStore();
   const navigate = useNavigate();
-  const project = snapshot.aegis.project || "";
+  const project = snapshot.atandra.project || "";
   const report = useReport(project);
   const brand = useBrand();
   const { name } = brand;
@@ -236,7 +236,7 @@ export function ReportPage() {
 /** Builds the same block the chat would, for Add to report on the dashboard views. */
 function usePinFromDashboard(kind: "run" | "incident", target: string) {
   const { api, snapshot } = useSession();
-  const report = useReport(snapshot.aegis.project || "");
+  const report = useReport(snapshot.atandra.project || "");
   const id = `${kind}:${target}`;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

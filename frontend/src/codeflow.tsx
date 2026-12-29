@@ -96,7 +96,7 @@ export function CodeFlow({ down: downId = "", onFlow, onSimulate }: {
     const alive = { current: true };
     void load(alive);
     return () => { alive.current = false; };
-  }, [api, snapshot.aegis.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, snapshot.atandra.project]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const entries = items<Entry>(flow?.entries);
   const entry = entries.find((e) => e.id === chosen) || entries[0];
@@ -245,7 +245,7 @@ export function affectedRoutes(entries: Entry[], target: string, nodeId = "") {
   });
 }
 
-/** The Failure simulation result: Aegis's runtime prediction when it has one,
+/** The Failure simulation result: Atandra's runtime prediction when it has one,
  * and the ways in the code graph says would be affected. */
 export function SimulationReport({ target, result, routes, refused }: {
   target: string; result?: Data; routes: ReturnType<typeof affectedRoutes>; refused?: string;

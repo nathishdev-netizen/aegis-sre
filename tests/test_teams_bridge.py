@@ -43,13 +43,13 @@ def test_hmac_accepts_teams_signature_and_rejects_others():
 
 
 def test_question_strips_mention_and_html():
-    assert tb.question_from("<at>Aegis</at> why did X&nbsp;fail?<br>today") == "why did X fail?\ntoday"
+    assert tb.question_from("<at>Atandra</at> why did X&nbsp;fail?<br>today") == "why did X fail?\ntoday"
 
 
 def test_question_keeps_text_wrapped_in_a_mention_and_arrows():
-    wrapped = "<p><at>Aegis what's in Automation Query → Manual Handover?</at></p>"
-    assert tb.question_from(wrapped) == "Aegis what's in Automation Query → Manual Handover?"
-    assert tb.question_from("<p><at>Aegis</at>&nbsp;what&#39;s in A &rarr; B?</p>") == "what's in A → B?"
+    wrapped = "<p><at>Atandra what's in Automation Query → Manual Handover?</at></p>"
+    assert tb.question_from(wrapped) == "Atandra what's in Automation Query → Manual Handover?"
+    assert tb.question_from("<p><at>Atandra</at>&nbsp;what&#39;s in A &rarr; B?</p>") == "what's in A → B?"
 
 
 def test_allowed_users_is_case_insensitive():
@@ -87,7 +87,7 @@ def test_tracker_follows_real_background_agents():
 
 
 def test_short_tool_names():
-    assert tb.short_tool("mcp__aegis__ms_workers") == "ms_workers"
+    assert tb.short_tool("mcp__atandra__ms_workers") == "ms_workers"
     assert tb.short_tool("mcp__playwright__browser_snapshot") == "browser snapshot"
     assert tb.short_tool("Bash", {"command": "./bin/code grep agent abc handover"}) == "code grep"
 

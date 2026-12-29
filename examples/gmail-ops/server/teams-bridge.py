@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Microsoft Teams <-> the gmail-ops agent team, live.
 
-A Teams *outgoing webhook* sends every "@Aegis <question>" in the team to
+A Teams *outgoing webhook* sends every "@Atandra <question>" in the team to
 this bridge. The bridge:
 
   1. checks Teams' HMAC signature and that the sender is an allowed user;
@@ -13,7 +13,7 @@ this bridge. The bridge:
   4. posts the answer in the thread as a card: verdict and next step on
      top, full details behind "Show details", and which agents were used.
 
-Each Teams thread is one conversation: an @Aegis reply inside a thread
+Each Teams thread is one conversation: an @Atandra reply inside a thread
 resumes that thread's Claude session, so follow-ups keep their context.
 One question runs at a time; others wait in a short queue.
 
@@ -22,7 +22,7 @@ Posting goes through a Teams *Workflow* webhook. Every payload carries
 standard `attachments` form, so an unmodified "Send webhook alerts to a
 channel" workflow still posts (as new channel messages, without progress).
 
-Config (systemd loads /etc/aegis/teams.env, mode 600):
+Config (systemd loads /etc/atandra/teams.env, mode 600):
   TEAMS_HMAC_SECRET     security token shown when the outgoing webhook was made
   TEAMS_POST_URL        the Workflow's webhook link
   TEAMS_ALLOWED_USERS   comma-separated Teams user ids (aadObjectId)
@@ -33,7 +33,7 @@ Config (systemd loads /etc/aegis/teams.env, mode 600):
   CLAUDE_BIN            default ~/.local/bin/claude
   CLAUDE_TIMEOUT        seconds per question, default 900
   PROGRESS_EVERY        seconds between progress posts, default 8
-  SESSIONS_FILE         default ~/.aegis-teams/sessions.json
+  SESSIONS_FILE         default ~/.atandra-teams/sessions.json
   Code-fix approvals (optional; see fixes.py): TEAMS_APPROVAL_URL,
   APPROVAL_SECRET, PUBLIC_BASE_URL, GITHUB_TOKEN
 """
@@ -138,14 +138,14 @@ _MESSAGE_ID = re.compile(r";messageid=(\d+)")
 
 
 def _drop_mention(match: re.Match) -> str:
-    """Remove a mention such as <at>Aegis</at>, but keep the text when Teams
+    """Remove a mention such as <at>Atandra</at>, but keep the text when Teams
     has wrapped more than a name in the tag (seen with rich-text messages)."""
     inner = html.unescape(_TAG.sub("", match.group(0)[4:-5])).strip()
     return " " if len(inner) <= 40 else " " + inner + " "
 
 
 def question_from(text: str) -> str:
-    """'<at>Aegis</at> why did X&nbsp;fail?' -> 'why did X fail?'"""
+    """'<at>Atandra</at> why did X&nbsp;fail?' -> 'why did X fail?'"""
     text = _AT.sub(_drop_mention, text or "")
     text = re.sub(r"<br\s*/?>|</p>|</div>", "\n", text, flags=re.IGNORECASE)
     text = html.unescape(_TAG.sub("", text)).replace("\xa0", " ")
@@ -208,9 +208,9 @@ class Sessions:
 # ======================================================== following the team
 
 def short_tool(name: str, tool_input: dict | None = None) -> str:
-    """mcp__aegis__ms_workers -> ms_workers; Bash ./bin/code grep ... -> code grep."""
-    if name.startswith("mcp__aegis__"):
-        return name[len("mcp__aegis__"):]
+    """mcp__atandra__ms_workers -> ms_workers; Bash ./bin/code grep ... -> code grep."""
+    if name.startswith("mcp__atandra__"):
+        return name[len("mcp__atandra__"):]
     if name.startswith("mcp__playwright__browser_"):
         return "browser " + name[len("mcp__playwright__browser_"):]
     if name == "Bash" and tool_input:
@@ -323,8 +323,8 @@ def _card(body: list, actions: list | None = None) -> dict:
     first = next((b.get("text", "") for b in body if b.get("type") == "TextBlock"), "")
     card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
             "type": "AdaptiveCard", "version": "1.4", "msteams": {"width": "Full"},
-            "fallbackText": _plain(first) or "Aegis update",
-            "speak": _plain(first) or "Aegis update",
+            "fallbackText": _plain(first) or "Atandra update",
+            "speak": _plain(first) or "Atandra update",
             "body": body}
     if actions:
         card["actions"] = actions
@@ -460,7 +460,7 @@ _STORE: list = []
 def fix_store() -> "fixes.Store":
     if not _STORE:
         _STORE.append(fixes.Store(Path(os.environ.get(
-            "PROPOSALS_DIR", str(Path.home() / ".aegis-teams/proposals")))))
+            "PROPOSALS_DIR", str(Path.home() / ".atandra-teams/proposals")))))
     return _STORE[0]
 
 
@@ -582,7 +582,7 @@ def worker(sessions: Sessions) -> None:
 # ======================================================== HTTP
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "aegis-teams-bridge"
+    server_version = "atandra-teams-bridge"
     sessions: Sessions
 
     def log_message(self, fmt, *args):
@@ -632,7 +632,7 @@ class Handler(BaseHTTPRequestHandler):
         fix_store().save(proposal)
         log.info("approval: %s %s (%s)", pid, decision, proposal.title)
         threading.Thread(target=finish_decision, args=(proposal,), daemon=True).start()
-        done = ("Approved. Aegis is pushing the branch now; the result is posted in Teams."
+        done = ("Approved. Atandra is pushing the branch now; the result is posted in Teams."
                 if decision == "approve" else "Rejected. Nothing will be pushed.")
         self._html(200, fixes._page("Thanks", f"<p>{fixes._esc(done)}</p>"))
 
@@ -656,7 +656,7 @@ class Handler(BaseHTTPRequestHandler):
         if user_id not in allowed_users(os.environ.get("TEAMS_ALLOWED_USERS", "")):
             log.warning("refused sender %s (%s)", name, user_id)
             return self._send(200, reply(
-                f"Sorry {name or 'there'}, Aegis only answers its owner. "
+                f"Sorry {name or 'there'}, Atandra only answers its owner. "
                 f"(Your Teams id is {user_id or 'unknown'}.)"))
 
         question = question_from(activity.get("text", ""))
@@ -672,8 +672,8 @@ class Handler(BaseHTTPRequestHandler):
                         str(activity.get("text", ""))[:500],
                         [a.get("contentType") for a in activity.get("attachments") or []
                          if isinstance(a, dict)])
-            return self._send(200, reply("Ask me something after @Aegis, e.g. "
-                                         "\"@Aegis is the system healthy right now?\""))
+            return self._send(200, reply("Ask me something after @Atandra, e.g. "
+                                         "\"@Atandra is the system healthy right now?\""))
         thread = thread_root(activity)
         try:
             JOBS.put_nowait(Job(question, name or "you", thread))
@@ -695,11 +695,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     for name in ("TEAMS_HMAC_SECRET", "TEAMS_POST_URL"):
         if not os.environ.get(name):
-            raise SystemExit(f"teams-bridge: {name} is not set (see /etc/aegis/teams.env)")
+            raise SystemExit(f"teams-bridge: {name} is not set (see /etc/atandra/teams.env)")
     if not allowed_users(os.environ.get("TEAMS_ALLOWED_USERS", "")):
         log.warning("TEAMS_ALLOWED_USERS is empty: every sender is refused and told their id")
     sessions = Sessions(Path(os.environ.get("SESSIONS_FILE",
-                                            str(Path.home() / ".aegis-teams/sessions.json"))))
+                                            str(Path.home() / ".atandra-teams/sessions.json"))))
     Handler.sessions = sessions
     host, _, port = os.environ.get("TEAMS_BIND", "127.0.0.1:3030").rpartition(":")
     threading.Thread(target=worker, args=(sessions,), daemon=True).start()

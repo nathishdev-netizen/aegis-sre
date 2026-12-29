@@ -1,9 +1,9 @@
 """An error that comes back after going quiet must open a new incident.
 
-Found in the paideia drill: Aegis restarted, replayed the morning's NameError
+Found in the paideia drill: Atandra restarted, replayed the morning's NameError
 from Opik (novel then, incident opened and resolved), and the same error on
 two fresh WhatsApp messages raised nothing - novelty fires once per template,
-ever. The bug was live and Aegis was silent.
+ever. The bug was live and Atandra was silent.
 """
 
 import sys
@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from aegis.contracts.events import Event  # noqa: E402
-from aegis.l5_detection.detectors import DetectionEngine  # noqa: E402
+from atandra.contracts.events import Event  # noqa: E402
+from atandra.l5_detection.detectors import DetectionEngine  # noqa: E402
 
 LINE = "ERROR process_event llm.call error=\"name '_X' is not defined\""
 
@@ -52,8 +52,8 @@ def test_info_lines_coming_back_are_not_recurrences():
 
 # -- incidents: which recurrences reopen, which open a new story -------------
 
-from aegis.contracts.events import Signal  # noqa: E402
-from aegis.l6_correlation.incidents import IncidentManager, error_key  # noqa: E402
+from atandra.contracts.events import Signal  # noqa: E402
+from atandra.l6_correlation.incidents import IncidentManager, error_key  # noqa: E402
 
 
 def _sig(n: int, name: str, ts: str = "05:22:43") -> Signal:
@@ -103,7 +103,7 @@ def test_coming_back_after_a_fix_is_a_new_incident():
 import time as _time  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
-from aegis.server import AegisApp  # noqa: E402
+from atandra.server import AtandraApp  # noqa: E402
 
 
 def _app(last_now, provider="paideia"):
@@ -120,16 +120,16 @@ def test_a_quiet_live_source_still_lets_incidents_resolve(monkeypatch):
     stream clock - so the incident said "open" indefinitely."""
     _at(6, 20, 0, monkeypatch)
     last_event = 6 * 3600 + 10 * 60 + 40           # 06:10:40
-    assert AegisApp._settle_clock(_app(last_event)) == 6 * 3600 + 20 * 60
+    assert AtandraApp._settle_clock(_app(last_event)) == 6 * 3600 + 20 * 60
 
 
 def test_a_replayed_file_keeps_its_own_clock(monkeypatch):
     _at(6, 20, 0, monkeypatch)
-    assert AegisApp._settle_clock(_app(3600.0, provider="")) == 3600.0
+    assert AtandraApp._settle_clock(_app(3600.0, provider="")) == 3600.0
 
 
 def test_the_real_clock_never_moves_time_backwards_or_days_ahead(monkeypatch):
     _at(6, 0, 0, monkeypatch)
-    assert AegisApp._settle_clock(_app(6 * 3600 + 30.0)) == 6 * 3600 + 30.0    # ours is behind
+    assert AtandraApp._settle_clock(_app(6 * 3600 + 30.0)) == 6 * 3600 + 30.0    # ours is behind
     _at(23, 0, 0, monkeypatch)
-    assert AegisApp._settle_clock(_app(1 * 3600.0)) == 1 * 3600.0              # 22h ahead: not trusted
+    assert AtandraApp._settle_clock(_app(1 * 3600.0)) == 1 * 3600.0              # 22h ahead: not trusted

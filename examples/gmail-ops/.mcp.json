@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "aegis": {
-      "command": "/usr/local/bin/aegis-gmail-mcp"
+    "atandra": {
+      "command": "/usr/local/bin/atandra-gmail-mcp"
     },
     "playwright": {
-      "command": "/usr/local/bin/aegis-ui-browser"
+      "command": "/usr/local/bin/atandra-ui-browser"
     }
   }
 }

@@ -34,25 +34,25 @@ export function IncidentTable({ rows }: { rows: Incident[] }) {
 
 export function Overview({ canManageSources }: { canManageSources: boolean }) {
   const { api, connection, snapshot } = useSession();
-  const { aegis, runtime } = snapshot;
-  const incidents = aegis.incidents || [];
-  const runs = aegis.verdicts || [];
-  const logs = aegis.events || runtime.log_lines || [];
+  const { atandra, runtime } = snapshot;
+  const incidents = atandra.incidents || [];
+  const runs = atandra.verdicts || [];
+  const logs = atandra.events || runtime.log_lines || [];
   const active = incidents.filter((row) => row.status !== "resolved").length;
   const hollow = runs.filter((row) => row.verdict === "hollow").length;
-  const source = aegis.source?.label || (runtime.source?.type && runtime.source.type !== "idle" ? runtime.source.label : "");
+  const source = atandra.source?.label || (runtime.source?.type && runtime.source.type !== "idle" ? runtime.source.label : "");
   const metrics = [
     { label: "Active incidents", value: active, icon: CircleAlert, link: "/incidents", attention: active > 0 },
     { label: "Recent runs", value: runs.length, icon: GitBranch, link: "/runs" },
     { label: "Hollow runs", value: hollow, icon: Waypoints, link: "/runs?verdict=hollow" },
-    { label: "Events observed", value: Number(aegis.stats?.events ?? logs.length), icon: Activity, link: "/logs" },
+    { label: "Events observed", value: Number(atandra.stats?.events ?? logs.length), icon: Activity, link: "/logs" },
   ];
   return <>
     <section className="source-banner" aria-labelledby="overview-source-title">
       <span className="source-icon"><Radio size={21} /></span>
       <div><div className="source-heading"><h2 id="overview-source-title">{source ? "Current source" : canManageSources ? "Watch a source" : "No source selected"}</h2>
-        {source && <Status value={aegis.source?.healthy === false ? "error" : connection} />}</div>
-        <p title={aegis.source?.detail}>{source ? <><strong>{source}</strong>{aegis.source?.healthy === false && aegis.source.detail && ` · ${aegis.source.detail}`}</>
+        {source && <Status value={atandra.source?.healthy === false ? "error" : connection} />}</div>
+        <p title={atandra.source?.detail}>{source ? <><strong>{source}</strong>{atandra.source?.healthy === false && atandra.source.detail && ` · ${atandra.source.detail}`}</>
           : canManageSources ? "Choose a log file, local port, or connector to start observing runs." : "Live telemetry appears when a source is connected."}</p></div>
       {api && canManageSources && (source ? <Link className="button" to="/sources">Manage sources</Link>
         : <Link className="button primary" to="/sources">Choose source</Link>)}
@@ -86,7 +86,7 @@ export function Overview({ canManageSources }: { canManageSources: boolean }) {
 export function Incidents() {
   const { snapshot } = useSession();
   const [{ search, status, severity }, setFilters] = usePageFilters("/incidents");
-  const rows = [...(snapshot.aegis.incidents || [])].reverse().filter((item) =>
+  const rows = [...(snapshot.atandra.incidents || [])].reverse().filter((item) =>
     (!status || (status === "active" ? item.status !== "resolved" : status === item.status)) && (!severity || severity === item.severity)
     && `${item.id} ${incidentTitle(item)}`.toLowerCase().includes(search.toLowerCase()));
   return <Section title="Incident queue" hint={`${rows.length} matching incidents`}>
@@ -150,7 +150,7 @@ const failure = (value: unknown) => object(value).ok === false && str(object(val
 export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: boolean }) {
   const { id = "" } = useParams();
   const { snapshot, api, action, approvals, review } = useSession();
-  const row = snapshot.aegis.incidents?.find((incident) => incident.id === id);
+  const row = snapshot.atandra.incidents?.find((incident) => incident.id === id);
   const [tab, setTab] = useState("Evidence");
   const [output, setOutput] = useState<unknown>();
   const [error, setError] = useState("");
@@ -162,7 +162,7 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
   const traces = [...new Set(signals.map((signal) => str(signal.trace_id)).filter(Boolean))];
   // Only this run's reviews: incident ids restart every run, so an older
   // "INC-6" review belongs to a different incident. They stay under Reviews.
-  const fixes = approvals.filter((entry) => entry.project === snapshot.aegis.project && entry.current !== false
+  const fixes = approvals.filter((entry) => entry.project === snapshot.atandra.project && entry.current !== false
     && entry.review.parameters?.incident_id === id
     && ["draft_fix", "apply_fix", "record_outcome"].includes(entry.operation));
   async function query(name: string, params: Data = { incident_id: id }) {
@@ -184,7 +184,7 @@ export function IncidentDetail({ ask, isAdmin = false }: { ask: Ask; isAdmin?: b
         <button className="button" onClick={() => { setTab("Fix"); setOutput(undefined); setError(""); }}>Review fixes</button>
         <PinButton kind="incident" target={id} /></div>
       <IncidentAssignmentControl incidentId={row.id} openedAt={row.opened_at || ""} isAdmin={isAdmin} />
-      {snapshot.aegis.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
+      {snapshot.atandra.model?.available === false && <div className="inset"><Notice>Model reasoning is unavailable. Live evidence and run details are still available.</Notice></div>}
       <div className="tabs" aria-label="Incident view">{["Evidence", "Timeline", "History", "Fix"].map((name) =>
         <button key={name} type="button" className={tab === name ? "selected" : ""} aria-pressed={tab === name}
           onClick={() => { setTab(name); setOutput(undefined); setError(""); }}>{name}</button>)}</div>
@@ -228,10 +228,10 @@ export function Runs({ verdict = "" }: { verdict?: string }) {
   const { snapshot } = useSession();
   const [{ verdict: filter, search }, setFilters] = usePageFilters("/runs");
   useEffect(() => { if (verdict) setFilters({ verdict }); }, [verdict]);
-  const strips = snapshot.aegis.run_strips || {};
+  const strips = snapshot.atandra.run_strips || {};
   // Before a purpose is marked, the outcome derived from the usual steps stands in for "unknown".
   const outcome = (row: Run) => row.verdict === "unknown" && strips[row.trace_id]?.derived ? strips[row.trace_id].outcome : row.verdict;
-  const rows = [...(snapshot.aegis.verdicts || [])].reverse().filter((row) =>
+  const rows = [...(snapshot.atandra.verdicts || [])].reverse().filter((row) =>
     (!filter || outcome(row) === filter) && `${row.trace_id} ${row.service || ""} ${row.reason || ""}`.toLowerCase().includes(search.toLowerCase()));
   return <Section title="Recent runs" hint="Each mark is a step. An empty mark is a step most runs take that this one skipped.">
     <div className="toolbar"><SearchBox value={search} onChange={(search) => setFilters({ search })} placeholder="Search runs" />
@@ -256,12 +256,12 @@ function RunSteps({ run, lines }: { run?: Run; lines: LogLine[] }) {
 export function RunDetail({ ask }: { ask: Ask }) {
   const { id = "" } = useParams();
   const { snapshot, api } = useSession();
-  const row = snapshot.aegis.verdicts?.find((entry) => entry.trace_id === id);
+  const row = snapshot.atandra.verdicts?.find((entry) => entry.trace_id === id);
   const [lines, setLines] = useState<LogLine[]>();
   const [note, setNote] = useState("");
   const [comparison, setComparison] = useState("");
-  const peer = snapshot.aegis.verdicts?.find((entry) => entry.trace_id === comparison);
-  const strip = snapshot.aegis.run_strips?.[id];
+  const peer = snapshot.atandra.verdicts?.find((entry) => entry.trace_id === comparison);
+  const strip = snapshot.atandra.run_strips?.[id];
   useEffect(() => {
     if (!api) return;
     const controller = new AbortController();
@@ -271,7 +271,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
       else setNote(str(object(data).error || object(data).detail) || "This run is outside the recent event window.");
     }).catch((error: unknown) => { if (!controller.signal.aborted) setNote(error instanceof Error ? error.message : "Run details unavailable."); });
     return () => controller.abort();
-  }, [api, id, snapshot.aegis.project]);
+  }, [api, id, snapshot.atandra.project]);
   return <>
     <Link className="breadcrumb" to="/runs">Runs / {id}</Link>
     <Section title={id} hint={row?.service || "Run detail"} action={<div className="stack-inline">
@@ -282,7 +282,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
       {note && <div className="inset"><Notice>{note}</Notice></div>}
       {!lines && !row && !note && api && <div className="inset"><Busy label="Loading run…" /></div>}
       <div className="toolbar"><label className="stack-inline">Compare with<select value={comparison} onChange={(e) => setComparison(e.target.value)}>
-        <option value="">Choose a recent run</option>{(snapshot.aegis.verdicts || []).filter((entry) => entry.trace_id !== id).map((entry) =>
+        <option value="">Choose a recent run</option>{(snapshot.atandra.verdicts || []).filter((entry) => entry.trace_id !== id).map((entry) =>
           <option value={entry.trace_id} key={entry.trace_id}>{entry.trace_id} · {entry.verdict}</option>)}</select></label></div>
       <div className={peer ? "columns run-comparison" : ""}><RunSteps run={row} lines={lines || row?.steps || []} />
       {peer && <div><div className="inset stack-inline"><strong>{peer.trace_id}</strong><Status value={peer.verdict} /></div><RunSteps run={peer} lines={peer.steps || []} /></div>}</div>
@@ -293,7 +293,7 @@ export function RunDetail({ ask }: { ask: Ask }) {
 
 export function Logs() {
   const { snapshot, action, api } = useSession();
-  const live = snapshot.aegis.events ?? snapshot.runtime.log_lines ?? [];
+  const live = snapshot.atandra.events ?? snapshot.runtime.log_lines ?? [];
   const [paused, setPaused] = useState<LogLine[] | null>(null);
   const [{ text, level, service }, setFilters] = usePageFilters("/logs");
   const visible = paused ?? live;

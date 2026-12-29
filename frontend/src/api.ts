@@ -71,7 +71,7 @@ export interface Snapshot {
     runs: Record<string, { label: string; prompt: string }[]>;
     incidents: Record<string, { label: string; prompt: string }[]>;
   };
-  aegis: {
+  atandra: {
     attached: boolean;
     project?: string;
     source?: { kind?: string; label?: string; detail?: string; healthy?: boolean };
@@ -113,7 +113,7 @@ export interface Snapshot {
 }
 
 export const emptySnapshot: Snapshot = {
-  aegis: { attached: false }, runtime: {}, sources: [], repositories: [],
+  atandra: { attached: false }, runtime: {}, sources: [], repositories: [],
   providers: { providers: [] }, provider_profiles: [], actions: {}, queries: [],
 };
 

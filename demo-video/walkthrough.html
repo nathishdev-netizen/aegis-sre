@@ -1,4 +1,4 @@
-<title>Aegis Walkthrough</title>
+<title>Atandra Walkthrough</title>
 <style>
   /* Layout: a fixed stage holding real product screenshots, driven by a
      numbered stage rail. Dark-first, because the product itself is dark and
@@ -200,7 +200,7 @@
     <p class="eyebrow">Interactive walkthrough · real screens</p>
     <h1>Every tool tells you what happened. None tell you <em>whether it worked</em>.</h1>
     <p class="lede">
-      Aegis reads the same logs your dashboards read, and answers a question none of them ask:
+      Atandra reads the same logs your dashboards read, and answers a question none of them ask:
       did this run actually do its job? Below is the product itself, running on a 26-order
       checkout log. Click the numbered markers on each screen.
     </p>
@@ -248,7 +248,7 @@
 
   <footer>
     <p style="margin:0 0 8px">
-      Screens captured from Aegis running against <code>examples/shipyard.log</code>.
+      Screens captured from Atandra running against <code>examples/shipyard.log</code>.
       Every number shown was measured from that file — nothing is mocked.
     </p>
     <p style="margin:0">
@@ -266,7 +266,7 @@ const S = [
     key: "brief", n: "Brief", where: "Detail → Brief", url: "localhost:3000/#/overview",
     img: "shots/overview.jpg",
     title: "It explains itself before you ask",
-    say: "Point Aegis at a log and within two seconds it has built this. Two things happen in a deliberate order: anything sensitive is removed before a line touches disk, then the text is collapsed into shapes. Everything above that layer counts templates, not lines — which is what makes the rest affordable.",
+    say: "Point Atandra at a log and within two seconds it has built this. Two things happen in a deliberate order: anything sensitive is removed before a line touches disk, then the text is collapsed into shapes. Everything above that layer counts templates, not lines — which is what makes the rest affordable.",
     hots: [
       { x: 15.6, y: 15.6, w: 54.7, h: 19.3, h4: "The live brief",
         p: "Written as the stream moves, and switchable off — it is the one part that is generated prose rather than a measurement. Off, every number stays." },
@@ -279,7 +279,7 @@ const S = [
     ],
     notes: [
       { h: "No setup", p: "No schema, no parser, no instrumentation added to your app." },
-      { h: "Read-only", p: "Your log is never copied. Only derived numbers are stored, under <code>~/.aegis/</code>." }
+      { h: "Read-only", p: "Your log is never copied. Only derived numbers are stored, under <code>~/.atandra/</code>." }
     ]
   },
   {
@@ -348,14 +348,14 @@ const S = [
     key: "fix", n: "Fix", where: "Incidents \u2192 Propose fix", url: "localhost:3000/#/incidents",
     img: "shots/fix.jpg",
     title: "It proposes only what it has proven",
-    say: "A different service, a real crash, a real repository. Aegis mapped the evidence to source, wrote a reproducer, proved it failed, and drafted a patch. Then it refused to propose it.",
+    say: "A different service, a real crash, a real repository. Atandra mapped the evidence to source, wrote a reproducer, proved it failed, and drafted a patch. Then it refused to propose it.",
     hots: [
       { x: 17, y: 24.5, w: 22, h: 3.3, h4: "Explain \u00b7 1 call",
         p: "One governed model call to explain. Investigate instead runs tools over six bounded steps \u2014 the literature's error-accumulation ceiling, halved \u2014 and stops when confident or when the budget ends, saying which." },
       { x: 17, y: 29.5, w: 80, h: 6.5, h4: "propose a fix \u2014 your repo is read, never written",
-        p: "Point it at the repository. The fix arrives as a draft bundle under <code>~/.aegis/</code>. There is no merge path in this codebase at any tier, at any confidence level \u2014 <code>can_merge()</code> returns False and is the documentation of that fact." },
+        p: "Point it at the repository. The fix arrives as a draft bundle under <code>~/.atandra/</code>. There is no merge path in this codebase at any tier, at any confidence level \u2014 <code>can_merge()</code> returns False and is the documentation of that fact." },
       { x: 17, y: 39, w: 81, h: 6, h4: "BLOCKED \u2014 the gate rejected the patch",
-        p: "Two hunks removed the same line, so the second could not apply once the first had run. Blocked rather than shipped. The diff stays in the bundle to read as a suggestion, but \u201cAegis proposes only what it has proven, and it could not prove this one.\u201d A tool that hands you a confident, untested patch is the thing this exists to avoid." }
+        p: "Two hunks removed the same line, so the second could not apply once the first had run. Blocked rather than shipped. The diff stays in the bundle to read as a suggestion, but \u201cAtandra proposes only what it has proven, and it could not prove this one.\u201d A tool that hands you a confident, untested patch is the thing this exists to avoid." }
     ],
     notes: [
       { h: "Reproducer first", p: "It must FAIL before the patch. If it passes already, the diagnosis was wrong and the agent stops." },
@@ -400,13 +400,13 @@ const S = [
     key: "connectors", n: "Sources", where: "Connectors", url: "localhost:3000/#/connectors",
     img: "shots/connectors.jpg",
     title: "It sits beside what you already run",
-    say: "Storage, search and dashboards are solved problems. Aegis reads from SigNoz as one of its sources. What it adds is the layer above: the per-run verdict, the ranked incident, the proven fix.",
+    say: "Storage, search and dashboards are solved problems. Atandra reads from SigNoz as one of its sources. What it adds is the layer above: the per-run verdict, the ranked incident, the proven fix.",
     hots: [
       { x: 15.7, y: 20.0, w: 68.0, h: 12.0, h4: "A file, a port, or a connector",
         p: "Point it at any of the three and it is reading within two seconds. A dead connector reports the error rather than quietly showing “0 records”." }
     ],
     notes: [
-      { h: "Not a replacement", p: "Your dashboards keep telling you checkout-api returns 200 in 495ms. Aegis tells you three of those orders never reserved stock." },
+      { h: "Not a replacement", p: "Your dashboards keep telling you checkout-api returns 200 in 495ms. Atandra tells you three of those orders never reserved stock." },
       { h: "Per-project isolation", p: "One SQLite file per project. No shared table for a query to get wrong." }
     ]
   }
@@ -443,7 +443,7 @@ function go(k) {
   el("s-url").textContent = s.url;
   const img = el("s-img");
   img.src = s.img;
-  img.alt = "Aegis " + s.where + " screen";
+  img.alt = "Atandra " + s.where + " screen";
 
   const hots = el("s-hots");
   hots.innerHTML = "";
@@ -508,14 +508,14 @@ document.addEventListener("keydown", e => {
 // page renders correctly when it comes back empty.
 const root = document.documentElement;
 try {
-  const saved = localStorage.getItem("aegis-wt-theme");
+  const saved = localStorage.getItem("atandra-wt-theme");
   if (saved) root.setAttribute("data-theme", saved);
 } catch (e) {}
 el("theme").onclick = () => {
   const dark = !(root.getAttribute("data-theme") === "light");
   const next = dark ? "light" : "dark";
   root.setAttribute("data-theme", next);
-  try { localStorage.setItem("aegis-wt-theme", next); } catch (e) {}
+  try { localStorage.setItem("atandra-wt-theme", next); } catch (e) {}
 };
 
 const start = S.findIndex(s => "#" + s.key === location.hash);

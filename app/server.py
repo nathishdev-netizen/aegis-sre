@@ -21,32 +21,32 @@ runtime = RuntimeState()
 
 
 
-# -- the Aegis bridge --------------------------------------------------------
-# v1 is frozen and must never import aegis at module level: the watcher has to
+# -- the Atandra bridge --------------------------------------------------------
+# v1 is frozen and must never import atandra at module level: the watcher has to
 # keep working if the analysis layer is absent or broken. So the bridge is
 # lazy, built once on first use, and every failure is reported as a JSON
 # payload rather than a 500 that takes the page down with it.
-_AEGIS = None
-_AEGIS_TRIED = False
+_ATANDRA = None
+_ATANDRA_TRIED = False
 
 
-def _aegis():
-    global _AEGIS, _AEGIS_TRIED
-    if _AEGIS is not None or _AEGIS_TRIED:
-        return _AEGIS
-    _AEGIS_TRIED = True
+def _atandra():
+    global _ATANDRA, _ATANDRA_TRIED
+    if _ATANDRA is not None or _ATANDRA_TRIED:
+        return _ATANDRA
+    _ATANDRA_TRIED = True
     try:
-        from aegis.server import AegisApp
-        _AEGIS = AegisApp()
+        from atandra.server import AtandraApp
+        _ATANDRA = AtandraApp()
     except Exception:
-        _AEGIS = None
-    return _AEGIS
+        _ATANDRA = None
+    return _ATANDRA
 
 
 def _catch_up_with_v1(app) -> None:
-    """Point Aegis at whatever v1 just attached to.
+    """Point Atandra at whatever v1 just attached to.
 
-    The UI attaches through v1's /api/attach and Aegis only FOLLOWS, so a
+    The UI attaches through v1's /api/attach and Atandra only FOLLOWS, so a
     combine issued immediately afterwards used to answer "attach a source
     first" - the bridge had not yet heard about it.
     """
@@ -126,13 +126,13 @@ class RequestHandler(BaseHTTPRequestHandler):
                         "version": "1.0.0"})
             return
 
-        if self.path.startswith("/api/aegis/"):
-            app = _aegis()
+        if self.path.startswith("/api/atandra/"):
+            app = _atandra()
             if app is None:
                 write_json(self, HTTPStatus.OK,
-                           {"ok": False, "detail": "aegis unavailable"})
+                           {"ok": False, "detail": "atandra unavailable"})
                 return
-            tail = self.path[len("/api/aegis/"):]
+            tail = self.path[len("/api/atandra/"):]
             name, _, rest = tail.partition("/")
             query = ""
             if "?" in name:
@@ -216,16 +216,16 @@ class RequestHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length).decode("utf-8") if length else "{}"
         body = json.loads(raw or "{}")
 
-        if self.path.startswith("/api/aegis/"):
-            app = _aegis()
+        if self.path.startswith("/api/atandra/"):
+            app = _atandra()
             if app is None:
                 write_json(self, HTTPStatus.OK,
-                           {"ok": False, "detail": "aegis unavailable"})
+                           {"ok": False, "detail": "atandra unavailable"})
                 return
-            # The UI addresses some of these as /api/aegis/explain/INC-1 and
+            # The UI addresses some of these as /api/atandra/explain/INC-1 and
             # others with the id in the body. Both are real call sites, so
             # both are accepted rather than one silently matching nothing.
-            tail = self.path[len("/api/aegis/"):]
+            tail = self.path[len("/api/atandra/"):]
             name, _, rest = tail.partition("/")
             if rest and not body.get("incident_id"):
                 body = {**body, "incident_id": rest}
@@ -366,12 +366,12 @@ class RequestHandler(BaseHTTPRequestHandler):
                 write_json(self, HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Missing port"})
                 return
             snapshot = runtime.attach_port(port)
-            # Aegis follows v1's source, and the port picker is how the UI
-            # attaches - so telling Aegis only from /api/attach left it
+            # Atandra follows v1's source, and the port picker is how the UI
+            # attaches - so telling Atandra only from /api/attach left it
             # silently detached for every user who picked a port instead of
             # typing a path. Same call, same place, as the file route.
             path = (((snapshot or {}).get("source") or {}).get("path")) or ""
-            app = _aegis()
+            app = _atandra()
             if app is not None and path:
                 try:
                     app.attach(path, body.get("project") or None)
@@ -386,10 +386,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 write_json(self, HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Missing path"})
                 return
             snapshot = runtime.attach_file(path)
-            # Aegis follows v1's source rather than owning one. Telling it
+            # Atandra follows v1's source rather than owning one. Telling it
             # here - not lazily on the next call - is what makes the very
             # first combine or state read after an attach correct.
-            app = _aegis()
+            app = _atandra()
             if app is not None:
                 try:
                     app.attach(path, body.get("project") or None)

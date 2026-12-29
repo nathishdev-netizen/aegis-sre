@@ -66,7 +66,7 @@ export function AuthBoundary({ children }: Props) {
   }
 
   if (!ready) return <div className="auth-shell"><p>Connecting…</p></div>;
-  if (error && !enabled) return <div className="auth-shell"><section className="auth-card"><h1>Could not reach Aegis</h1><p role="alert">{error}</p></section></div>;
+  if (error && !enabled) return <div className="auth-shell"><section className="auth-card"><h1>Could not reach Atandra</h1><p role="alert">{error}</p></section></div>;
   if (!enabled) return <>{children({ enabled: false, user: null, logout })}</>;
   if (user?.must_change_password) return <PasswordForm error={error} busy={busy} submit={changePassword} />;
   if (!user) return <LoginForm error={error} busy={busy} submit={login} />;
@@ -76,7 +76,7 @@ export function AuthBoundary({ children }: Props) {
 function LoginForm({ error, busy, submit }: { error: string; busy: boolean; submit: (email: string, password: string) => void }) {
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   return <div className="auth-shell"><form className="auth-card" onSubmit={(event) => { event.preventDefault(); submit(email, password); }}>
-    <span className="auth-eyebrow">Aegis</span><h1>Sign in</h1><p>Use the account created for you by an administrator.</p>
+    <span className="auth-eyebrow">Atandra</span><h1>Sign in</h1><p>Use the account created for you by an administrator.</p>
     {error && <p className="auth-error" role="alert">{error}</p>}
     <label>Email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
     <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
@@ -88,7 +88,7 @@ function PasswordForm({ error, busy, submit }: { error: string; busy: boolean; s
   const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
   const mismatch = confirm.length > 0 && password !== confirm;
   return <div className="auth-shell"><form className="auth-card" onSubmit={(event) => { event.preventDefault(); if (!mismatch) submit(password); }}>
-    <span className="auth-eyebrow">Aegis</span><h1>Set your password</h1><p>Your administrator gave you a temporary password. Choose a new one to continue.</p>
+    <span className="auth-eyebrow">Atandra</span><h1>Set your password</h1><p>Your administrator gave you a temporary password. Choose a new one to continue.</p>
     {error && <p className="auth-error" role="alert">{error}</p>}
     <label>New password<input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
     <label>Confirm password<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(event) => setConfirm(event.target.value)} /></label>

@@ -1,6 +1,6 @@
 """The whole-project summary written beside the brief. A scripted router stands in for the model; no network."""
 
-from aegis.l4_understanding.comprehension import ProjectComprehension
+from atandra.l4_understanding.comprehension import ProjectComprehension
 
 FACTS = {"entrypoints": [{"path": "/process-event", "function": "process_event", "method": "POST"}],
          "external_calls": [{"function": "classify_message", "url": "https://api.openai.com/v1/chat/completions"}],

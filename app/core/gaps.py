@@ -16,7 +16,7 @@ A gap report is only useful if it is specific enough to act on, so every gap
 names a file and a line from the analysed code map. "Add more logging" is not a
 gap report; "add a line at orchestrator.py:1974, before the gather" is.
 
-This runs when Aegis FAILS to explain something - not on a schedule. A gap is
+This runs when Atandra FAILS to explain something - not on a schedule. A gap is
 evidence that would have answered a question that actually got asked.
 """
 
@@ -43,7 +43,7 @@ class Gap:
 
 @dataclass
 class GapReport:
-    question: str               # what Aegis could not answer
+    question: str               # what Atandra could not answer
     gaps: list[Gap] = field(default_factory=list)
     detail: str = ""
 

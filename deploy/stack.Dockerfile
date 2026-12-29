@@ -1,15 +1,17 @@
 FROM python:3.12-slim AS agent
 RUN apt-get update && apt-get install -y --no-install-recommends git lsof && rm -rf /var/lib/apt/lists/*
-WORKDIR /opt/aegis
+WORKDIR /opt/atandra
 COPY pyproject.toml README.md requirements.txt ./
 COPY app ./app
-COPY aegis ./aegis
+COPY atandra ./atandra
 COPY examples/shipyard.log ./examples/shipyard.log
-RUN pip install --no-cache-dir '.[agent]' -r requirements.txt && useradd --uid 1000 --create-home aegis \
-    && mkdir -p /var/lib/aegis && chown aegis:aegis /var/lib/aegis
-ENV HOME=/var/lib/aegis
-USER aegis
-CMD ["python", "-m", "uvicorn", "aegis.agui:create_app", "--factory", "--host", "0.0.0.0", "--port", "8601", "--workers", "1"]
+RUN pip install --no-cache-dir '.[agent]' -r requirements.txt && useradd --uid 1000 --create-home atandra \
+    && mkdir -p /var/lib/atandra && chown atandra:atandra /var/lib/atandra \
+    && ln -s /opt/atandra /opt/aegis && ln -s /var/lib/atandra /var/lib/aegis
+# The two links keep paths saved before the rename (/opt/aegis, /var/lib/aegis) working.
+ENV HOME=/var/lib/atandra
+USER atandra
+CMD ["python", "-m", "uvicorn", "atandra.agui:create_app", "--factory", "--host", "0.0.0.0", "--port", "8601", "--workers", "1"]
 
 FROM node:24-bookworm-slim AS gateway
 WORKDIR /opt/gateway

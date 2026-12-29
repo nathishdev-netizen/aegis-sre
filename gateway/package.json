@@ -1,5 +1,5 @@
 {
-  "name": "aegis-copilot-gateway",
+  "name": "atandra-copilot-gateway",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },

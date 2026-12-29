@@ -121,7 +121,7 @@ SCENES: list[Scene] = [
         key="03-hollow",
         title="THE PROBLEM",
         tag="it has a name, and it is countable",
-        say="Aegis gives that a name: hollow. Completed cleanly, achieved "
+        say="Atandra gives that a name: hollow. Completed cleanly, achieved "
             "nothing. Name it and you can count it, and in this one file it "
             "happens three times in twenty six orders. Compare the two tools. "
             "An error based tool reports two failures, and it is right about "
@@ -135,7 +135,7 @@ SCENES: list[Scene] = [
   in examples/shipyard.log  (26 orders):
 
       an error-based tool finds  ->   2   declined payments
-      Aegis also finds           ->   3   HOLLOW orders
+      Atandra also finds           ->   3   HOLLOW orders
 
                                       ^
                         money taken, nothing shipped,
@@ -181,7 +181,7 @@ SCENES: list[Scene] = [
         key="04b-ui-live",
         title="THE TOOL",
         tag="the real dashboard, reading shipyard live - nothing staged",
-        say="This is Aegis, pointed at that platform with one command. Down "
+        say="This is Atandra, pointed at that platform with one command. Down "
             "the left, the pages. Across the top, the tabs that do the work. "
             "In the middle a live brief, written as the stream moves, and you "
             "can switch it off, because it is the one thing here that is "
@@ -204,7 +204,7 @@ SCENES: list[Scene] = [
             "collapses into shapes. A hundred and seventy five lines become "
             "nine templates. Everything above this counts templates, not "
             "lines, and that is what makes the rest affordable.",
-        command="python3 -m aegis.demo.phase0 examples/shipyard.log",
+        command="python3 -m atandra.demo.phase0 examples/shipyard.log",
         grep="2. FINGERPRINTING|3. TOP TEMPLATES",
         hold_s=2.0,
         accent=["9 distinct templates", "19.4x reduction", "26x", "24x", "21x"],
@@ -252,7 +252,7 @@ SCENES: list[Scene] = [
             "say. Flip that and you are sending every log line to an LLM, "
             "which nobody can afford or verify at four hundred thousand lines "
             "a day.",
-        command="python3 -m aegis.demo.phase2 examples/shipyard.log shipyard-video",
+        command="python3 -m atandra.demo.phase2 examples/shipyard.log shipyard-video",
         grep="2. WHAT THE DETECTORS|3. THE SIGNALS",
         hold_s=2.0,
         accent=["NoveltyDetector", "signal(s)", "No model"],
@@ -263,7 +263,7 @@ SCENES: list[Scene] = [
         title="STAGE 3 — JUDGE",
         tag="a verdict on every run, not just the failed ones",
         say="Stage three, and this is the bit no other vendor computes. To "
-            "judge a run you need to know what it was meant to do, so Aegis "
+            "judge a run you need to know what it was meant to do, so Atandra "
             "mines that from the project's own traces. Here is the flow spec: "
             "every step, and how often it shows up. Order received, a hundred "
             "percent. Payment, ninety two. Stock reserved, eighty one. Now "
@@ -362,7 +362,7 @@ SCENES: list[Scene] = [
             "spend the most. It is audited, and the record is written before "
             "the call, not after. And it only ever sees redacted text, "
             "because there is no other version to send.",
-        command="python3 -m aegis.demo.explain examples/shipyard.log --n 1",
+        command="python3 -m atandra.demo.explain examples/shipyard.log --n 1",
         grep="INC-|confidence|evidence:|now:|later:|calls actually made",
         hold_s=2.4,
         accent=["grounded", "confidence=", "evidence:", "calls actually made: 1"],
@@ -392,7 +392,7 @@ SCENES: list[Scene] = [
         tag="a log line has no pointer to the code that wrote it",
         say="Stage five has a hard problem first. A log line has no pointer "
             "to the code that wrote it. The two worlds share no identifier. "
-            "So Aegis parses your source and matches format strings back to "
+            "So Atandra parses your source and matches format strings back to "
             "the lines they produced. That bridge is what lets it say "
             "reserve dot py, line eighty nine, instead of something went "
             "wrong somewhere. And it pulls double duty: the file it mapped to "
@@ -433,10 +433,10 @@ SCENES: list[Scene] = [
         key="12a-fix-blocked",
         title="STAGE 5 — FIX",
         tag="a real crash, a real repo, and a refusal",
-        say="Here it is on a real service with a real crash. Aegis mapped "
+        say="Here it is on a real service with a real crash. Atandra mapped "
             "the evidence to source, wrote a reproducer, proved it failed, "
             "drafted a patch. Then the gate rejected it. Two hunks removed "
-            "the same line, so the second could never apply. Blocked. Aegis "
+            "the same line, so the second could never apply. Blocked. Atandra "
             "proposes only what it has proven, and it could not prove this "
             "one.",
         image="ui/vid/v-fix.png",
@@ -504,7 +504,7 @@ SCENES: list[Scene] = [
             "hypothesis forms. And a remembered wrong diagnosis is kept just "
             "as carefully as a right one, because it stops the same bad "
             "answer coming back with a precedent's authority.",
-        command="python3 -m aegis.demo.memory examples/shipyard.log --no-llm",
+        command="python3 -m atandra.demo.memory examples/shipyard.log --no-llm",
         grep="1. THE ARCHIVE|2. THE MATCH|3. THE PATTERN",
         hold_s=2.4,
         accent=["archived on resolution", "similar past incident",
@@ -588,7 +588,7 @@ SCENES: list[Scene] = [
         tag="",
         say="One sentence to finish. Your dashboards will keep telling you "
             "checkout returns two hundred in four hundred and ninety five "
-            "milliseconds, and they are right. Aegis tells you three of those "
+            "milliseconds, and they are right. Atandra tells you three of those "
             "orders never reserved stock, which line of code did it, and "
             "whether the fix you shipped held.",
         show="""
@@ -597,7 +597,7 @@ SCENES: list[Scene] = [
        checkout-api returns 200 in 495ms.
 
 
-   Aegis tells you:
+   Atandra tells you:
 
        3 of those orders never reserved stock,
        which line of code is responsible,

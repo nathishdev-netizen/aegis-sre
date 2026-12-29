@@ -16,9 +16,12 @@ dotenv = ["python-dotenv"]
 agent = ["ag-ui-protocol>=1,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 
 [project.scripts]
+atandra = "app.cli:main"
+atandra-mcp = "app.cli:mcp_main"
+# Old names, kept so existing scripts and MCP client configs keep working.
 aegis = "app.cli:main"
 aegis-mcp = "app.cli:mcp_main"
 
 [tool.setuptools.packages.find]
-include = ["app*", "aegis*"]
+include = ["app*", "atandra*"]
 exclude = ["tests*", "demo*"]

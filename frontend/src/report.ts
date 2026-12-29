@@ -7,7 +7,7 @@ import { items, object, str, type Data } from "./api";
 
 export type Pin = { id: string; block: Block; source: "chat" | "dashboard"; at: number };
 
-const key = (project: string) => `aegis.report.${project || "local"}`;
+const key = (project: string) => `atandra.report.${project || "local"}`;
 const listeners = new Set<() => void>();
 const cache = new Map<string, Pin[]>();
 const empty: Pin[] = [];

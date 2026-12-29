@@ -72,7 +72,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .stack { display: grid; gap: 12px; }
 .stack-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-/* Aegis's mark: an orange tile with a sparkle, used for the logo, the question bar and answers. */
+/* Atandra's mark: an orange tile with a sparkle, used for the logo, the question bar and answers. */
 .orb { position: relative; display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px; color: var(--on-accent); background: var(--gradient); box-shadow: inset 0 1px 0 #ffffff40, 0 4px 10px -4px var(--accent-shadow); }
 .orb.thinking { animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(.92); opacity: .8; } }
@@ -514,7 +514,7 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 @keyframes tick-in { from { opacity: 0; transform: translateX(-6px); } }
 .kind-activity { grid-template-columns: 1fr; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
 
-/* What Aegis noticed on its own */
+/* What Atandra noticed on its own */
 .noticed { width: min(760px, 100%); text-align: left; margin-top: 8px; }
 .noticed h2 { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
 .noticed ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

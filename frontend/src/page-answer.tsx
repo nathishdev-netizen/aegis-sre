@@ -16,7 +16,7 @@ export function PageAnswer() {
   const [dismissed, setDismissed] = useState("");
   useEffect(() => { setDismissed(""); }, [agent.detailRequest?.requestId]);
   const turn = [...agent.turns].reverse().find((entry) => entry.origin?.path === pathname
-    && entry.origin.project === (snapshot.aegis.project ?? "") && isWorkspaceTurn(entry, agent.detailRequest?.turnId));
+    && entry.origin.project === (snapshot.atandra.project ?? "") && isWorkspaceTurn(entry, agent.detailRequest?.turnId));
   if (!turn || turn.id === dismissed || pathname === "/") return null;
   const running = agent.running && agent.turns.at(-1)?.id === turn.id;
   const activity = turn.blocks.find((block) => block.kind === "activity");

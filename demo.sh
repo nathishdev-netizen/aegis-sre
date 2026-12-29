@@ -1,5 +1,5 @@
 #!/bin/bash
-# The recording spine: plays Aegis's whole story as eight paced scenes.
+# The recording spine: plays Atandra's whole story as eight paced scenes.
 #
 #   ./demo.sh                 every scene, pausing between each
 #   ./demo.sh 3 4 5           only those scenes
@@ -7,10 +7,10 @@
 #   ./demo.sh --auto          no pauses (for a dry run or a CI smoke check)
 #   ./demo.sh --check         verify the environment, run nothing
 #
-# Each scene is one of the aegis.demo scripts, which already narrate
+# Each scene is one of the atandra.demo scripts, which already narrate
 # themselves. What this adds is order, a spoken-aloud cue before each one,
 # and a pause so a take can be narrated over it. It reads logs and writes
-# only under ~/.aegis - the same promise the product makes.
+# only under ~/.atandra - the same promise the product makes.
 #
 # Scene 6 and 7 need a repo to analyse and a planted bug; they say so and
 # skip rather than fail, so a recording never dies halfway.
@@ -21,9 +21,9 @@ cd "$AGENT"
 
 # The benchmark log: 12 calls, 2 failed, 6 hollow, 4 achieved. Overridable,
 # because a product has no business hardcoding one machine's paths.
-REF="${AEGIS_DEMO_LOG:-/Users/nathish/Desktop/Nathish/tt/Demos/voice-gateway/.logs/voice-gateway.log}"
-FIXTURE="${AEGIS_DEMO_FIXTURE:-$AGENT/tests/fixtures/json-lines.log}"
-REPO="${AEGIS_DEMO_REPO:-/Users/nathish/Desktop/Nathish/explore/paideia-platform-explore}"
+REF="${ATANDRA_DEMO_LOG:-/Users/nathish/Desktop/Nathish/tt/Demos/voice-gateway/.logs/voice-gateway.log}"
+FIXTURE="${ATANDRA_DEMO_FIXTURE:-$AGENT/tests/fixtures/json-lines.log}"
+REPO="${ATANDRA_DEMO_REPO:-/Users/nathish/Desktop/Nathish/explore/paideia-platform-explore}"
 
 AUTO=0; CHECK=0; WANT=()
 for a in "$@"; do
@@ -77,7 +77,7 @@ pause() {
 }
 
 if [ "${LIST:-0}" = "1" ]; then
-  echo "${B}Aegis demo scenes${Z}"
+  echo "${B}Atandra demo scenes${Z}"
   for i in "${!TITLES[@]}"; do printf '  %s  %s\n' "$((i+1))" "${TITLES[$i]}"; done
   exit 0
 fi
@@ -91,7 +91,7 @@ preflight() {
     ok "benchmark log  $(wc -l < "$REF" | tr -d ' ') lines"
   else
     bad "benchmark log missing: $REF"
-    note "     set AEGIS_DEMO_LOG, or generate one:"
+    note "     set ATANDRA_DEMO_LOG, or generate one:"
     note "     python3 demo/log_generator.py --scenario mixed --count 120 \\"
     note "       --file /tmp/demo.log --seed 7"
     fatal=1
@@ -108,7 +108,7 @@ preflight() {
 
   # The saved spec is what makes scene 5 reproduce the benchmark: the
   # purpose step is a HUMAN's call, and re-mining would overwrite it.
-  local spec="$HOME/.aegis/projects/$(basename "$REF" .log)/flows/$(basename "$REF" .log)-call.json"
+  local spec="$HOME/.atandra/projects/$(basename "$REF" .log)/flows/$(basename "$REF" .log)-call.json"
   if [ -f "$spec" ] && grep -q '"critical": true' "$spec" 2>/dev/null; then
     ok "flow spec      purpose step already marked"
   else
@@ -142,7 +142,7 @@ wanted() {
 scene1() {
   banner 1 "${TITLES[0]}"
   cue "Every dashboard said these calls were fine. Watch what they actually did."
-  python3 -m aegis.demo.conformance "$REF" --use-saved-spec 2>&1 \
+  python3 -m atandra.demo.conformance "$REF" --use-saved-spec 2>&1 \
     | sed -n '/EVERY TRACE, JUDGED/,/HOW TO CHECK/p' | sed '$d' | head -34
   note "  Four calls did the work. Six exited cleanly having done none of it."
   note "  No error fired, no threshold tripped, every dashboard stayed green."
@@ -152,13 +152,13 @@ scene2() {
   banner 2 "${TITLES[1]}"
   cue "Before anything is stored, the sensitive values are gone - and millions of lines become hundreds of shapes."
   local src="$FIXTURE"; [ -f "$src" ] || src="$REF"
-  python3 -m aegis.demo.phase0 "$src"
+  python3 -m atandra.demo.phase0 "$src"
 }
 
 scene3() {
   banner 3 "${TITLES[2]}"
   cue "One request's story is scattered across hundreds of lines. Only one in nine names its own id."
-  python3 -m aegis.demo.phase1 "$REF" 2>&1 | sed -n '/HOW TO CHECK/q;p'
+  python3 -m atandra.demo.phase1 "$REF" 2>&1 | sed -n '/HOW TO CHECK/q;p'
   note "  [x] extracted is evidence. [i] inferred is an assumption, and it is"
   note "  recorded as one - when two calls overlap, inference stops."
 }
@@ -166,13 +166,13 @@ scene3() {
 scene4() {
   banner 4 "${TITLES[3]}"
   cue "No model ran here. Every signal is counting, ratios and medians - which is why it is affordable."
-  python3 -m aegis.demo.phase2 "$REF" demo-spine 2>&1 | head -52
+  python3 -m atandra.demo.phase2 "$REF" demo-spine 2>&1 | head -52
 }
 
 scene5() {
   banner 5 "${TITLES[4]}"
   cue "The spec is mined from the project's own traces. But which step is the PURPOSE is a human's call - frequency cannot find it."
-  python3 -m aegis.demo.conformance "$REF" --use-saved-spec
+  python3 -m atandra.demo.conformance "$REF" --use-saved-spec
   note "  A greeting appears in every call, so mining marks it required."
   note "  A call that only greeted achieved nothing. That is why 'critical'"
   note "  is never auto-derived from frequency."
@@ -181,7 +181,7 @@ scene5() {
 scene6() {
   banner 6 "${TITLES[5]}"
   cue "Now a model speaks - once, governed, and every line it cites is checked against the evidence it was given."
-  python3 -m aegis.demo.explain "$REF" --n 1
+  python3 -m atandra.demo.explain "$REF" --n 1
   note "  'grounded' means every citation was found in the evidence it was given."
   note "  Any it invented are dropped and counted; if none survive, the label"
   note "  reads UNVERIFIED and confidence is forced to low - an opinion, not a"
@@ -192,7 +192,7 @@ scene7() {
   banner 7 "${TITLES[6]}"
   cue "A log line has no pointer to the code that wrote it. This is the bridge - and once it exists, it also becomes the fence the patch may not cross."
   if [ -d "$REPO/.git" ]; then
-    python3 -m aegis.demo.remediate "$REPO"
+    python3 -m atandra.demo.remediate "$REPO"
     note ""
     note "  If that said ADVISE / 'no evidence line maps to source', that IS the"
     note "  scene: nothing mapped, so it refuses to guess and names what is"
@@ -201,9 +201,9 @@ scene7() {
   else
     warn "no repo at $REPO"
     note "  This scene needs a real repo with a real bug. Point at one with:"
-    note "    AEGIS_DEMO_REPO=/path/to/repo ./demo.sh 7"
+    note "    ATANDRA_DEMO_REPO=/path/to/repo ./demo.sh 7"
     note "  Or run ./demo-reset.sh and do it live in the UI, which is the"
-    note "  stronger take: the chatbot crashes, Aegis proposes, you apply,"
+    note "  stronger take: the chatbot crashes, Atandra proposes, you apply,"
     note "  and the same question then answers."
   fi
   note "  The reproducer must FAIL before the patch. If it passes, the"
@@ -213,7 +213,7 @@ scene7() {
 scene8() {
   banner 8 "${TITLES[7]}"
   cue "The second time this happens, the investigation does not start from a blank page."
-  python3 -m aegis.demo.memory "$REF"
+  python3 -m atandra.demo.memory "$REF"
   note "  The precedent carries its score and the words 'precedent, not"
   note "  conclusion'. A remembered WRONG diagnosis is kept just as"
   note "  carefully as a right one."
@@ -224,7 +224,7 @@ preflight
 
 printf '%s' "$B"
 printf '=%.0s' $(seq 74); printf '\n'
-echo " AEGIS - what it learns, what it finds, and what it hands you"
+echo " ATANDRA - what it learns, what it finds, and what it hands you"
 printf '=%.0s' $(seq 74); printf '%s\n' "$Z"
 note " $( [ ${#WANT[@]} -eq 0 ] && echo "8 scenes" || echo "scenes: ${WANT[*]}" )$( [ "$AUTO" = "1" ] && echo "  (auto)" )"
 [ "$AUTO" = "0" ] && note " Start your recorder now. Enter plays the first scene."

@@ -3,7 +3,7 @@ typo "fixed" with try/except returning the default result, which passed its repr
 
 from types import SimpleNamespace
 
-from aegis.l8_action.remediate import _masks_error
+from atandra.l8_action.remediate import _masks_error
 
 FAILING = [SimpleNamespace(source='allowed_fields=", ".join(sorted(_ALLOWED_CRM_FIELD)),')]
 

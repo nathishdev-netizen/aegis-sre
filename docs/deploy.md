@@ -1,4 +1,4 @@
-# Deploy Aegis
+# Deploy Atandra
 
 The repository ships a Docker Compose deployment for one Linux host. It runs Nginx, the Node gateway, and the Python service. The current setup uses one Python worker and a Docker volume for SQLite state. For production readiness and future scaling, see the [architecture roadmap](architecture-overview-and-roadmap.md).
 
@@ -21,14 +21,14 @@ For a shared HTTPS URL, keep the Compose web port bound to loopback and put a TL
 The first deploy includes the Shipyard sample. To use a server log, place it in `private/docker-input/` and set the source map in the server’s root `.env`. The Python container sees that directory as a read-only mount at `/input`.
 
 ```dotenv
-AEGIS_DOCKER_SOURCES='{"my-service":"/input/service.log"}'
+ATANDRA_DOCKER_SOURCES='{"my-service":"/input/service.log"}'
 ```
 
 Run the launcher again to apply configuration changes. In the dashboard, open **Sources**, choose the file, and approve the watch request. Keep `.env` private. It contains service credentials and may contain provider keys. The [environment template](../.env.example) lists supported settings.
 
 | Location | Contents |
 |---|---|
-| Docker volume `atandra_aegis-data`, mounted at `/var/lib/aegis` | SQLite databases, audit files, and persistent application state |
+| Docker volume `atandra_aegis-data`, mounted at `/var/lib/atandra` | SQLite databases, audit files, and persistent application state |
 | Server folder `private/docker-input/` | Log files and other inputs mounted into Python |
 | Repository `.env` | Deployment settings and credentials |
 

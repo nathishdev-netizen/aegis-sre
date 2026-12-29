@@ -1,4 +1,4 @@
-"""Build a narrated MP4 of the Aegis walkthrough. No recorder, no microphone.
+"""Build a narrated MP4 of the Atandra walkthrough. No recorder, no microphone.
 
     python3 demo-video/build.py                 everything
     python3 demo-video/build.py --scenes 1 2 3  only those
@@ -599,8 +599,8 @@ def main() -> int:
 
     listing = WORK / "all.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts))
-    final = OUT / "aegis-demo.mp4"
-    srt = OUT / "aegis-demo.srt"
+    final = OUT / "atandra-demo.mp4"
+    srt = OUT / "atandra-demo.srt"
     if cues:
         write_srt(cues, srt)
 
@@ -629,8 +629,8 @@ def main() -> int:
         sys.exit("final concat failed")
 
     (OUT / "narration-script.txt").write_text(
-        "AEGIS — narration script\n"
-        "Timestamps are where each scene STARTS in aegis-demo.mp4.\n"
+        "ATANDRA — narration script\n"
+        "Timestamps are where each scene STARTS in atandra-demo.mp4.\n"
         "Re-record these lines with any voice and rebuild to swap the audio.\n\n"
         + "\n".join(script_lines))
 
