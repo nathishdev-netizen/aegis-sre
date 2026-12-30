@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -133,13 +134,15 @@ def fast_nodes(durations: dict[str, float], limit: float = FAST_S) -> list[str]:
 
 
 def cache_path(repo: Path, suite_dir: Path) -> Path:
-    """Under ~/.atandra, never in the user's repo.
+    """Under the Atandra data folder (ATANDRA_DATA_DIR, default ~/.atandra),
+    never in the user's repo.
 
     Atandra writes only under its own home - a timings file appearing in someone's
     `git status` is a file they did not write.
     """
     key = hashlib.sha256(str(suite_dir.resolve()).encode()).hexdigest()[:12]
-    return Path.home() / ".atandra" / "timings" / f"{key}.json"
+    home = Path(os.environ.get("ATANDRA_DATA_DIR", "~/.atandra")).expanduser()
+    return home / "timings" / f"{key}.json"
 
 
 def load(repo: Path, suite_dir: Path) -> dict[str, float] | None:
