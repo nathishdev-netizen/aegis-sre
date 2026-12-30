@@ -1,0 +1,116 @@
+# Checks every pull request and every push to dev and main.
+# Nothing here calls a paid model: CI has no model keys, so the agent runs in
+# its pattern mode, the same way it runs for someone who has not set a key.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"   # the version in deploy/stack.Dockerfile
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install ".[agent,dotenv]" pytest
+      - name: Run tests
+        # Two tests are left out until Step 0.3 fixes them:
+        #  - test_fixes_use_the_repository_linked_to_the_open_project passes
+        #    alone but fails after other tests (shared state between tests).
+        #  - test_a_daily_quota_is_not_waited_for replaces time.sleep for the
+        #    whole process, so another test's background thread can break it.
+        run: >
+          python -m pytest tests -q
+          --deselect "tests/test_projects.py::test_fixes_use_the_repository_linked_to_the_open_project"
+          --deselect "tests/test_regressions.py::test_a_daily_quota_is_not_waited_for"
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build   # tsc type check, then the vite build
+
+  gateway:
+    name: Gateway check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+      - run: npm ci
+      - name: Syntax check
+        run: node --check server.ts
+
+  compose:
+    name: Docker setup check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate compose.yaml with new and with old setting names
+        run: |
+          touch .env   # compose.yaml reads it; the real one is never committed
+          echo "New ATANDRA_* names:"
+          ATANDRA_DOCKER_SOURCES='{}' ATANDRA_DOCKER_REPOS='{}' \
+          ATANDRA_OPERATOR_TOKEN=ci-operator ATANDRA_GATEWAY_TOKEN=ci-gateway \
+            docker compose config --quiet
+          echo "Old AEGIS_* names:"
+          AEGIS_DOCKER_SOURCES='{}' AEGIS_DOCKER_REPOS='{}' \
+          AEGIS_OPERATOR_TOKEN=ci-operator AEGIS_GATEWAY_TOKEN=ci-gateway \
+            docker compose config --quiet
+
+  secrets:
+    name: Leaked-key scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.0
+      GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # scan the whole history, not just the last commit
+      - name: Install gitleaks
+        run: |
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${file}"
+          echo "${GITLEAKS_SHA256}  ${file}" | sha256sum --check
+          tar -xzf "${file}" gitleaks
+      - name: Scan
+        run: ./gitleaks git . --config .gitleaks.toml --redact --no-banner

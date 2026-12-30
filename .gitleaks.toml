@@ -1,0 +1,15 @@
+# Leaked-key scan settings for CI. Uses gitleaks' built-in rules, minus the
+# few strings below. Each is a made-up value in a test or demo, never a real key.
+# Keep this list to exact strings; do not allow whole files or folders.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake values used by tests and the demo video script"
+regexTarget = "match"
+regexes = [
+  '''ghp_SECRET123''',            # tests/test_publish_fix.py: checks tokens are masked
+  '''sk-proj-AbC123XyZ456''',     # tests/test_atandra_phase0.py: checks the redactor
+  '''key="\d+b-ui-(analyze|improve)"''',  # demo-video/narration.py: scene names
+]
