@@ -85,6 +85,9 @@ class UserAccess:
         email, password = os.getenv("ATANDRA_INITIAL_ADMIN_EMAIL", "").strip(), os.getenv("ATANDRA_INITIAL_ADMIN_PASSWORD", "")
         if not email or not password:
             return
+        if os.getenv("ATANDRA_AUTH_ENABLED", "false").lower() != "true":
+            # Without sign-in nobody uses the account, so a weak setting must not stop the service.
+            return
         with self.db() as db:
             exists = db.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone()
             if not exists:

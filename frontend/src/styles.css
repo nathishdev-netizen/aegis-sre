@@ -211,6 +211,24 @@ input::placeholder, textarea::placeholder { color: var(--dim); }
 @container (min-width: 1020px) { .overview-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .inset { padding: 16px 20px; overflow-wrap: anywhere; }
+.project-list { margin: 0; padding: 0; list-style: none; }
+.project-row { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.project-row:last-child { border-bottom: 0; }
+.project-row-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.project-row-head strong { font-size: 1rem; }
+.project-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.project-parts > div { display: grid; gap: 8px; align-content: start; }
+.project-parts .key-list { border: 1px solid var(--line); border-radius: var(--r); }
+.project-parts .key-list li { padding: 8px 12px; }
+.project-parts p { margin: 0; }
+.project-parts .text-button { justify-self: start; }
+.project-parts .key-list li > span { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+.project-parts .key-list .button { flex-shrink: 0; white-space: nowrap; }
+.part-label { font-size: .8rem; color: var(--dim); font-weight: 500; }
+.project-picks { border: 1px solid var(--line); border-radius: var(--r); }
+.project-pick { display: grid; gap: 2px; min-width: 0; }
+.project-pick small { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .project-parts { grid-template-columns: 1fr; } }
 .empty { min-height: 145px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 7px; padding: 22px 16px; }
 .empty-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-bg); color: var(--accent); margin-bottom: 2px; }
 .empty p { color: var(--muted); font-size: .95rem; max-width: 40ch; }

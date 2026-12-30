@@ -36,7 +36,8 @@ function wait(ms: number, signal: AbortSignal) {
 
 const client = makeApi();
 
-export function useConnection() {
+/** `reviews`: whether this person may see approvals; members may not, so they are not asked for. */
+export function useConnection(reviews = true) {
   const hasConnected = useRef(false);
   const [authorized, setAuthorized] = useState(false);
   const [snapshot, setSnapshot] = useState(emptySnapshot);
@@ -110,7 +111,7 @@ export function useConnection() {
   }, [streamKey]);
 
   useEffect(() => {
-    if (!authorized) return;
+    if (!authorized || !reviews) return;
     const controller = new AbortController();
     const signal = controller.signal;
     async function poll() {
@@ -132,7 +133,7 @@ export function useConnection() {
     }
     void poll();
     return () => controller.abort();
-  }, [authorized, ledgerKey, refresh]);
+  }, [authorized, reviews, ledgerKey, refresh]);
 
   return { api: authorized ? client : null, snapshot, connection, error, approvals, refresh, refreshApprovals, rememberApproval };
 }

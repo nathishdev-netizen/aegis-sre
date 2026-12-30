@@ -24,6 +24,7 @@ from atandra.l3_storage.store import ATANDRA_HOME
 from atandra.l2_normalization.redactor import redact
 from atandra.l4_understanding.flowspec import FlowSpec, synthesize_critical
 from atandra.mcp_server import AtandraMcp
+from atandra.projects import ProjectError, ProjectRegistry
 from atandra.server import AtandraApp
 from app.core.audit import AuditReport, render_html
 from app.core.discovery import discover_listening_ports
@@ -35,6 +36,11 @@ MAX_SECRET = 8192
 # Actions whose request may carry a secret (an API key, an access token): it is
 # taken out before anything is validated, stored or shown.
 SECRET_ACTIONS = ("connector_add", "repo_add")
+# Actions that work on a repository. Without one named, they use the
+# repository linked to the open project.
+REPO_ACTIONS = ("analyze", "build_code_graph", "draft_fix", "apply_fix")
+PROJECT_ACTIONS = ("project_create", "project_rename", "project_source_add", "project_source_remove",
+                   "project_repo_link", "project_repo_unlink", "project_remove")
 
 
 def parse_environment(text: str) -> dict[str, str]:
@@ -124,8 +130,19 @@ class LocalOperations:
                 assignee_id TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at REAL NOT NULL,
                 PRIMARY KEY(project, incident_id, opened_at)
             )""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(approvals)")}
+            for column in ("requested_by", "decided_by"):
+                if column not in columns:
+                    # Who asked and who decided, for approvals recorded from now on.
+                    db.execute(f"ALTER TABLE approvals ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             db.execute("UPDATE approvals SET status='stale' WHERE status='pending'")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='executing'")
+        self.projects = ProjectRegistry(self.db)
+        with self.database() as db:
+            known = {row[0] for row in db.execute(
+                "SELECT project FROM approvals UNION SELECT project FROM incident_assignments")}
+        self.projects.adopt(ATANDRA_HOME / "projects", set(sources),
+                            {row["name"] for row in engine.providers()["providers"]}, known)
         self.reads = {
             "overview": self.overview, "incidents": self.incidents,
             "incident": self.incident, "run": self.run, "history": self.history,
@@ -153,6 +170,11 @@ class LocalOperations:
             "provider_services": engine.provider_services,
             "provider_stream": self.provider_stream, "provider_remove": engine.remove_provider,
             "wipe_project": self.wipe_project,
+            "project_open": self.project_open, "project_create": self.project_create,
+            "project_rename": self.project_rename, "project_source_add": self.project_source_add,
+            "project_source_remove": self.project_source_remove,
+            "project_repo_link": self.project_repo_link, "project_repo_unlink": self.project_repo_unlink,
+            "project_remove": self.project_remove,
         }
         config = ConfigDict(strict=True)
         self.forms = {}
@@ -235,7 +257,7 @@ class LocalOperations:
                 for e in exc.errors(include_input=False, include_url=False)]
 
     def prepare(self, name: str, args: dict, *, _project: str | None = None,
-                _revision: int | None = None, _request_key: str | None = None) -> dict:
+                _revision: int | None = None, _request_key: str | None = None, _actor: str = "") -> dict:
         if name not in self.actions:
             raise HTTPException(404, "Unknown action")
         # The operator supplies only public parameters. File paths, patches,
@@ -254,6 +276,9 @@ class LocalOperations:
                 args = self.forms[name].model_validate(args).model_dump()
             except ValidationError as exc:
                 raise HTTPException(422, self.validation_errors(exc)) from None
+            if name in REPO_ACTIONS and not args["repo_id"]:
+                # Resolved now, so the reviewer sees which repository it is.
+                args["repo_id"] = self.project_repo()
             if name in SECRET_ACTIONS:
                 args["_credential"] = bool(secret)
             if name == "ingest":
@@ -277,10 +302,10 @@ class LocalOperations:
                 if count >= 128:
                     raise HTTPException(429, "Too many pending approvals")
                 db.execute("""INSERT INTO approvals
-                    (id,operation,args,preview,project,boot,revision,expires,status)
-                    VALUES (?,?,?,?,?,?,?,?,'pending')""",
+                    (id,operation,args,preview,project,boot,revision,expires,status,requested_by)
+                    VALUES (?,?,?,?,?,?,?,?,'pending',?)""",
                     (key, name, json.dumps(args), json.dumps(preview), self.engine.project,
-                     self.boot, self.revision, time.time() + 300))
+                     self.boot, self.revision, time.time() + 300, _actor))
             if secret:
                 self.secrets[key] = (secret, time.time() + 300)
             return self.review(key)
@@ -290,9 +315,13 @@ class LocalOperations:
             raise HTTPException(422, "Invalid incident ID")
         if name == "attach_source" or name == "combine":
             self.path(self.sources, args.get("source_id"))
-        if name in {"analyze", "draft_fix", "apply_fix", "build_code_graph"}:
+        if name in REPO_ACTIONS:
+            if not args.get("repo_id"):
+                raise HTTPException(422, "Choose a repository, or link one to this project under Sources")
             self.path(self.repos, args.get("repo_id"))
         extra = {}
+        if name == "project_open" or name in PROJECT_ACTIONS:
+            extra.update(self.project_preview(name, args))
         if name == "attach_port":
             extra["port_identity"] = self.port_identity(args["port"])
         if name == "provider_stream":
@@ -367,6 +396,7 @@ class LocalOperations:
                 "review": json.loads(row["preview"]), "status": row["status"],
                 "expires_at": row["expires"], "decision": row["decision"],
                 "decided_at": row["decided_at"],
+                "requested_by": row["requested_by"], "decided_by": row["decided_by"],
                 # Incident ids restart at INC-1 every run, so a review from an
                 # earlier run names a DIFFERENT incident with the same id.
                 "current": row["boot"] == self.boot,
@@ -377,11 +407,13 @@ class LocalOperations:
             keys = db.execute("SELECT id FROM approvals ORDER BY rowid DESC LIMIT 50").fetchall()
         return [self.review(row["id"]) for row in keys]
 
-    def decide(self, key: str, decision: str) -> dict:
+    def decide(self, key: str, decision: str, _actor: str = "") -> dict:
         current = self.review(key)
         if current["status"] != "pending":
             return current
-        if not self.lock.acquire(blocking=False):
+        # Waits like operation(): a dashboard refresh holds the lock briefly every
+        # 2s, and refusing at once made approvals fail at random.
+        if not self.lock.acquire(timeout=self.LOCK_WAIT_S):
             raise HTTPException(409, "Atandra is busy. Try again shortly.")
         submitted = False
         try:
@@ -404,8 +436,8 @@ class LocalOperations:
                                   json.loads(row["preview"]) else "stale")
                     except (HTTPException, OSError):
                         status = "stale"
-                db.execute("UPDATE approvals SET status=?, decision=?, decided_at=? WHERE id=?",
-                           (status, decision, time.time(), key))
+                db.execute("UPDATE approvals SET status=?, decision=?, decided_at=?, decided_by=? WHERE id=?",
+                           (status, decision, time.time(), _actor, key))
             if status != "executing":
                 self.secrets.pop(key, None)
             if status == "executing":
@@ -486,6 +518,11 @@ class LocalOperations:
         result = self.engine.attach(str(path), source_id)
         if result.get("ok"):
             self.runtime.attach_file(str(path))
+            # Watching a file on its own makes it a project, named after the file.
+            if not self.projects.get(source_id):
+                self.projects.ensure(source_id)
+                self.projects.add_source(source_id, "file", source_id)
+            self._remember_watching("", "", source_id)
         return result
 
     def incident_assignment(self, project: str, incident_id: str, opened_at: str = "") -> dict | None:
@@ -519,7 +556,15 @@ class LocalOperations:
         return {"ok": True, "source": source}
 
     def combine(self, source_id: str, service: str = "") -> dict:
-        return self.engine.combine(str(self.path(self.sources, source_id)), service or source_id)
+        result = self.engine.combine(str(self.path(self.sources, source_id)), service or source_id)
+        project = self.projects.get(self.engine.project)
+        if result.get("ok") and project is not None:
+            # Kept with the project, so opening it again reads both files.
+            try:
+                self.projects.add_source(project["id"], "file", source_id)
+            except ProjectError:
+                pass
+        return result
 
     def demo(self) -> dict:
         self.detach()
@@ -532,10 +577,10 @@ class LocalOperations:
         self.runtime.ingest_line(line, source="manual")
         return {"ok": True}
 
-    def analyze(self, repo_id: str) -> dict:
+    def analyze(self, repo_id: str = "") -> dict:
         return self.engine.analyze_project(str(self.path(self.repos, repo_id)))
 
-    def build_code_graph(self, repo_id: str) -> dict:
+    def build_code_graph(self, repo_id: str = "") -> dict:
         if self.engine._analyzed_repo() != str(self.path(self.repos, repo_id)):
             raise HTTPException(409, "Analyze this repository first")
         return self.engine.build_code_graph()
@@ -568,7 +613,7 @@ class LocalOperations:
             self.engine._spec = draft
         return {"ok": True, "spec": draft.to_dict()}
 
-    def draft_fix(self, incident_id: str, repo_id: str) -> dict:
+    def draft_fix(self, incident_id: str, repo_id: str = "") -> dict:
         repo = str(self.path(self.repos, repo_id))
         # No code map (never analysed, or deleted with the project's data):
         # read the repo first instead of answering "Analyze this project
@@ -601,7 +646,7 @@ class LocalOperations:
         return {"patch": patch, "proposal_digest": digest, "git_head": head.stdout.strip(),
                 "file_fingerprint": identity}
 
-    def apply_fix(self, incident_id: str, repo_id: str, run_tests: bool = False,
+    def apply_fix(self, incident_id: str, repo_id: str = "", run_tests: bool = False,
                   fast_only: bool = False, push_to: str = "", push_as: str = "", *,
                   _proposal_digest: str = "") -> dict:
         from atandra.l8_action import publish
@@ -838,24 +883,189 @@ class LocalOperations:
             raise HTTPException(422, "Choose a configured provider profile")
         return self.engine.add_provider(profile)
 
-    def provider_stream(self, name: str = "", service: str = "") -> dict:
-        result = self.engine.stream_provider(name, service)
+    def provider_stream(self, name: str = "", service: str = "", _project: str = "") -> dict:
+        result = self.engine.stream_provider(name, service, **({"project": _project} if _project else {}))
         if result.get("ok"):
             self.engine.code_analysis = None
             self.engine.hypotheses = {}
             self.engine.outcomes = {}
             self.engine._spec = None
-            self._remember_watching(name, service)
+            if name and self.engine.project and not self.projects.get(self.engine.project):
+                # Watching a connector on its own makes it a project, as before projects existed.
+                self.projects.ensure(self.engine.project)
+                self.projects.add_source(self.engine.project, "connector", name, self.engine.provider_service)
+            self._remember_watching(name, service, self.engine.project if name else "")
         return result
 
-    def _remember_watching(self, name: str, service: str) -> None:
+    def _remember_watching(self, name: str, service: str, project: str = "") -> None:
         try:
-            if name:
-                self.watching_file.write_text(json.dumps({"name": name, "service": service}))
+            if name or project:
+                self.watching_file.write_text(json.dumps({"name": name, "service": service, "project": project}))
             else:
                 self.watching_file.unlink(missing_ok=True)
         except OSError:
             pass
+
+    # -- projects --------------------------------------------------------------
+
+    def project_repo(self) -> str:
+        """The repository fixes and analysis use when none is named."""
+        linked = self.projects.default_repo(self.engine.project)
+        if linked in self.repos:
+            return linked
+        return next(iter(self.repos)) if len(self.repos) == 1 else ""
+
+    def require_project(self, project_id: str) -> dict:
+        try:
+            return self.projects.require(project_id)
+        except ProjectError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    def project_preview(self, name: str, args: dict) -> dict:
+        """What the reviewer approves: the project as it is and what changes."""
+        try:
+            if name == "project_create":
+                name_text = self.projects.check_name(args["name"])
+                if args["source_id"]:
+                    self.path(self.sources, args["source_id"])
+                return {"name": name_text, "source": args["source_id"] or "none yet"}
+            project = self.projects.require(args["project_id"])
+            summary = {"project": project["name"], "sources": [self.source_label(row) for row in project["sources"]]}
+            if name == "project_open":
+                if not project["sources"]:
+                    raise ProjectError("Add a source to this project first")
+                for row in project["sources"]:
+                    self.check_project_source(row["kind"], row["ref"])
+                if self.engine.project and self.engine.project != project["id"]:
+                    summary["stops_watching"] = self.engine.project
+            elif name == "project_rename":
+                summary["new_name"] = self.projects.check_name(args["name"])
+            elif name == "project_source_add":
+                ref, service = self.source_ref(args)
+                self.check_project_source(args["kind"], ref)
+                self.projects.check_source(project["id"], args["kind"], ref, service)
+                summary["adds"] = self.source_label({"kind": args["kind"], "ref": ref, "service": service})
+            elif name == "project_source_remove":
+                ref, service = self.source_ref(args)
+                if not any(row["kind"] == args["kind"] and row["ref"] == ref and row["service"] == service
+                           for row in project["sources"]):
+                    raise ProjectError("This source is not part of the project")
+                summary["removes"] = self.source_label({"kind": args["kind"], "ref": ref, "service": service})
+            elif name == "project_repo_link":
+                self.path(self.repos, args["repo_id"])
+                summary["links"] = args["repo_id"]
+                summary["used_for_fixes"] = bool(args["default"]) or not project["repositories"]
+            elif name == "project_repo_unlink":
+                if not any(row["repo_id"] == args["repo_id"] for row in project["repositories"]):
+                    raise ProjectError("This repository is not linked to the project")
+                summary["unlinks"] = args["repo_id"]
+            elif name == "project_remove":
+                if args["project_id"] != args["confirm_name"]:
+                    raise ProjectError("Confirm the exact project id")
+                summary["keeps_data"] = "Stored analysis stays on disk. Use Delete project data to remove it."
+            return summary
+        except ProjectError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @staticmethod
+    def source_ref(args: dict) -> tuple[str, str]:
+        if args["kind"] == "file":
+            return args["source_id"], ""
+        chosen = sorted({part.strip() for part in str(args["service"] or "").split(",") if part.strip()})
+        return args["connector"], ",".join(chosen)
+
+    @staticmethod
+    def source_label(row: dict) -> str:
+        if row["kind"] == "file":
+            return f"log file {row['ref']}"
+        return f"connector {row['ref']}" + (f" ({row['service']})" if row["service"] else " (every service)")
+
+    def check_project_source(self, kind: str, ref: str) -> None:
+        if kind == "file":
+            self.path(self.sources, ref)
+        elif not any(row["name"] == ref for row in self.engine.providers()["providers"]):
+            raise HTTPException(422, f"Choose a configured connector ({ref} is not one)")
+
+    def project_open(self, project_id: str) -> dict:
+        """Watch every source of a project, in place of what is watched now."""
+        project = self.require_project(project_id)
+        sources = project["sources"]
+        if not sources:
+            return {"ok": False, "detail": "Add a source to this project first"}
+        if sources[0]["kind"] == "connector":
+            return self.provider_stream(sources[0]["ref"], sources[0]["service"], _project=project_id)
+        paths = [self.path(self.sources, row["ref"]) for row in sources]
+        self.detach()
+        result = self.engine.attach(str(paths[0]), project_id)
+        if not result.get("ok"):
+            return result
+        self.runtime.attach_file(str(paths[0]))
+        combined = [self.engine.combine(str(path), row["ref"]) for path, row in zip(paths[1:], sources[1:])]
+        self._remember_watching("", "", project_id)
+        failed = [row.get("detail", "") for row in combined if not row.get("ok")]
+        return {"ok": True, "project": project_id, "sources": len(sources),
+                **({"warnings": failed} if failed else {})}
+
+    def project_create(self, name: str, source_id: str = "") -> dict:
+        try:
+            project = self.projects.create(name)
+            if source_id:
+                self.path(self.sources, source_id)
+                project = self.projects.add_source(project["id"], "file", source_id)
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+        return {"ok": True, "project": project}
+
+    def project_rename(self, project_id: str, name: str) -> dict:
+        try:
+            return {"ok": True, "project": self.projects.rename(project_id, name)}
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+
+    def project_source_add(self, project_id: str, kind: Literal["file", "connector"], source_id: str = "",
+                           connector: str = "", service: str = "") -> dict:
+        ref, service = self.source_ref({"kind": kind, "source_id": source_id, "connector": connector, "service": service})
+        self.check_project_source(kind, ref)
+        try:
+            project = self.projects.add_source(project_id, kind, ref, service)
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+        if project_id == self.engine.project and kind == "file":
+            # The open project starts reading the new file now, not at the next open.
+            self.engine.combine(str(self.path(self.sources, ref)), ref)
+        return {"ok": True, "project": project}
+
+    def project_source_remove(self, project_id: str, kind: Literal["file", "connector"], source_id: str = "",
+                              connector: str = "", service: str = "") -> dict:
+        ref, service = self.source_ref({"kind": kind, "source_id": source_id, "connector": connector, "service": service})
+        try:
+            project = self.projects.remove_source(project_id, kind, ref, service)
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+        detail = "Open the project again to stop reading it." if project_id == self.engine.project else ""
+        return {"ok": True, "project": project, **({"detail": detail} if detail else {})}
+
+    def project_repo_link(self, project_id: str, repo_id: str, default: bool = True) -> dict:
+        self.path(self.repos, repo_id)
+        try:
+            return {"ok": True, "project": self.projects.link_repo(project_id, repo_id, default)}
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+
+    def project_repo_unlink(self, project_id: str, repo_id: str) -> dict:
+        try:
+            return {"ok": True, "project": self.projects.unlink_repo(project_id, repo_id)}
+        except ProjectError as exc:
+            return {"ok": False, "detail": str(exc)}
+
+    def project_remove(self, project_id: str, confirm_name: str) -> dict:
+        if project_id != confirm_name:
+            raise HTTPException(422, "Confirm the exact project id")
+        self.require_project(project_id)
+        if project_id == self.engine.project:
+            self.detach()
+        self.projects.remove(project_id)
+        return {"ok": True}
 
     def resume_watching(self) -> dict:
         """Start watching again what was being watched before a restart.
@@ -866,6 +1076,18 @@ class LocalOperations:
             saved = json.loads(self.watching_file.read_text())
         except (OSError, ValueError):
             return {"ok": False, "detail": "nothing was being watched"}
+        project = str(saved.get("project") or "")
+        if project and self.projects.get(project):
+            for _ in range(15):
+                try:
+                    with self.operation():
+                        return self.project_open(project)
+                except HTTPException as exc:
+                    if exc.status_code != 409:
+                        self._remember_watching("", "")
+                        return {"ok": False, "detail": str(exc.detail)}
+                    time.sleep(2)      # the dashboard is mid-request; try again
+            return {"ok": False, "detail": "Atandra stayed busy; open the project again"}
         name = str(saved.get("name") or "")
         if not any(row["name"] == name for row in self.engine.providers()["providers"]):
             self._remember_watching("", "")
@@ -883,7 +1105,10 @@ class LocalOperations:
             raise HTTPException(422, "Confirm the exact project name")
         if project == self.engine.project:
             self.detach()
-        return self.engine.wipe_project(project)
+        result = self.engine.wipe_project(project)
+        if result.get("ok"):
+            self.projects.remove(project)
+        return result
 
     def state(self) -> dict:
         from atandra.canvas import suggested_questions
@@ -898,6 +1123,8 @@ class LocalOperations:
             for row in providers["providers"]
         ]
         return {"atandra": engine, "runtime": redact_runtime(self.runtime.wire_snapshot()),
+                "projects": self.projects.list(),
+                "project_repository": self.project_repo(),
                 "sources": list(self.sources), "repositories": list(self.repos),
                 "repository_details": self.repository_details(),
                 "providers": providers,
@@ -912,6 +1139,10 @@ class LocalOperations:
 
     def incidents(self) -> list:
         return self.engine.state().get("incidents", [])[-20:] if self.engine.pipeline else []
+
+    def retained_incidents(self) -> list:
+        """Every incident the engine still holds, not only the newest shown to chat."""
+        return self.engine.state().get("incidents", []) if self.engine.pipeline else []
 
     def incident(self, incident_id: str) -> dict:
         return next((i for i in self.incidents() if i["id"] == incident_id),

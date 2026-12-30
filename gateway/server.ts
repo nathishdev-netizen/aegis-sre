@@ -53,7 +53,8 @@ function sessionFor(cookie: string | null | undefined): { key: string; value: Se
 }
 
 function signedIdentity(user: User): string {
-  const encoded = Buffer.from(JSON.stringify({ id: user.id })).toString("base64url");
+  // Signed per request with the time, so the service can refuse a replayed header.
+  const encoded = Buffer.from(JSON.stringify({ id: user.id, iat: Math.floor(Date.now() / 1000) })).toString("base64url");
   return `${encoded}.${createHmac("sha256", gatewayToken).update(encoded).digest("hex")}`;
 }
 

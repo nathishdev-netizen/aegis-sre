@@ -11,6 +11,7 @@ import threading
 import logging
 import os
 import secrets
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -85,6 +86,15 @@ class IncidentAssignment(BaseModel):
     assignee_id: str | None = None
 
 
+# How long a gateway-signed identity is accepted. The gateway signs each request.
+IDENTITY_MAX_AGE_S = 120
+
+
+def actor_label(user: dict) -> str:
+    """Who did it, as approvals and audit record it."""
+    return user.get("email") or user.get("name") or user.get("id", "")
+
+
 def focus_from(context) -> dict:
     """What the operator has open in the dashboard, sent by the workspace as agent context."""
     for item in context or []:
@@ -137,6 +147,11 @@ def create_app() -> FastAPI:
 
     def actor(request: Request) -> dict:
         if not auth_enabled:
+            if request.headers.get("x-atandra-identity"):
+                # The gateway signs users in but this service would treat them all as
+                # the local administrator: refuse rather than fail open.
+                raise HTTPException(503, "Sign-in is on in the gateway but off in the Atandra service."
+                                         " Set ATANDRA_AUTH_ENABLED to the same value for both.")
             return {"id": "local-operator", "email": "", "name": "Local operator", "role": "admin", "projects": []}
         encoded, signature = request.headers.get("x-atandra-identity", "").split(".", 1) if "." in request.headers.get("x-atandra-identity", "") else ("", "")
         expected = hmac.new(service_token.encode(), encoded.encode(), hashlib.sha256).hexdigest()
@@ -144,6 +159,9 @@ def create_app() -> FastAPI:
             raise HTTPException(401, "Authentication required")
         try:
             data = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+            # Signed per request, so a header copied off the internal network stops working.
+            if abs(time.time() - float(data["iat"])) > IDENTITY_MAX_AGE_S:
+                raise HTTPException(401, "Authentication required")
             return users.current(data["id"])
         except (ValueError, KeyError, TypeError):
             raise HTTPException(401, "Authentication required") from None
@@ -176,6 +194,10 @@ def create_app() -> FastAPI:
         result = agent.state()
         if auth_enabled and user["role"] == "member":
             result["sources"] = [source for source in agent.sources if users.can_access(user, source)]
+            result["projects"] = [project for project in result["projects"]
+                                  if users.can_access(user, project["id"])
+                                  or users.can_access(user, project["id"].split(":", 1)[0])]
+            result["project_repository"] = ""
             result["repositories"] = []
             result["repository_details"] = []
             result["providers"] = {"providers": []}
@@ -223,7 +245,8 @@ def create_app() -> FastAPI:
     def auth_projects(request: Request):
         agent = request.app.state.agent
         active = agent.engine.project.split(":", 1)[0] if agent.engine.project else ""
-        return sorted(set(agent.sources) | ({active} if active else set()))
+        registered = {project["id"] for project in agent.projects.list()}
+        return sorted(set(agent.sources) | registered | ({active} if active else set()))
 
     @api.get("/internal/auth/teams", dependencies=[Depends(admin)])
     def auth_teams():
@@ -297,14 +320,14 @@ def create_app() -> FastAPI:
 
     @api.post("/api/v1/actions/{name}", dependencies=[Depends(operator), Depends(write_access)], status_code=201)
     def prepare(request: Request, name: str, args: dict):
-        return request.app.state.agent.prepare(name, args)
+        return request.app.state.agent.prepare(name, args, _actor=actor_label(actor(request)))
 
     @api.get("/api/v1/incident-assignment", dependencies=[Depends(operator), Depends(read_access)])
     def incident_assignment(request: Request, incident_id: str, opened_at: str = ""):
         agent = request.app.state.agent
         user = access(request)
         project = agent.engine.project
-        row = next((item for item in agent.incidents() if item.get("id") == incident_id
+        row = next((item for item in agent.retained_incidents() if item.get("id") == incident_id
                     and str(item.get("opened_at") or "") == opened_at), None)
         if row is None:
             raise HTTPException(404, "Incident not found")
@@ -329,7 +352,7 @@ def create_app() -> FastAPI:
         agent = request.app.state.agent
         project = agent.engine.project
         if not any(item.get("id") == body.incident_id and str(item.get("opened_at") or "") == body.opened_at
-                   for item in agent.incidents()):
+                   for item in agent.retained_incidents()):
             raise HTTPException(404, "Incident not found")
         if not body.assignee_type and not body.assignee_id:
             return {"ok": True, "assignment": agent.set_incident_assignment(project, body.incident_id,
@@ -375,12 +398,12 @@ def create_app() -> FastAPI:
 
     @api.post("/api/v1/approvals/{review_id}/decision", dependencies=[Depends(operator), Depends(write_access)])
     def decide(request: Request, review_id: str, body: Decision):
-        return request.app.state.agent.decide(review_id, body.decision)
+        return request.app.state.agent.decide(review_id, body.decision, _actor=actor_label(actor(request)))
 
     @api.post("/internal/ag-ui/atandra")
     def run(request: Request, input_data: RunAgentInput):
         require_token(request, service_token)
-        access(request)
+        user = access(request)
         latest = input_data.messages[-1] if input_data.messages else None
         content = getattr(latest, "content", "")
         prompt = content if getattr(latest, "role", "") == "user" and isinstance(content, str) else ""
@@ -400,7 +423,8 @@ def create_app() -> FastAPI:
                 turn = None
                 for update in respond(request.app.state.agent, prompt, focus, input_data.messages,
                                       input_data.thread_id, input_data.run_id,
-                                      allow_actions=(not auth_enabled or user["role"] == "admin")):
+                                      allow_actions=(not auth_enabled or user["role"] == "admin"),
+                                      actor=user):
                     if isinstance(update, Turn):
                         turn = update
                     else:

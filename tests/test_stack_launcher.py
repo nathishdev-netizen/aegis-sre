@@ -50,7 +50,7 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("/opt/atandra/examples/shipyard.log", os.environ["ATANDRA_DOCKER_SOURCES"])
         login = self.root / "private/deploy/login.txt"
         self.assertEqual(login.stat().st_mode & 0o777, 0o600)
-        self.assertIn(os.environ["ATANDRA_WEB_PASSWORD"], login.read_text())
+        self.assertIn(os.environ["ATANDRA_INITIAL_ADMIN_PASSWORD"], login.read_text())
 
     def test_invalid_existing_tokens_fail_instead_of_silently_rotating(self):
         (self.root / ".env").write_text("ATANDRA_OPERATOR_TOKEN=short\nATANDRA_GATEWAY_TOKEN=short\n")
@@ -104,8 +104,9 @@ class BootstrapTests(unittest.TestCase):
                 stack.local()
         self.assertEqual(start.call_count, 3)
         self.assertEqual([request.full_url for request in requests], [
-            "http://127.0.0.1:8601/api/v1/health", "http://127.0.0.1:8200/healthz", "http://127.0.0.1:5173"])
-        self.assertEqual(requests[0].get_header("Authorization"), "Bearer " + "a" * 40)
+            "http://127.0.0.1:8601/internal/healthz", "http://127.0.0.1:8200/healthz", "http://127.0.0.1:5173"])
+        # The service health check uses the gateway's credential, not the operator's.
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer " + "b" * 40)
         self.assertEqual(terminate.call_count, 3)
         for process in processes:
             process.wait.assert_called_once()

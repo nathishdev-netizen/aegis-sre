@@ -9,6 +9,8 @@ services:
     environment:
       ATANDRA_DATA_DIR: /var/lib/atandra/data
       ATANDRA_AGENT_STATE_DIR: /var/lib/atandra/integration
+      # Must match the gateway, or the service refuses signed-in requests.
+      ATANDRA_AUTH_ENABLED: ${ATANDRA_AUTH_ENABLED:-${AEGIS_AUTH_ENABLED:-true}}
       ATANDRA_AGENT_SOURCES: ${ATANDRA_DOCKER_SOURCES:-${AEGIS_DOCKER_SOURCES:?Run python3 scripts/stack.py server first}}
       ATANDRA_AGENT_REPOS: ${ATANDRA_DOCKER_REPOS:-${AEGIS_DOCKER_REPOS:?Run python3 scripts/stack.py server first}}
     volumes:
