@@ -2044,13 +2044,12 @@ if __name__ == "__main__":
     sys.exit(1 if failures else 0)
 
 
-def test_a_daily_quota_is_not_waited_for():
+def test_a_daily_quota_is_not_waited_for(monkeypatch):
     """Groq's free tier allows 100 requests a DAY. Hitting it, Atandra slept
     90s, retried, slept 90s again - holding the work lock, so every other click
     answered "Atandra is busy" for three minutes, for a retry that could not
     succeed. A daily limit fails at once; a per-minute one still waits."""
     import io
-    import os
     import tempfile
     import time as _time
     import urllib.error
@@ -2064,26 +2063,33 @@ def test_a_daily_quota_is_not_waited_for():
                                          io.BytesIO(body.encode()))
         return transport
 
-    slept: list[float] = []
-    real_sleep = _time.sleep
-    _time.sleep = slept.append
-    os.environ.setdefault("GROQ_API_KEY", "test")
-    try:
-        audit = AuditLog(Path(tempfile.mkdtemp()) / "audit.jsonl")
-        router = ModelRouter(budget=Budget(min_interval_s=0), audit=audit,
-                             transport=limited(
-                                 "Rate limit reached ... on requests per day "
-                                 "(RPD): Limit 100, Used 100. Please try again "
-                                 "in 14m24s."))
-        assert router.chat("explain_incident",
-                           [{"role": "user", "content": "x"}],
-                           provider="groq") is None
-        assert slept == [], f"waited {slept} for a daily quota"
+    from atandra.l7_reasoning import router as router_module
 
-        router = ModelRouter(budget=Budget(min_interval_s=0), audit=audit,
-                             transport=limited("Please try again in 3s"))
-        router.chat("explain_incident", [{"role": "user", "content": "x"}],
-                    provider="groq")
-        assert slept, "a per-minute limit no longer waits"
-    finally:
-        _time.sleep = real_sleep
+    class _Clock:
+        """time, with sleep recorded instead of taken - for the router only.
+        Patching time.sleep itself also caught other tests' background threads."""
+        def __getattr__(self, name):
+            return getattr(_time, name)
+
+        def sleep(self, seconds):
+            slept.append(seconds)
+
+    slept: list[float] = []
+    monkeypatch.setattr(router_module, "time", _Clock())
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    audit = AuditLog(Path(tempfile.mkdtemp()) / "audit.jsonl")
+    router = ModelRouter(budget=Budget(min_interval_s=0), audit=audit,
+                         transport=limited(
+                             "Rate limit reached ... on requests per day "
+                             "(RPD): Limit 100, Used 100. Please try again "
+                             "in 14m24s."))
+    assert router.chat("explain_incident",
+                       [{"role": "user", "content": "x"}],
+                       provider="groq") is None
+    assert slept == [], f"waited {slept} for a daily quota"
+
+    router = ModelRouter(budget=Budget(min_interval_s=0), audit=audit,
+                         transport=limited("Please try again in 3s"))
+    router.chat("explain_incident", [{"role": "user", "content": "x"}],
+                provider="groq")
+    assert slept, "a per-minute limit no longer waits"

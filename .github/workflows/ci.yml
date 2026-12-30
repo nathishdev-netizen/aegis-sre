@@ -32,15 +32,7 @@ jobs:
       - name: Install
         run: python -m pip install ".[agent,dotenv]" pytest
       - name: Run tests
-        # Two tests are left out until Step 0.3 fixes them:
-        #  - test_fixes_use_the_repository_linked_to_the_open_project passes
-        #    alone but fails after other tests (shared state between tests).
-        #  - test_a_daily_quota_is_not_waited_for replaces time.sleep for the
-        #    whole process, so another test's background thread can break it.
-        run: >
-          python -m pytest tests -q
-          --deselect "tests/test_projects.py::test_fixes_use_the_repository_linked_to_the_open_project"
-          --deselect "tests/test_regressions.py::test_a_daily_quota_is_not_waited_for"
+        run: python -m pytest tests -q
 
   frontend:
     name: Frontend build
