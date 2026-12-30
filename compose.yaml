@@ -1,3 +1,8 @@
+# Run python3 scripts/stack.py server first: it writes the tokens, sources and
+# repositories below into .env. Each setting also accepts its old AEGIS_* name.
+# The old name is a plain fallback, not a required one: Compose checks a nested
+# ${OLD:?} even when the new name is set, which broke fresh installs. The
+# gateway still refuses to start without both tokens.
 name: atandra
 services:
   agent:
@@ -11,8 +16,8 @@ services:
       ATANDRA_AGENT_STATE_DIR: /var/lib/atandra/integration
       # Must match the gateway, or the service refuses signed-in requests.
       ATANDRA_AUTH_ENABLED: ${ATANDRA_AUTH_ENABLED:-${AEGIS_AUTH_ENABLED:-true}}
-      ATANDRA_AGENT_SOURCES: ${ATANDRA_DOCKER_SOURCES:-${AEGIS_DOCKER_SOURCES:?Run python3 scripts/stack.py server first}}
-      ATANDRA_AGENT_REPOS: ${ATANDRA_DOCKER_REPOS:-${AEGIS_DOCKER_REPOS:?Run python3 scripts/stack.py server first}}
+      ATANDRA_AGENT_SOURCES: ${ATANDRA_DOCKER_SOURCES:-${AEGIS_DOCKER_SOURCES:-}}
+      ATANDRA_AGENT_REPOS: ${ATANDRA_DOCKER_REPOS:-${AEGIS_DOCKER_REPOS:-}}
     volumes:
       - atandra-data:/var/lib/atandra
       - ./private/docker-input:/input:ro
@@ -30,8 +35,8 @@ services:
       dockerfile: deploy/stack.Dockerfile
       target: gateway
     environment:
-      ATANDRA_OPERATOR_TOKEN: ${ATANDRA_OPERATOR_TOKEN:-${AEGIS_OPERATOR_TOKEN:?Run python3 scripts/stack.py server first}}
-      ATANDRA_GATEWAY_TOKEN: ${ATANDRA_GATEWAY_TOKEN:-${AEGIS_GATEWAY_TOKEN:?Run python3 scripts/stack.py server first}}
+      ATANDRA_OPERATOR_TOKEN: ${ATANDRA_OPERATOR_TOKEN:-${AEGIS_OPERATOR_TOKEN:-}}
+      ATANDRA_GATEWAY_TOKEN: ${ATANDRA_GATEWAY_TOKEN:-${AEGIS_GATEWAY_TOKEN:-}}
       ATANDRA_AUTH_ENABLED: ${ATANDRA_AUTH_ENABLED:-${AEGIS_AUTH_ENABLED:-true}}
       ATANDRA_GATEWAY_HOST: 0.0.0.0
       ATANDRA_GATEWAY_PORT: 8200
