@@ -397,21 +397,35 @@ def _macos_profile(writable: list[Path]) -> str:
             + (f"(deny file-read* {hidden})" if hidden else ""))
 
 
-_BWRAP: bool | None = None
+_BWRAP: list[str] | None = None
+_BWRAP_BASE = ["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net",
+               "--die-with-parent", "--new-session"]
 
 
-def _bwrap_works() -> bool:
+def _bwrap_options() -> list[str]:
+    """The bubblewrap options that work here, or [] when it cannot run at all.
+
+    A fresh /proc needs a process namespace, which a Docker container usually
+    refuses; there the host's /proc is shared read-only instead. Each choice is
+    tried with exactly the options the real run will use."""
     global _BWRAP
     if _BWRAP is None:
-        _BWRAP = bool(shutil.which("bwrap")) and subprocess.run(
-            ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "true"],
-            capture_output=True).returncode == 0
+        _BWRAP = []
+        if shutil.which("bwrap"):
+            for extra in (["--unshare-pid", "--proc", "/proc"], ["--ro-bind", "/proc", "/proc"]):
+                options = [*_BWRAP_BASE, *extra]
+                if subprocess.run(["bwrap", *options, "true"], capture_output=True).returncode == 0:
+                    _BWRAP = options
+                    break
     return _BWRAP
 
 
+def _bwrap_works() -> bool:
+    return bool(_bwrap_options())
+
+
 def _bwrap(command: list[str], writable: list[Path]) -> list[str]:
-    wrapped = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-               "--unshare-net", "--unshare-pid", "--die-with-parent", "--new-session"]
+    wrapped = ["bwrap", *_bwrap_options()]
     for path in _temp_dirs():
         wrapped += ["--tmpfs", str(path)]
     for path in _secret_paths():
