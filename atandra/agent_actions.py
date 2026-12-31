@@ -631,6 +631,9 @@ class LocalOperations:
         bundle = self.engine.proposal(incident_id)
         if not bundle.get("ok") or not bundle.get("patch"):
             raise HTTPException(422, "No proposed patch is available")
+        if bundle.get("status") != "draft":
+            raise HTTPException(422, "This patch was not proven, so it cannot be applied. "
+                                     "Read it in the proposal and apply it by hand if it is right.")
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo,
                               capture_output=True, text=True, timeout=5)
         if head.returncode != 0:
