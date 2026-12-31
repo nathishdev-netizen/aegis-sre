@@ -351,29 +351,112 @@ _SEARCH: list = []
 # graph client and sent it commands. Reproducers stand in for every outside
 # call anyway, so a blocked connection is the correct outcome: it fails loudly
 # ("Operation not permitted") instead of touching a database.
-_MACOS_PROFILE = ("(version 1)(allow default)"
-                  "(deny network-outbound (remote ip))"
-                  "(deny network-inbound (local ip))"
-                  "(deny network-bind (local ip))")
+#
+# Nor does it get the operator's files. It may write only where it was told
+# to (the sandbox copy, temp folders), and it cannot read the folders where
+# credentials live, even though it runs as the operator's own user.
+_SECRET_PATHS = (
+    ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".netrc",
+    ".git-credentials", ".npmrc", ".pypirc", ".config/gh", ".config/gcloud",
+    ".config/anthropic", ".claude", ".atandra", ".aegis", "Library/Keychains",
+)
 
 
-def isolated(command: list[str]) -> tuple[list[str], str]:
-    """`command` wrapped so it has no network, and how ("" when it could not be).
+def _secret_paths() -> list[Path]:
+    home = Path.home()
+    found = []
+    for name in _SECRET_PATHS:
+        path = home / name
+        if path.exists():
+            found.append(path)
+            if path.is_symlink():      # ~/.atandra may link to ~/.aegis
+                found.append(path.resolve())
+    return list(dict.fromkeys(found))
+
+
+def _temp_dirs() -> list[Path]:
+    return list(dict.fromkeys(Path(p).resolve() for p in (tempfile.gettempdir(), "/tmp")
+                              if Path(p).is_dir()))
+
+
+def _sbpl(path: Path) -> str:
+    return '"' + str(path).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _macos_profile(writable: list[Path]) -> str:
+    allowed = " ".join(f"(subpath {_sbpl(p)})" for p in [*writable, *_temp_dirs()])
+    hidden = " ".join(f"(subpath {_sbpl(p)})" for p in _secret_paths())
+    return ("(version 1)(allow default)"
+            "(deny network-outbound (remote ip))"
+            "(deny network-inbound (local ip))"
+            "(deny network-bind (local ip))"
+            # The last matching rule wins: no writes, then the few places allowed.
+            '(deny file-write* (subpath "/"))'
+            f'(allow file-write* {allowed} (literal "/dev/null") (literal "/dev/zero")'
+            ' (regex #"^/dev/(tty|fd/|stdout|stderr|dtracehelper)"))'
+            + (f"(deny file-read* {hidden})" if hidden else ""))
+
+
+_BWRAP: bool | None = None
+
+
+def _bwrap_works() -> bool:
+    global _BWRAP
+    if _BWRAP is None:
+        _BWRAP = bool(shutil.which("bwrap")) and subprocess.run(
+            ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "true"],
+            capture_output=True).returncode == 0
+    return _BWRAP
+
+
+def _bwrap(command: list[str], writable: list[Path]) -> list[str]:
+    wrapped = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+               "--unshare-net", "--unshare-pid", "--die-with-parent", "--new-session"]
+    for path in _temp_dirs():
+        wrapped += ["--tmpfs", str(path)]
+    for path in _secret_paths():
+        wrapped += ["--tmpfs", str(path)] if path.is_dir() else ["--ro-bind", "/dev/null", str(path)]
+    for path in writable:      # after the tmpfs mounts, so a sandbox under /tmp stays visible
+        wrapped += ["--bind", str(path), str(path)]
+    return [*wrapped, *command]
+
+
+def isolated(command: list[str], writable: list[Path] | tuple = ()) -> tuple[list[str], str]:
+    """`command` wrapped in a sandbox, and how ("" when it could not be).
+
+    `writable` are the only folders (besides temp) it may change. How:
+      sandbox-exec / bwrap  no network, writes confined, credential folders hidden
+      unshare               no network only: neither of the others is available
 
     ATANDRA_SANDBOX_NETWORK=allow turns this off, for a project whose tests are
     known to need a local service.
     """
-    import shutil
     import sys as _sys
     if os.environ.get("ATANDRA_SANDBOX_NETWORK", "").lower() == "allow":
         return command, ""
+    writable = [Path(p).resolve() for p in writable]
     if _sys.platform == "darwin" and shutil.which("sandbox-exec"):
-        return ["sandbox-exec", "-p", _MACOS_PROFILE, *command], "sandbox-exec"
-    if _sys.platform.startswith("linux") and shutil.which("unshare"):
-        probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True)
-        if probe.returncode == 0:
-            return ["unshare", "-rn", *command], "unshare"
+        return ["sandbox-exec", "-p", _macos_profile(writable), *command], "sandbox-exec"
+    if _sys.platform.startswith("linux"):
+        if _bwrap_works():
+            return _bwrap(command, writable), "bwrap"
+        if shutil.which("unshare"):
+            probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True)
+            if probe.returncode == 0:
+                return ["unshare", "-rn", *command], "unshare"
     return command, ""
+
+
+def _copy_ignore(directory: str, names: list[str]) -> set[str]:
+    """What the sandbox copy leaves out: build and cache folders, things that
+    cannot be copied, and the project's real settings. Code a model wrote gets
+    placeholders (placeholder_settings), never the operator's .env."""
+    skipped = set(shutil.ignore_patterns(
+        *SKIP_DIR_NAMES, *("*" + suffix for suffix in SKIP_DIR_SUFFIXES),
+        "*.sock", "*.pid", ".DS_Store")(directory, names))
+    return skipped | {name for name in names
+                      if (name == ".env" or name.startswith(".env."))
+                      and name not in {".env.example", ".env.sample", ".env.template"}}
 
 
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
@@ -599,11 +682,7 @@ class TestRunner:
             # raises on the first one and the whole proposal dies with an
             # errno nobody can act on. CodeGraph leaves a daemon.sock in the
             # repo it indexes, so this is the common case, not an edge one.
-            shutil.copytree(self.repo, work,
-                            ignore=shutil.ignore_patterns(
-                                *SKIP_DIR_NAMES,
-                                *("*" + suffix for suffix in SKIP_DIR_SUFFIXES),
-                                "*.sock", "*.pid", ".DS_Store"),
+            shutil.copytree(self.repo, work, ignore=_copy_ignore,
                             ignore_dangling_symlinks=True)
             if patch_text:
                 patch_bin = shutil.which("patch")
@@ -670,7 +749,8 @@ class TestRunner:
             # unpatched code (proving nothing) or fails to find it at all.
             # Pointing it at the copy is what makes before/after mean
             # anything.
-            command, how = isolated([_interpreter_for(self.repo, self.hint), test_filename])
+            command, how = isolated([_interpreter_for(self.repo, self.hint), test_filename],
+                                    writable=[sandbox])
             self.network_isolation = how
             completed = subprocess.run(
                 command,

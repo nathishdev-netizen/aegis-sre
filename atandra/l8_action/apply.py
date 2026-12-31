@@ -231,7 +231,7 @@ def verify_with_reproducer(repo: Path, reproducer: str,
         for _ in range(12):
             try:
                 completed = subprocess.run(
-                    isolated([_interpreter_for(repo, hint), target.name])[0],
+                    isolated([_interpreter_for(repo, hint), target.name], writable=[root])[0],
                     cwd=root, text=True, capture_output=True, timeout=120,
                     env={**placeholder_settings(repo, hint, demanded),
                          "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
