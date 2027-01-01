@@ -1,6 +1,10 @@
 # Secrets - never commit
 .env
 .env.local
+# Backup copies of .env hold the same secrets (.env.bak, .env.bak3, .env.old ...).
+.env.bak*
+.env.old*
+.env.*.bak
 *.key
 
 # Python
@@ -9,6 +13,8 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+# Extra virtualenvs, e.g. one per Python version (.venv312/, .venv39.bak/).
+.venv*/
 .pytest_cache/
 .ruff_cache/
 

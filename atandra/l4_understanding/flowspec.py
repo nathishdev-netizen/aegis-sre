@@ -31,6 +31,7 @@ from typing import Any
 from app.core.baselines import extract_duration
 
 from atandra.contracts.events import Event
+from app.core.fileio import write_text_atomic
 
 REQUIRED_PRESENCE = 0.7
 MIN_TRACE_EVENTS = 4
@@ -119,7 +120,7 @@ class FlowSpec:
     def save(self, directory: Path) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{self.name}.json"
-        path.write_text(json.dumps(self.to_dict(), indent=2) + "\n")
+        write_text_atomic(path, json.dumps(self.to_dict(), indent=2) + "\n")
         return path
 
     @classmethod

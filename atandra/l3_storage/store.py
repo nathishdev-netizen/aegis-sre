@@ -377,21 +377,35 @@ class ProjectStore:
                 " LIMIT ?", (limit,)).fetchall()
         return [dict(row) for row in rows]
 
+    def _archive_key(self, incident_id: str) -> str:
+        """The one archived row an incident id means: the dated key itself, or
+        for a bare id ("INC-4") the most recent incident that had it.
+
+        Ids restart at INC-1 every run, so a bare id matches one incident per
+        run. Matching all of them (id LIKE 'INC-4@%') wrote today's outcome
+        over every earlier INC-4 as well. Compared by prefix, not LIKE, so an
+        id holding _ or % is not read as a pattern. Call with the lock held."""
+        row = self._conn.execute(
+            "SELECT id FROM incident_archive WHERE id = ?"
+            " OR substr(id, 1, length(?) + 1) = ? || '@'"
+            " ORDER BY id = ? DESC, archived_at DESC, opened_at DESC, id DESC LIMIT 1",
+            (incident_id, incident_id, incident_id, incident_id)).fetchone()
+        return row["id"] if row else ""
+
     def set_incident_outcome(self, incident_id: str, outcome: str, note: str) -> None:
         # Accepts the bare incident id or the dated archive key.
         with self._lock:
+            key = self._archive_key(incident_id)
             self._conn.execute(
-                "UPDATE incident_archive SET outcome = ?, outcome_note = ?"
-                " WHERE id = ? OR id LIKE ? || '@%'",
-                (outcome, note, incident_id, incident_id))
+                "UPDATE incident_archive SET outcome = ?, outcome_note = ? WHERE id = ?",
+                (outcome, note, key))
             self._conn.commit()
 
     def fix_snapshot(self, incident_id: str) -> str:
         with self._lock:
             row = self._conn.execute(
-                "SELECT fix_snapshot FROM incident_archive"
-                " WHERE id = ? OR id LIKE ? || '@%' LIMIT 1",
-                (incident_id, incident_id)).fetchone()
+                "SELECT fix_snapshot FROM incident_archive WHERE id = ?",
+                (self._archive_key(incident_id),)).fetchone()
         return (row["fix_snapshot"] if row and row["fix_snapshot"] else "")
 
     def known_operations(self, source: str) -> list[tuple[str, str, int]]:
@@ -458,9 +472,8 @@ class ProjectStore:
         """Remember what the numbers looked like when a fix was called done."""
         with self._lock:
             self._conn.execute(
-                "UPDATE incident_archive SET fix_snapshot = ?"
-                " WHERE id = ? OR id LIKE ? || '@%'",
-                (snapshot, incident_id, incident_id))
+                "UPDATE incident_archive SET fix_snapshot = ? WHERE id = ?",
+                (snapshot, self._archive_key(incident_id)))
             self._conn.commit()
 
     def flush(self) -> None:

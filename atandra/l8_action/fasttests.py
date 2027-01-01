@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from app.core.fileio import write_text_atomic
 
 # Above this, a test is assumed to have gone to the network, loaded a model, or
 # hit a database. Deliberately generous: the point is to exclude what costs
@@ -162,7 +163,7 @@ def save(repo: Path, suite_dir: Path, durations: dict[str, float]) -> None:
     path = cache_path(repo, suite_dir)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({
+        write_text_atomic(path, json.dumps({
             "fingerprint": fingerprint(suite_dir),
             "durations": durations,
         }, indent=1))

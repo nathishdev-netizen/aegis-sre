@@ -44,6 +44,7 @@ from atandra.l4_understanding.simulate import simulate_failure  # noqa: E402
 from atandra.l1_ingestion.providers import ProviderRegistry, preset_choices  # noqa: E402
 from atandra.l1_ingestion.providers import LogFilter  # noqa: E402
 from atandra.l7_reasoning.router import active_profile, _route_for  # noqa: E402
+from app.core.fileio import write_text_atomic
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 DEFAULT_PORT = 8600
@@ -593,7 +594,7 @@ class AtandraApp:
         # Drop it from the recent list too, or the picker offers a ghost.
         try:
             recent = json.loads(RECENT_PATH.read_text()) if RECENT_PATH.exists() else []
-            RECENT_PATH.write_text(json.dumps(
+            write_text_atomic(RECENT_PATH, json.dumps(
                 [r for r in recent if r.get("project") != clean], indent=1))
         except (OSError, ValueError):
             pass
@@ -609,7 +610,7 @@ class AtandraApp:
                           "at": time.strftime("%Y-%m-%d %H:%M")})
         try:
             RECENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-            RECENT_PATH.write_text(json.dumps(recent[:10], indent=1))
+            write_text_atomic(RECENT_PATH, json.dumps(recent[:10], indent=1))
         except OSError:
             pass
 
@@ -1663,7 +1664,7 @@ class AtandraApp:
         self.code_analysis = analysis.to_dict()
         try:
             self._code_path().parent.mkdir(parents=True, exist_ok=True)
-            self._code_path().write_text(json.dumps(self.code_analysis, indent=1))
+            write_text_atomic(self._code_path(), json.dumps(self.code_analysis, indent=1))
         except OSError:
             pass
         summary = {

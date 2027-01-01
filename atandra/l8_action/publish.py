@@ -29,6 +29,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+from app.core.fileio import write_text_atomic
 
 DEFAULT_BRANCH = "atandra-changes"
 _SAFE_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$")
@@ -126,7 +127,7 @@ def save_account(repo: Path, account: str) -> None:
         data = {}
     data[str(Path(repo).resolve())] = account
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1))
+    write_text_atomic(path, json.dumps(data, indent=1))
 
 
 def default_account(repo: Path) -> str:
@@ -186,7 +187,7 @@ def save_target(repo: Path, target: str) -> None:
         data = {}
     data[str(Path(repo).resolve())] = target
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1))
+    write_text_atomic(path, json.dumps(data, indent=1))
 
 
 def check_target(repo: Path, target: str) -> str:

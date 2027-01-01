@@ -31,6 +31,7 @@ import re
 import time
 from pathlib import Path
 from typing import Any
+from app.core.fileio import write_text_atomic
 
 _PROMPT = """You are writing a short technical brief describing a software project to an engineer who has never seen it. You know ONLY the facts below, extracted from its code and its telemetry. Do not invent components, endpoints, or purposes that the facts do not support; if the facts are thin, say what is unknown.
 
@@ -272,7 +273,7 @@ class ProjectComprehension:
         doc.update(summary=text, summary_at=as_of, summary_dropped=dropped)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(doc, indent=1))
+            write_text_atomic(self.path, json.dumps(doc, indent=1))
         except OSError:
             pass
         return {"ok": True, "summary": text, "dropped_as_ungrounded": dropped}
@@ -308,7 +309,7 @@ class ProjectComprehension:
         }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(doc, indent=1))
+            write_text_atomic(self.path, json.dumps(doc, indent=1))
         except OSError:
             pass  # a read-only disk costs the cache, not the answer
         if runtime is not None:
