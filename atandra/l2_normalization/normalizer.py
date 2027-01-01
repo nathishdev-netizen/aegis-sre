@@ -24,6 +24,7 @@ import itertools
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Iterator
 
 from app.core.parser import is_continuation, parse_log_line
@@ -44,6 +45,44 @@ MAX_CONTINUATION_LINES = 200
 # into logfmt - one downstream idiom instead of two.
 _JSON_META_KEYS = {"level", "severity", "time", "timestamp", "ts", "@timestamp",
                    "msg", "message", "log", "logger", "name", "hostname", "pid", "v"}
+
+
+_JSON_TIME_KEYS = ("timestamp", "@timestamp", "time", "ts", "datetime", "date")
+_CLOCK = re.compile(r"(?:^|[T\s])(\d{1,2}):(\d{2}):(\d{2})")
+
+
+def _json_time(raw_line: str) -> str:
+    """The clock ("10:00:01") from a JSON line's own time field, or "".
+
+    The v1 parser finds a time only at the START of a line, so a JSON line -
+    {"timestamp": "2026-12-30T10:00:01Z", ...} - got none: every event of a
+    JSON log had no time, and runs could not be timed or ordered. The clock
+    is taken as written, the same as for a text line. A number is epoch
+    seconds (or milliseconds), read as UTC."""
+    stripped = raw_line.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return ""
+    try:
+        payload = json.loads(stripped)
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    for key in _JSON_TIME_KEYS:
+        value = payload.get(key)
+        if isinstance(value, bool) or value is None:
+            continue
+        if isinstance(value, (int, float)):
+            seconds = value / 1000 if value > 1e11 else value
+            try:
+                return datetime.fromtimestamp(seconds, tz=timezone.utc).strftime("%H:%M:%S")
+            except (OverflowError, OSError, ValueError):
+                continue
+        match = _CLOCK.search(str(value))
+        if match:
+            hours, minutes, secs = match.groups()
+            return f"{int(hours):02d}:{minutes}:{secs}"
+    return ""
 
 
 def _flatten_json_fields(raw_line: str, parsed_message: str) -> str:
@@ -150,9 +189,13 @@ class Normalizer:
         # inherits the last real one, like a reader would assume.
         if parsed["timestamp"] and parsed["timestamp"] not in raw_line:
             # The parser stamped a time the line does not actually contain.
-            # An explicit one from the collector beats both that invention and
-            # inheriting the previous line's.
-            parsed["timestamp"] = timestamp or self._last_real_ts
+            # The line's own JSON time field, else an explicit one from the
+            # collector, beats both that invention and inheriting the
+            # previous line's.
+            own = _json_time(raw_line)
+            parsed["timestamp"] = own or timestamp or self._last_real_ts
+            if own:
+                self._last_real_ts = own
         elif not parsed["timestamp"] and timestamp:
             parsed["timestamp"] = timestamp
             self._last_real_ts = timestamp
