@@ -59,6 +59,7 @@ import itertools
 import re
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime
 from statistics import median
 
 from app.core.baselines import Baselines
@@ -171,8 +172,22 @@ def _extract_cost(message: str) -> tuple[str, float] | None:
 
 def _seconds(ts: str) -> float | None:
     """'19:02:09' -> seconds since midnight. None when there is no timestamp -
-    a detector must never invent a time."""
-    parts = ts.strip().split(":")
+    a detector must never invent a time.
+
+    A connector hands over a full ISO instant ("2026-09-29T10:12:04.640311808Z")
+    instead of a clock. Splitting that on ":" never gave numbers, so for every
+    connector-backed source each event had no time and the time-based
+    detectors (silence, rate, hysteresis) never ran. An instant becomes epoch
+    seconds: one source always sends one shape, and an instant needs no
+    midnight correction because it carries its date."""
+    text = ts.strip()
+    if "T" in text and "-" in text[:11]:
+        iso = re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00"))
+        try:
+            return datetime.fromisoformat(iso).timestamp()
+        except ValueError:
+            return None
+    parts = text.split(":")
     if len(parts) not in (2, 3):
         return None
     try:

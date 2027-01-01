@@ -30,7 +30,11 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
-        run: python -m pip install ".[agent,dotenv]" pytest
+        # bubblewrap is the Linux sandbox for code a model wrote; with it the
+        # sandbox tests run for real here instead of being skipped.
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          python -m pip install ".[agent,dotenv]" pytest
       - name: Run tests
         run: python -m pytest tests -q
 

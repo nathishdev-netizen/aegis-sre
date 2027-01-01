@@ -1792,6 +1792,12 @@ class AtandraApp:
             return {"ok": False,
                     "detail": "no proposed patch for this incident - propose "
                               "a fix first"}
+        if bundle.get("status") != "draft":
+            # A blocked bundle keeps its diff for a human to read, not to apply:
+            # the gate rejected it, it hid the error, or the reproducer still failed.
+            return {"ok": False,
+                    "detail": f"this patch was not proven ({bundle.get('status') or 'no status'}) "
+                              "- Atandra applies only a fix whose reproducer passed"}
         if expected_proposal_digest:
             import hashlib
             contents = json.dumps([bundle["patch"], bundle.get("reproducer", "")])
@@ -1905,8 +1911,12 @@ class AtandraApp:
                 return (directory / name).read_text()
             except OSError:
                 return ""
+        proposal = _read("PROPOSAL.md")
         return {"ok": True, "incident": clean,
-                "proposal": _read("PROPOSAL.md"),
+                "proposal": proposal,
+                # draft | blocked | advise | stopped | unavailable, as the fix
+                # agent recorded it. Only a draft proved itself.
+                "status": proposal_status(proposal),
                 "patch": _read("fix.patch"),
                 # Atandra's own test, so apply() can re-prove the fix without
                 # running (and paying for) the project's whole suite.
@@ -1918,6 +1928,15 @@ class AtandraApp:
         self._stop.set()
         if self.pipeline is not None:
             self.pipeline.close()
+
+
+def proposal_status(text: str) -> str:
+    """The STATUS line the fix agent writes into PROPOSAL.md, as one word."""
+    for line in text.splitlines():
+        if line.startswith("STATUS: "):
+            value = line[len("STATUS: "):].strip()
+            return "draft" if value.startswith("DRAFT") else (value.split() or [""])[0].lower()
+    return ""
 
 
 def make_handler(app: AtandraApp):

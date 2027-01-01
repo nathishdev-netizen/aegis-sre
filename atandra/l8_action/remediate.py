@@ -586,7 +586,11 @@ class RemediationAgent:
         before = self.runner.run(self.TEST_FILENAME, reproducer)
         if not self.runner.network_isolation:
             self.isolation_warning = ("the reproducer ran WITH network access - no "
-                                      "sandbox-exec or unshare was available")
+                                      "sandbox-exec, bwrap or unshare was available")
+        elif self.runner.network_isolation == "unshare":
+            self.isolation_warning = ("the reproducer ran without network but could "
+                                      "read and write your files - install bubblewrap "
+                                      "(bwrap) for a full sandbox")
         # A slowdown reproducer that never reached its stand-in fails for a
         # reason that is not the bug - some guard earlier in the code skipped
         # the slow call. The model can read those guards in the excerpts; one

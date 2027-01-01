@@ -1,5 +1,5 @@
 FROM python:3.12-slim AS agent
-RUN apt-get update && apt-get install -y --no-install-recommends git lsof && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git lsof bubblewrap && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/atandra
 COPY pyproject.toml README.md requirements.txt ./
 COPY app ./app
