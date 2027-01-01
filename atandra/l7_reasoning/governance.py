@@ -61,16 +61,45 @@ class Budget:
 
 
 class AuditLog:
+    """Every model call, one JSON line each, in audit.jsonl.
+
+    The file is rotated so it cannot fill the disk of an instance left running:
+    past ATANDRA_AUDIT_MAX_MB (default 10) it becomes audit.jsonl.1, the older
+    ones shift to .2, .3 ..., and only ATANDRA_AUDIT_KEEP (default 5) of them
+    are kept. Nothing is rewritten or edited; whole old files age out.
+    """
+
     def __init__(self, path: Path | str = AUDIT_PATH) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self.max_bytes = int(float(os.environ.get("ATANDRA_AUDIT_MAX_MB", "10")) * 1024 * 1024)
+        self.keep = max(1, int(os.environ.get("ATANDRA_AUDIT_KEEP", "5")))
+
+    def _rotate_if_full(self) -> None:
+        """Called with the lock held."""
+        try:
+            if self.max_bytes <= 0 or self.path.stat().st_size < self.max_bytes:
+                return
+        except OSError:
+            return
+        for index in range(self.keep, 0, -1):
+            older = self.path.with_name(f"{self.path.name}.{index}")
+            if index == self.keep:
+                older.unlink(missing_ok=True)
+            else:
+                newer = self.path.with_name(f"{self.path.name}.{index + 1}")
+                if older.exists():
+                    os.replace(older, newer)
+        os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
 
     def record(self, **fields: Any) -> None:
         entry = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), **fields}
         try:
-            with self._lock, self.path.open("a") as handle:
-                handle.write(json.dumps(entry) + "\n")
+            with self._lock:
+                self._rotate_if_full()
+                with self.path.open("a") as handle:
+                    handle.write(json.dumps(entry) + "\n")
         except OSError:
             # Auditing must never take the reasoning layer down with it,
             # but a silent audit failure would defeat its purpose - so the
