@@ -26,6 +26,7 @@ from atandra.l3_storage.store import ATANDRA_HOME
 from atandra.l8_action.gate import MAX_CHANGED_LINES, AutonomyGate
 from atandra.l8_action.mapper import TraceToCodeMapper
 from atandra.l8_action.runner import PROXIMITY_LINES, TestRunner
+from app.core.fileio import write_text_atomic
 
 _REPRODUCER_PROMPT = """You are writing a REPRODUCER for a diagnosed incident. It must FAIL now, for the right reason, and pass once the underlying bug is fixed.
 
@@ -336,7 +337,7 @@ def _record_attempt(project: str, incident_id: str, status: str,
     state["history"] = state["history"][-10:]
     path = _attempts_path(project, incident_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=1))
+    write_text_atomic(path, json.dumps(state, indent=1))
 
 
 def stop_auto_fix(project: str, incident_id: str, reason: str) -> None:
@@ -353,7 +354,7 @@ def stop_auto_fix(project: str, incident_id: str, reason: str) -> None:
     state["stop_reason"] = reason
     path = _attempts_path(project, incident_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=1))
+    write_text_atomic(path, json.dumps(state, indent=1))
 
 
 def resume_auto_fix(project: str, incident_id: str) -> None:
@@ -364,7 +365,7 @@ def resume_auto_fix(project: str, incident_id: str) -> None:
     state["count"] = 0
     path = _attempts_path(project, incident_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=1))
+    write_text_atomic(path, json.dumps(state, indent=1))
 
 
 @dataclass

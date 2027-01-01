@@ -18,6 +18,7 @@ from app.core import learn as learning
 from app.core.baselines import Baselines
 from app.core import llm, sources
 from app.core.discovery import discover_listening_ports
+from app.core.fileio import write_text_atomic
 from app.store import Store
 from app.core.parser import (
     detect_branch,
@@ -800,7 +801,7 @@ class RuntimeState:
             return
         try:
             session = self._state_dir / "session.json" if self._state_dir else self._SESSION_FILE
-            session.write_text(json.dumps({"path": path}), encoding="utf-8")
+            write_text_atomic(session, json.dumps({"path": path}), encoding="utf-8")
         except OSError:
             pass  # remembering is a convenience, never a requirement
 

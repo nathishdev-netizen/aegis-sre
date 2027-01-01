@@ -29,6 +29,7 @@ from atandra.server import AtandraApp
 from app.core.audit import AuditReport, render_html
 from app.core.discovery import discover_listening_ports
 from app.core.state import RuntimeState
+from app.core.fileio import write_text_atomic
 
 CONNECTOR_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,59}", re.ASCII)
 ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,99}", re.ASCII)
@@ -903,7 +904,7 @@ class LocalOperations:
     def _remember_watching(self, name: str, service: str, project: str = "") -> None:
         try:
             if name or project:
-                self.watching_file.write_text(json.dumps({"name": name, "service": service, "project": project}))
+                write_text_atomic(self.watching_file, json.dumps({"name": name, "service": service, "project": project}))
             else:
                 self.watching_file.unlink(missing_ok=True)
         except OSError:
